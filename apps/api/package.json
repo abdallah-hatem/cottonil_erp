@@ -1,0 +1,47 @@
+{
+  "name": "api",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit --incremental false",
+    "start": "node --env-file-if-exists=.env dist/src/main.js",
+    "test": "node test/require-actions.cjs && jest --runInBand",
+    "seed": "node --env-file=.env --import tsx prisma/seed.ts",
+    "test:e2e": "node --env-file-if-exists=.env test/isolated.cjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.10",
+    "@nestjs/core": "11.2.10",
+    "@nestjs/platform-express": "11.2.10",
+    "@nestjs/throttler": "6.7.1",
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "3.0.3",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "helmet": "8.3.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.35.5",
+    "@cottonil/shared": "workspace:*",
+    "cookie-parser": "1.4.7",
+    "tesseract.js": "^6.0.1",
+    "@tesseract.js-data/ara": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "11.2.10",
+    "@types/express": "5.0.6",
+    "@types/jest": "29.5.14",
+    "@types/multer": "2.0.0",
+    "@types/node": "22.20.5",
+    "@types/supertest": "6.0.3",
+    "jest": "29.7.0",
+    "prisma": "6.19.3",
+    "supertest": "7.3.2",
+    "ts-jest": "29.4.15",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "@types/cookie-parser": "^1.4.8"
+  }
+}

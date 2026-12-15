@@ -1,0 +1,21 @@
+{
+  "name": "cottonil-erp",
+  "private": true,
+  "packageManager": "pnpm@10.18.3",
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "generate": "pnpm --filter api exec prisma generate",
+    "migrate": "pnpm --filter api exec prisma migrate deploy",
+    "seed": "pnpm --filter api run seed",
+    "start": "pnpm --filter api run start",
+    "test": "pnpm --filter api test",
+    "setup": "node scripts/init-env.mjs && docker compose --env-file apps/api/.env up -d --wait db && pnpm generate && pnpm migrate && pnpm build && pnpm seed",
+    "test:e2e": "pnpm --filter api run test:e2e",
+    "ci:local": "pnpm typecheck && prettier --check \"apps/api/{src,prisma,test}/**/*.{ts,cjs}\" apps/api/jest.config.cjs \"packages/shared/src/**/*.ts\""
+  },
+  "devDependencies": {
+    "turbo": "2.11.11",
+    "prettier": "3.10.1"
+  }
+}

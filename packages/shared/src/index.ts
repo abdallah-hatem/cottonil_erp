@@ -1,0 +1,94 @@
+/** Integer piastres (EGP × 100). `1400000` = EGP 14,000.00. */
+export type Piastres = number;
+/** `YYYY-MM-DD`. */
+export type IsoDate = string;
+/** ISO 8601 timestamp. */
+export type IsoDateTime = string;
+/** `YYYY-MM`. */
+export type Month = string;
+/** `HH:mm`, 24-hour. */
+export type TimeOfDay = string;
+/** Day count in steps of 0.25 (`1.25`). */
+export type Days = number;
+export type Uuid = string;
+
+/** The envelope's pagination `meta`. */
+export interface Meta {
+  total: number;
+  page: number;
+  limit: number;
+  hasNextPage?: boolean;
+  hasPreviousPage?: boolean;
+}
+
+/** The house response envelope — every API response has this shape. */
+export interface ApiResponse<T = unknown> {
+  success: boolean;
+  message: string;
+  statusCode: number;
+  data?: T;
+  /** Stable machine code (see `ErrorCode`) on failures. */
+  error?: string;
+  /** Per-field validation messages (400 `VALIDATION_FAILED` only), untranslated, for debugging. */
+  details?: string[];
+  /** Values in the error's message (`ErrorParams`), e.g. `{ count }` minutes left on a sign-in lock. */
+  params?: Record<string, string | number>;
+  timestamp: string;
+  path?: string;
+  meta?: Meta;
+}
+
+/** A paginated list as returned by a repository, before the controller splits `meta` out. */
+export interface Paginated<T> extends Required<Meta> {
+  data: T[];
+}
+
+export type Permission = 'hr' | 'payroll';
+export interface Session {
+  userId: Uuid;
+  displayName: string;
+  permissions: Permission[];
+}
+export interface Suggestion {
+  field: 'fullName' | 'nationalId' | 'birthDate';
+  value: string | null;
+  needsReview: boolean;
+}
+export interface ScanResult {
+  scanId: Uuid;
+  kind: 'nationalId' | 'birthCertificate';
+  expiresAt: IsoDateTime;
+  fields: Suggestion[];
+}
+export interface EmployeeSummary {
+  id: Uuid;
+  fullName: string;
+  department: string;
+  jobTitle: string;
+  startDate: IsoDate;
+}
+export interface Employee extends EmployeeSummary {
+  nationalId: string;
+  birthDate: IsoDate;
+}
+export interface Hire extends Omit<Employee, 'id'> {
+  confirmed: true;
+  scanIds: Uuid[];
+}
+export interface Adjustment {
+  label: string;
+  amount: Piastres;
+}
+export interface PreviewInput {
+  employeeId: Uuid;
+  month: Month;
+  base: Piastres;
+  additions: Adjustment[];
+  deductions: Adjustment[];
+}
+export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> {
+  currency: 'EGP';
+  totalAdditions: Piastres;
+  totalDeductions: Piastres;
+  net: Piastres;
+}

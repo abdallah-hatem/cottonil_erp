@@ -1,0 +1,94 @@
+import { HttpException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { audit } from '../../../core/audit';
+import { DatabaseService } from '../../../database/database.service';
+import { EmployeeDto, EmployeeQuery } from './employee.dto';
+import type { Employee, Paginated, EmployeeSummary } from '@cottonil/shared';
+const summary = {
+  id: true,
+  fullName: true,
+  department: true,
+  jobTitle: true,
+  startDate: true,
+} as const;
+const details = { ...summary, birthDate: true, nationalId: true } as const;
+const iso = (date: Date) => date.toISOString().slice(0, 10);
+@Injectable()
+export class EmployeesRepository {
+  constructor(private db: DatabaseService) {}
+  async exists(id: string) {
+    return Boolean(await this.db.employee.findUnique({ where: { id }, select: { id: true } }));
+  }
+  async create(createdBy: string, requestKey: string, input: EmployeeDto): Promise<Employee> {
+    const { fullName, nationalId, birthDate, department, jobTitle, startDate, scanIds } = input;
+    const fields = {
+      fullName,
+      nationalId,
+      birthDate: new Date(birthDate),
+      department,
+      jobTitle,
+      startDate: new Date(startDate),
+    };
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([fields, [...scanIds].sort()]))
+      .digest('hex');
+    try {
+      const row = await this.db.$transaction(async (tx) => {
+        // Serialize retries for this actor and key before looking at single-use scan IDs.
+        const lock = createdBy + requestKey.toLowerCase();
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
+        const prior = await tx.employee.findUnique({
+          where: { createdBy_requestKey: { createdBy, requestKey } },
+          select: { ...details, fingerprint: true },
+        });
+        if (prior) {
+          const { fingerprint: previous, ...employee } = prior;
+          if (previous !== fingerprint) throw new HttpException('KEY_REUSED', 409);
+          return employee;
+        }
+        const consumed = await tx.scan.deleteMany({
+          where: { id: { in: scanIds }, userId: createdBy, expiresAt: { gt: new Date() } },
+        });
+        if (consumed.count !== scanIds.length) throw new HttpException('NOT_FOUND', 404);
+        const employee = await tx.employee.create({
+          data: { ...fields, createdBy, requestKey, fingerprint },
+          select: details,
+        });
+        await audit(tx, createdBy, 'hr.employee.created', employee.id);
+        return employee;
+      });
+      return { ...row, startDate: iso(row.startDate), birthDate: iso(row.birthDate) };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        throw new HttpException('DUPLICATE_ID', 409);
+      throw err;
+    }
+  }
+  async list({ q, page, limit, sort, order }: EmployeeQuery): Promise<Paginated<EmployeeSummary>> {
+    const where: Prisma.EmployeeWhereInput = q
+      ? { fullName: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } }
+      : {};
+    const [total, rows] = await this.db.$transaction(
+      [
+        this.db.employee.count({ where }),
+        this.db.employee.findMany({
+          where,
+          select: summary,
+          take: limit,
+          skip: (page - 1) * limit,
+          orderBy: [{ [sort === 'name' ? 'fullName' : 'startDate']: order }, { id: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      total,
+      page,
+      limit,
+      hasNextPage: page * limit < total,
+      hasPreviousPage: page > 1,
+      data: rows.map((row) => ({ ...row, startDate: iso(row.startDate) })),
+    };
+  }
+}

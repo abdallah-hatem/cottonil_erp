@@ -1,0 +1,69 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  passwordHash String
+  displayName  String
+  permissions  String[]
+  sessions     Session[]
+  scans        Scan[]
+  hires        Employee[]
+  events       Audit[]
+}
+
+model Session {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  user             User     @relation(fields: [userId], references: [id])
+  accessHash       String   @unique
+  refreshHash      String   @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+
+  @@index([refreshExpiresAt])
+}
+
+model Scan {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  kind      String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model Employee {
+  id          String   @id @default(uuid()) @db.Uuid
+  fullName    String
+  nationalId  String   @unique @db.VarChar(14)
+  birthDate   DateTime @db.Date
+  department  String
+  jobTitle    String
+  startDate   DateTime @db.Date
+  createdBy   String   @db.Uuid
+  creator     User     @relation(fields: [createdBy], references: [id])
+  requestKey  String   @db.Uuid
+  fingerprint String
+
+  @@unique([createdBy, requestKey])
+}
+
+model Audit {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  recordId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@index([recordId, createdAt])
+}
