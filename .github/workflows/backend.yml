@@ -26,6 +26,8 @@ jobs:
         run: pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Static checks
         run: pnpm ci:local
+      - name: Verify architecture rules against invalid imports
+        run: node scripts/check-boundaries.cjs
       - name: Unit tests
         run: pnpm test
       - name: API integration tests

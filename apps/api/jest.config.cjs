@@ -1,4 +1,4 @@
-require('./test/require-actions.cjs');
+require('./test/test-policy.cjs');
 
 module.exports = {
   preset: 'ts-jest',

@@ -15,7 +15,7 @@ import { Type } from 'class-transformer';
 import type { PreviewInput } from '@cottonil/shared';
 import { RequirePermission } from '../../../core/auth';
 import { EmployeesService } from '../employees/employees.service';
-import { preview } from './preview';
+import { preview } from './domain/preview';
 class AdjustmentDto {
   @Matches(/\S/) @MaxLength(100) label: string;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) amount: number;

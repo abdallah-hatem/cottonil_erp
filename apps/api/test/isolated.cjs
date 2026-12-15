@@ -1,4 +1,4 @@
-require('./require-actions.cjs');
+require('./test-policy.cjs');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { PrismaClient } = require('@prisma/client');

@@ -6,9 +6,10 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit --incremental false",
     "start": "node --env-file-if-exists=.env dist/src/main.js",
-    "test": "node test/require-actions.cjs && jest --runInBand",
+    "test": "node test/test-policy.cjs && jest --runInBand",
     "seed": "node --env-file=.env --import tsx prisma/seed.ts",
-    "test:e2e": "node --env-file-if-exists=.env test/isolated.cjs"
+    "test:e2e": "node --env-file-if-exists=.env test/isolated.cjs",
+    "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
     "@nestjs/common": "11.2.10",
@@ -42,6 +43,10 @@
     "ts-jest": "29.4.15",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "@types/cookie-parser": "^1.4.8"
+    "@types/cookie-parser": "^1.4.8",
+    "eslint": "9.39.5",
+    "eslint-plugin-boundaries": "7.4.4",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "typescript-eslint": "8.73.0"
   }
 }
