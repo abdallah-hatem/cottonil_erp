@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
-import { createWorker, OEM, PSM } from 'tesseract.js';
+import { Worker } from 'node:worker_threads';
+import type { ScanResult } from '@cottonil/shared';
 import { suggest } from './domain/fields.pure';
 
 export const maxBytes = 8 * 1024 * 1024;
@@ -38,8 +39,32 @@ async function normalizeImage(image: Buffer, mime: string) {
   }
 }
 
-async function localWorker() {
-  // Tesseract requires both language files under one directory. Pass an explicit local path.
+// Tesseract exposes no handle until initialization finishes. Own the outer
+// worker so a stalled startup can be stopped as well as a stalled recognition.
+export async function readWorker(worker: Worker): Promise<string> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const fail = () => reject(new HttpException('UNREADABLE_IMAGE', 422));
+      timer = setTimeout(fail, 30_000);
+      worker.once('error', fail);
+      worker.once('exit', fail);
+      worker.once('message', (text: unknown) =>
+        typeof text === 'string' ? resolve(text) : fail(),
+      );
+    });
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
+}
+
+export async function recognizeImage(
+  image: Buffer,
+  mime: string,
+  kind: ScanResult['kind'] = 'nationalId',
+) {
+  const input = await normalizeImage(image, mime);
   const langPath = await mkdtemp(join(tmpdir(), 'cottonil-ocr-'));
   try {
     for (const code of ['eng', 'ara']) {
@@ -47,31 +72,13 @@ async function localWorker() {
       const model = code + '.traineddata.gz';
       await copyFile(join(directory, '4.0.0_best_int', model), join(langPath, model));
     }
-    return await createWorker('eng+ara', OEM.LSTM_ONLY, {
-      langPath,
-      cacheMethod: 'none',
-      errorHandler: () => {},
+    const worker = new Worker(join(__dirname, 'ocr.worker.js'), {
+      workerData: { langPath, input },
     });
-  } finally {
-    await rm(langPath, { recursive: true, force: true });
-  }
-}
-
-export async function recognizeImage(image: Buffer, mime: string) {
-  const input = await normalizeImage(image, mime);
-  const worker = await localWorker();
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new HttpException('UNREADABLE_IMAGE', 422)), 30_000);
-    });
-    const result = await Promise.race([worker.recognize(input), timeout]);
-    const fields = suggest(result.data.text);
+    const fields = suggest(await readWorker(worker), kind);
     if (!fields.some((field) => field.value)) throw new HttpException('UNREADABLE_IMAGE', 422);
     return fields;
   } finally {
-    clearTimeout(timer);
-    await worker.terminate();
+    await rm(langPath, { recursive: true, force: true });
   }
 }

@@ -7,7 +7,8 @@ import { recognizeImage } from './ocr';
 export class ScansService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly scans: ScansRepository) {}
 
-  private busy = false;
+  // Accept the two demo documents together and bound memory across all operators.
+  private activeScans = 0;
   private timer?: NodeJS.Timeout;
 
   onModuleInit() {
@@ -29,14 +30,14 @@ export class ScansService implements OnModuleInit, OnModuleDestroy {
     image?: Express.Multer.File,
   ): Promise<ScanResult> {
     if (!image?.buffer?.length) throw new HttpException('INVALID_INPUT', 400);
-    if (this.busy) throw new HttpException('SCAN_BUSY', 429);
-    this.busy = true;
+    if (this.activeScans >= 2) throw new HttpException('SCAN_BUSY', 429);
+    this.activeScans++;
     try {
-      const fields = await recognizeImage(image.buffer, image.mimetype);
+      const fields = await recognizeImage(image.buffer, image.mimetype, kind);
       const ref = await this.scans.registerScan(userId, kind);
       return { ...ref, kind, expiresAt: ref.expiresAt.toISOString(), fields };
     } finally {
-      this.busy = false;
+      this.activeScans--;
     }
   }
 

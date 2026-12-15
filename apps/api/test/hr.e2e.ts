@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import sharp from 'sharp';
 import request from 'supertest';
@@ -109,25 +109,48 @@ test('S3 reject foreign and expired scans', async () => {
   }
 });
 test('S4 replay after real scan consumption', async () => {
-  const png = await sharp(
-    Buffer.from(
-      '<svg width="1300" height="340" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><g font-size="64" font-family="Arial,sans-serif"><text x="65" y="90">Name: Sara Adel</text><text x="65" y="185">National ID: 01234567890123</text><text x="65" y="280">DOB: 1998-06-17</text></g></svg>',
-    ),
-  )
-    .png()
-    .toBuffer();
-  const ids: string[] = [];
-  for (const kind of ['nationalId', 'birthCertificate']) {
-    const { body } = await api
-      .post(scans)
-      .field('kind', kind)
-      .attach('image', png, 'sample.png')
-      .expect(201);
-    expect(body.data.fields).toContainEqual(
-      expect.objectContaining({ field: 'nationalId', value: '01234567890123' }),
-    );
-    ids.push(body.data.scanId);
-  }
+  const documents = [
+    {
+      kind: 'nationalId',
+      lines: ['Name: Sara Adel', 'National ID: 01234567890123', 'DOB: 1998-06-17'],
+    },
+    {
+      kind: 'birthCertificate',
+      lines: [
+        'Father ID: 01234567890124',
+        'Child ID: 01234567890123',
+        'Name: Sara Adel',
+        'DOB: 1998-06-17',
+      ],
+    },
+  ];
+  const ids = await Promise.all(
+    documents.map(async ({ kind, lines }) => {
+      const text = lines
+        .map((line, index) => `<text x="65" y="${90 + 95 * index}">${line}</text>`)
+        .join('');
+      const png = await sharp(
+        Buffer.from(
+          `<svg width="1300" height="${95 * lines.length + 55}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><g font-size="64" font-family="Arial,sans-serif">${text}</g></svg>`,
+        ),
+      )
+        .png()
+        .toBuffer();
+      const { body } = await api
+        .post(scans)
+        .field('kind', kind)
+        .attach('image', png, 'sample.png')
+        .expect(201);
+      expect(body.data.fields).toContainEqual(
+        expect.objectContaining({
+          field: 'nationalId',
+          value: '01234567890123',
+          needsReview: true,
+        }),
+      );
+      return body.data.scanId as string;
+    }),
+  );
   const data = { ...hire, nationalId: '01234567890123', scanIds: ids },
     key = randomUUID();
   const [one, two] = await Promise.all([post(data, key).expect(201), post(data, key).expect(201)]);
@@ -204,4 +227,91 @@ test('rotate sessions and revoke on logout', async () => {
   await api.post(route + '/auth/logout').expect(200);
   await api.get(route + '/auth/me').expect(401);
   await api.post(route + '/auth/refresh').expect(401);
+});
+
+async function freshCookies() {
+  const login = await request(app.getHttpServer())
+    .post(route + '/auth/login')
+    .send({ email: 'demo@cottonil.example', password })
+    .expect(200);
+  const cookies = login.get('Set-Cookie') as unknown as string[];
+  function get(name: string) {
+    const pair = cookies.find((c) => c.startsWith(name + '='))?.split(';')[0];
+    if (!pair) throw Error('Missing session cookie');
+    return pair;
+  }
+  return { access: get('cottonil_access'), refresh: get('cottonil_refresh') };
+}
+
+test('logout after expiry clears cookies, revokes the saved refresh credential only once and leaves other sessions active', async () => {
+  const otherSession = await freshCookies();
+  const { access, refresh } = await freshCookies();
+  const accessHash = createHash('sha256').update(access.split('=')[1]).digest('hex');
+  const session = await db.session.update({
+    where: { accessHash },
+    data: { accessExpiresAt: new Date(0) },
+  });
+  const client = request(app.getHttpServer());
+  await client
+    .get(route + '/auth/me')
+    .set('Cookie', access)
+    .expect(401);
+  await client
+    .post(route + '/auth/logout')
+    .set('Origin', 'https://other.example')
+    .set('Cookie', refresh)
+    .expect(403);
+  expect(await db.session.count({ where: { id: session.id } })).toBe(1);
+  for (const cookie of [refresh, refresh, 'cottonil_access=invalid']) {
+    const response = await client
+      .post(route + '/auth/logout')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(response.body.data).toEqual({ signedOut: true });
+    const cleared = response.get('Set-Cookie') as unknown as string[];
+    for (const [name, path] of [
+      ['cottonil_access', '/api/v1'],
+      ['cottonil_refresh', '/api/v1/auth'],
+    ]) {
+      expect(
+        cleared.some(
+          (line) =>
+            line.startsWith(name + '=;') &&
+            line.includes('Path=' + path + ';') &&
+            line.includes('Expires=Thu, 01 Jan 1970'),
+        ),
+      ).toBe(true);
+    }
+  }
+  await client.post(route + '/auth/logout').expect(200);
+  await client
+    .post(route + '/auth/refresh')
+    .set('Cookie', refresh)
+    .expect(401);
+  expect(
+    await db.audit.count({
+      where: { action: 'auth.session.revoked', recordId: session.id, userId: operator },
+    }),
+  ).toBe(1);
+  await client
+    .post(route + '/auth/refresh')
+    .set('Cookie', otherSession.refresh)
+    .expect(200);
+});
+
+test('logout uses a valid access cookie if refresh is malformed', async () => {
+  const { access, refresh } = await freshCookies();
+  const client = request(app.getHttpServer());
+  await client
+    .post(route + '/auth/logout')
+    .set('Cookie', access + '; cottonil_refresh=invalid')
+    .expect(200);
+  await client
+    .post(route + '/auth/refresh')
+    .set('Cookie', refresh)
+    .expect(401);
+  await client
+    .get(route + '/auth/me')
+    .set('Cookie', access)
+    .expect(401);
 });

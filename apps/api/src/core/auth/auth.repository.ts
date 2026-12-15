@@ -46,10 +46,29 @@ export class AuthRepository {
       return session.user;
     });
   }
-  revoke(userId: string, sessionId: string) {
+  revoke(accessHash?: string, refreshHash?: string) {
     return this.db.$transaction(async (tx) => {
-      const result = await tx.session.deleteMany({ where: { id: sessionId, userId } });
-      if (result.count) await audit(tx, userId, 'auth.session.revoked', sessionId);
+      const select = { id: true, userId: true };
+      // Prefer the live refresh session. Never revoke two rows for mismatched cookies.
+      const now = new Date();
+      const refreshSession = refreshHash
+        ? await tx.session.findUnique({
+            where: { refreshHash, refreshExpiresAt: { gt: now } },
+            select,
+          })
+        : null;
+      const session =
+        refreshSession ??
+        (accessHash
+          ? await tx.session.findUnique({
+              where: { accessHash, accessExpiresAt: { gt: now } },
+              select,
+            })
+          : null);
+      if (!session) return;
+      // The row ID survives rotation. Only the winning delete emits an audit entry.
+      const result = await tx.session.deleteMany({ where: { id: session.id } });
+      if (result.count) await audit(tx, session.userId, 'auth.session.revoked', session.id);
     });
   }
 }

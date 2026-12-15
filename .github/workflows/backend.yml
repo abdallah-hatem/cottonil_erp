@@ -21,6 +21,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run setup
+      - name: Check compiled OCR worker
+        run: node --check apps/api/dist/src/modules/hr/scans/ocr.worker.js
       - name: Check migrated database against Prisma schema
         working-directory: apps/api
         run: pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code

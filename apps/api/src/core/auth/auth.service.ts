@@ -17,11 +17,17 @@ function userSession(user: { id: string; displayName: string; permissions: strin
   };
 }
 
-function digest(token: unknown) {
+function optionalDigest(token: unknown) {
   if (typeof token !== 'string' || !/^[\w-]{43}$/.test(token)) {
-    throw new HttpException('SESSION_REQUIRED', 401);
+    return undefined;
   }
   return createHash('sha256').update(token).digest('hex');
+}
+
+function digest(token: unknown) {
+  const value = optionalDigest(token);
+  if (!value) throw new HttpException('SESSION_REQUIRED', 401);
+  return value;
 }
 
 function issue() {
@@ -70,8 +76,10 @@ export class AuthService {
     return { tokens, actor: userSession(actor) };
   }
 
-  async logout(userId: string, sessionId: string) {
-    await this.sessions.revoke(userId, sessionId);
+  async logout(access: unknown, refresh: unknown) {
+    const accessHash = optionalDigest(access);
+    const refreshHash = optionalDigest(refresh);
+    if (accessHash || refreshHash) await this.sessions.revoke(accessHash, refreshHash);
     return { signedOut: true };
   }
 }
