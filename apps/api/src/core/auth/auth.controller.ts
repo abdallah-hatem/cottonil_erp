@@ -3,7 +3,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import type { Session } from '@cottonil/shared';
 import { AuthService, ACCESS_MS, REFRESH_MS } from './auth.service';
-import { Actor, Authenticated, Public, type AuthRequest } from './session.guard';
+import { Actor, Authenticated, Public } from './session.guard';
 import { LoginDto } from './login.dto';
 
 function sessionCookies(res: Response, tokens?: { access: string; refresh: string }) {
@@ -52,12 +52,12 @@ export class AuthController {
     return actor;
   }
 
-  @Authenticated()
+  // Access may have expired. The cookies themselves identify the session to end.
+  @Public()
   @Post('logout')
   @HttpCode(200)
-  async logout(@Req() req: AuthRequest, @Res({ passthrough: true }) res: Response) {
-    const result = await this.auth.logout(req.actor.userId, req.sessionId);
+  logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     sessionCookies(res);
-    return result;
+    return this.auth.logout(req.cookies?.cottonil_access, req.cookies?.cottonil_refresh);
   }
 }

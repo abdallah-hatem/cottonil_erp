@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events';
+import type { Worker } from 'node:worker_threads';
 import sharp from 'sharp';
 import { suggest } from './domain/fields.pure';
-import { recognizeImage, maxBytes } from './ocr';
+import { recognizeImage, maxBytes, readWorker } from './ocr';
 
 test('normalizes Egyptian ID and day-first date digits', () => {
   expect(
@@ -57,4 +59,58 @@ test.each([
   'Birth certificate 123\nDate of birth: 17/06/1998',
 ])('ignores issue dates and document numbers before a birth date: %s', (text) => {
   expect(suggest(text).find((item) => item.field === 'birthDate')?.value).toBe('1998-06-17');
+});
+
+test.each([
+  'Father ID: 01234567890124\nChild ID: 01234567890123',
+  'Child’s National ID: 01234567890123\nMother ID: 01234567890124',
+  'الرقم القومي للأب: ٠١٢٣٤٥٦٧٨٩٠١٢٤\nالرقم القومي للمولود: ٠١٢٣٤٥٦٧٨٩٠١٢٣',
+  'الرقم القومي للطفلة: ٠١٢٣٤٥٦٧٨٩٠١٢٣\nالرقم القومي للأم: ٠١٢٣٤٥٦٧٨٩٠١٢٤',
+])('selects only the identified child on a certificate %s', (text) => {
+  expect(suggest(text, 'birthCertificate')).toContainEqual({
+    field: 'nationalId',
+    value: '01234567890123',
+    needsReview: true,
+  });
+});
+
+test.each([
+  'Father ID: 01234567890124',
+  'National ID: 01234567890124\nNational ID: 01234567890123',
+  'الرقم القومي للأم: ٠١٢٣٤٥٦٧٨٩٠١٢٤',
+  'Child ID: 01234567890123\nChild ID: 01234567890124',
+  'Child ID: 01234567890123 Mother ID: 01234567890124',
+])('leaves ambiguous or unrelated IDs blank %s', (text) => {
+  expect(suggest(text, 'birthCertificate')).toContainEqual({
+    field: 'nationalId',
+    value: null,
+    needsReview: true,
+  });
+});
+
+test('an ID card label is insufficient on a certificate', () => {
+  const text = 'National ID: 01234567890123';
+  expect(suggest(text, 'nationalId')[1].value).toBe('01234567890123');
+  expect(suggest(text, 'birthCertificate')[1].value).toBeNull();
+  expect(suggest(text + '\nNational ID: 01234567890124', 'nationalId')[1].value).toBeNull();
+});
+
+test('a stalled OCR startup is terminated and a follow-up worker can finish', async () => {
+  jest.useFakeTimers();
+  try {
+    const worker = Object.assign(new EventEmitter(), { terminate: jest.fn().mockResolvedValue(0) });
+    const rejection = expect(readWorker(worker as unknown as Worker)).rejects.toMatchObject({
+      status: 422,
+    });
+    await jest.advanceTimersByTimeAsync(30_000);
+    await rejection;
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    const next = Object.assign(new EventEmitter(), { terminate: jest.fn().mockResolvedValue(0) });
+    const read = readWorker(next as unknown as Worker);
+    next.emit('message', 'Name: Sara Adel');
+    await expect(read).resolves.toBe('Name: Sara Adel');
+    expect(next.terminate).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
