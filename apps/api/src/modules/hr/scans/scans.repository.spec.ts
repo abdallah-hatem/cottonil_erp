@@ -1,5 +1,5 @@
 import type { DatabaseService } from '../../../database/database.service';
-import { discardScan } from './scans.repository';
+import { ScansRepository } from './scans.repository';
 
 function setup() {
   const tx = {
@@ -17,17 +17,23 @@ function setup() {
 
 test('a foreign scan is inaccessible and stays intact', async () => {
   const { db, tx } = setup();
-  await expect(discardScan(db, 'other', 'scan')).rejects.toMatchObject({ status: 404 });
+  await expect(new ScansRepository(db).discardScan('other', 'scan')).rejects.toMatchObject({
+    status: 404,
+  });
   expect(tx.scan.deleteMany).not.toHaveBeenCalled();
   expect(tx.audit.create).not.toHaveBeenCalled();
 });
 
 test('owner can cancel once and retry without duplicate audit', async () => {
   const { db, tx } = setup();
-  await expect(discardScan(db, 'owner', 'scan')).resolves.toEqual({ removed: true });
+  await expect(new ScansRepository(db).discardScan('owner', 'scan')).resolves.toEqual({
+    removed: true,
+  });
   expect(tx.scan.deleteMany).toHaveBeenCalledWith({ where: { id: 'scan', userId: 'owner' } });
   tx.scan.findUnique.mockResolvedValue(null);
   tx.scan.deleteMany.mockResolvedValue({ count: 0 });
-  await expect(discardScan(db, 'owner', 'scan')).resolves.toEqual({ removed: true });
+  await expect(new ScansRepository(db).discardScan('owner', 'scan')).resolves.toEqual({
+    removed: true,
+  });
   expect(tx.audit.create).toHaveBeenCalledTimes(1);
 });

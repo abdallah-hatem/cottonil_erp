@@ -27,8 +27,17 @@ Extraction is tuned to labeled synthetic input. Accuracy on real card layouts, p
 
 ## Verification
 
-Run `pnpm ci:local` for TypeScript and formatting checks. With dependencies and the Prisma client installed, this works with Docker closed.
+Run `pnpm ci:local` for type checking, ESLint, dependency-cruiser and formatting. It works without Docker once dependencies and the Prisma client are installed.
 
-Only [GitHub Actions](.github/workflows/backend.yml) runs the unit and integration suites. The database runner migrates a temporary schema on the runner and removes it afterward. Use the workflow logs for failures. Rebuild with `pnpm build` before restarting after edits.
+[GitHub Actions](.github/workflows/backend.yml) runs the full suites on every PR. Developers can also use `pnpm test` and `pnpm test:e2e` after setup. Integration tests use a temporary schema in the local Cottonil database and remove it afterward.
+
+To reserve tests for GitHub Actions across all clones and worktrees on one machine, create `~/.config/cottonil-erp/ci-only`. For a single clone, set `git config --local ci.skipUnitTests true`. Either setting blocks both suites before Jest loads or the integration runner accesses the database. These settings stay local.
+
+## API module boundaries
+
+- Register each business area under `apps/api/src/modules/<name>` with its own Nest module. Import another area only through its `index.ts`. Expose services, keep repositories private. Core areas follow the same convention.
+- Core cannot import business modules. Common and database code cannot import business or core code. Domain logic imports only its own domain folder and shared contracts. Keep shared contracts framework-independent.
+- Put Prisma operations in `*.repository.ts`. Controllers use services. Keep a write and its audit in one transaction.
+- Put a line like `// ── hr ──` immediately before each Prisma model. The owner is `core` or a module directory name. Read across boundaries through services. Only the owner writes. The module rules suite checks Nest exports, public indexes, recognizable Prisma writes, nested writes and literal SQL. Review dynamically constructed queries separately.
 
 The API uses NestJS, Prisma and PostgreSQL. Shared contracts live in packages/shared. Authentication uses opaque cookie sessions with hashed tokens.

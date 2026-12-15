@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { suggest } from './fields.pure';
+import { suggest } from './domain/fields.pure';
 import { recognizeImage, maxBytes } from './ocr';
 
 test('normalizes Egyptian ID and day-first date digits', () => {

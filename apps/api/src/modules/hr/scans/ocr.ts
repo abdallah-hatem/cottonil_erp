@@ -4,7 +4,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { createWorker, OEM, PSM } from 'tesseract.js';
-import { suggest } from './fields.pure';
+import { suggest } from './domain/fields.pure';
 
 export const maxBytes = 8 * 1024 * 1024;
 const maxPixels = 20_000_000;

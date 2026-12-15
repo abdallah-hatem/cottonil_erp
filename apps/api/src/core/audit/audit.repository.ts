@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-export function audit(
+export function insertAudit(
   tx: Prisma.TransactionClient,
   userId: string,
   action: string,

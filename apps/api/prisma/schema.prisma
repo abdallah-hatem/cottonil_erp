@@ -7,6 +7,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ── core ──
 model User {
   id           String     @id @default(uuid()) @db.Uuid
   email        String     @unique
@@ -19,6 +20,7 @@ model User {
   events       Audit[]
 }
 
+// ── core ──
 model Session {
   id               String   @id @default(uuid()) @db.Uuid
   userId           String   @db.Uuid
@@ -31,6 +33,7 @@ model Session {
   @@index([refreshExpiresAt])
 }
 
+// ── hr ──
 model Scan {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
@@ -41,6 +44,7 @@ model Scan {
   @@index([expiresAt])
 }
 
+// ── hr ──
 model Employee {
   id          String   @id @default(uuid()) @db.Uuid
   fullName    String
@@ -57,6 +61,7 @@ model Employee {
   @@unique([createdBy, requestKey])
 }
 
+// ── core ──
 model Audit {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
