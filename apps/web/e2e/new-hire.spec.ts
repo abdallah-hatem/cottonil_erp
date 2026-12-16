@@ -192,13 +192,15 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   await page.goto('/en/hr/employees/new');
   const sample = await syntheticDocumentPng(page, ['Blur']);
 
-  // Scenario 6: 413, 415, 422 and Retry recovery
+  // Scenario 6: 413, 415, 422, network failure and Retry recovery
   const statuses = [
     { status: 413, error: 'IMAGE_TOO_LARGE', text: /8 MiB/ },
     { status: 415, error: 'UNSUPPORTED_IMAGE', text: /Unsupported/ },
     { status: 422, error: 'UNREADABLE_IMAGE', text: /Could not read/ },
   ];
   let failIndex = 0;
+  let abortNetworkOnce = true;
+  const expiredScanId = randomUUID();
   await page.route('**/api/v1/hr/scans', async (route) => {
     const spec = statuses[failIndex++];
     if (spec) {
@@ -215,7 +217,27 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
       });
       return;
     }
-    await route.continue();
+    if (abortNetworkOnce) {
+      abortNetworkOnce = false;
+      await route.abort('failed');
+      return;
+    }
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        statusCode: 201,
+        message: 'OK',
+        timestamp: new Date().toISOString(),
+        data: {
+          scanId: expiredScanId,
+          kind: 'nationalId',
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+          fields: [{ field: 'fullName', value: 'Hossam Wagdy', needsReview: true }],
+        },
+      }),
+    });
   });
 
   for (const spec of statuses) {
@@ -226,6 +248,15 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
     });
     await expect(page.getByRole('alert')).toContainText(spec.text);
   }
+  // Network error on upload -> Retry recovers with active scanId
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'net-fail.png',
+    mimeType: 'image/png',
+    buffer: sample,
+  });
+  await expect(page.getByRole('alert')).toContainText(/upload failed/i);
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByLabel('Full name')).toHaveValue('Hossam Wagdy');
   await page.unroute('**/api/v1/hr/scans');
 
   // Seed an existing employee to trigger 409 DUPLICATE_ID non-disclosure
@@ -245,8 +276,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   });
   expect(seed.status()).toBe(201);
 
-  // Manual fallback still works despite prior failed scans
-  await page.getByLabel('Full name').fill('Hossam Wagdy');
+  // Fill remaining fields (active scanId is attached)
   await page.getByLabel('National ID (14 digits)').fill('٩٣٠٠٠٠٠٠٠٠٣٠٠٣');
   await page.getByLabel('Date of birth').fill('1997-01-01');
   await page.getByLabel('Department').fill('Maintenance');
@@ -255,12 +285,17 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   await page.getByRole('checkbox').check();
 
   const keys: string[] = [];
-  let simulateExpiredOnce = false;
+  let abortSubmitOnce = true;
   let simulate401Once = true;
 
   await page.route('**/api/v1/hr/employees', async (route) => {
     const key = route.request().headers()['idempotency-key'];
     if (key) keys.push(key);
+    if (abortSubmitOnce) {
+      abortSubmitOnce = false;
+      await route.abort('failed');
+      return;
+    }
     if (simulate401Once) {
       simulate401Once = false;
       await route.fulfill({
@@ -270,37 +305,37 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
       });
       return;
     }
-    if (simulateExpiredOnce) {
-      simulateExpiredOnce = false;
-      await route.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: false, statusCode: 404, error: 'NOT_FOUND' }),
-      });
-      return;
-    }
     await route.continue();
   });
 
-  // First submit: 401 -> auth/refresh -> retries with SAME Idempotency-Key -> hits real 409 DUPLICATE_ID
+  // Scenario 7: transient network failure -> user retries -> exact same Idempotency-Key sent
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.getByRole('alert').last()).toContainText(/could not save/i);
+  const keyBeforeRetry = keys[0];
+
+  // Retry same payload: 401 -> auth/refresh -> retries with SAME Idempotency-Key -> hits REAL 404 (expired/unknown scanId)
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.getByText('Expired', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').last()).toContainText(/expired/i);
+  await expect(page.getByLabel('Full name')).toHaveValue('Hossam Wagdy');
+  expect(keys.length).toBeGreaterThanOrEqual(3);
+  expect(keys[1]).toBe(keyBeforeRetry);
+  expect(keys[2]).toBe(keyBeforeRetry);
+
+  // Re-confirm after expired scan cleared scanIds -> key rotates -> hits REAL 409 DUPLICATE_ID with zero disclosure
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByRole('alert').last()).toContainText(/already exists/i);
   await expect(page.locator('body')).not.toContainText('Mostafa Kamal Zaki');
   await expect(page.locator('body')).not.toContainText('Finance');
-  expect(keys.length).toBeGreaterThanOrEqual(2);
-  expect(keys[0]).toBe(keys[1]); // 401 retry kept the exact same key
+  const keyOnDuplicate = keys[keys.length - 1];
+  expect(keyOnDuplicate).not.toBe(keyBeforeRetry);
 
-  // Edit nationalId -> Idempotency-Key MUST rotate; simulate expired scan 404 once
-  simulateExpiredOnce = true;
+  // Scenario 8: edit nationalId after 409 -> key rotates again -> succeeds REAL 201
   await page.getByLabel('National ID (14 digits)').fill('93000000003004');
-  await page.getByRole('button', { name: 'Confirm hire' }).click();
-  await expect(page.getByRole('alert').last()).toContainText(/expired/i);
-  expect(keys[keys.length - 1]).not.toBe(keys[0]);
-
-  // Confirm again with verified values intact -> succeeds 201
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
   await expect(page.getByRole('status')).toContainText(/EMP-\d+/);
+  expect(keys[keys.length - 1]).not.toBe(keyOnDuplicate);
 });
 
 test('Scenario 10: cancel discards active scans and returns without creating employee', async ({

@@ -301,7 +301,15 @@ export function NewHire() {
       }
       router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 409 || err.code === 'DUPLICATE_ID')) {
+      if (err instanceof ApiError && err.code === 'KEY_REUSED') {
+        idemRef.current = { key: null, signature: null };
+        setSubmitError(
+          t(
+            'This submission key was already used with different details. Please click Confirm hire again.',
+            'تم استخدام مفتاح الإرسال مع بيانات مختلفة. يرجى الضغط على تأكيد التعيين مرة أخرى.',
+          ),
+        );
+      } else if (err instanceof ApiError && (err.code === 'DUPLICATE_ID' || err.status === 409)) {
         setSubmitError(
           t(
             'An employee with this national ID already exists.',
