@@ -1232,54 +1232,110 @@ button:disabled {
 }
 .dpPop {
   z-index: 60;
-  width: 292px;
+  width: fit-content;
   max-width: calc(100vw - 2rem);
-  padding: 12px;
+  padding: 14px;
   background: #fff;
   box-shadow: 0 12px 28px rgba(33, 75, 129, 0.14);
 }
-.dpHead {
+.calRoot {
+  font-variant-numeric: tabular-nums;
+}
+.calMonths {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.calMonth {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.calNav {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 10px;
 }
-.dpSelects {
+.calNavBtn {
+  pointer-events: auto;
+  padding: 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #214b81;
+}
+.calCaption {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 40px;
+}
+.calDropdowns {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.dpNav {
-  padding: 6px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
+.calWeekdays {
+  display: flex;
 }
-.dpGrid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 3px;
+.calWeekday {
+  width: 40px;
   text-align: center;
-}
-.dpWeekday {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--muted);
-  padding: 4px 0;
 }
-.dpDay {
-  padding: 7px 0;
-  border-radius: 8px;
-  font-size: 13px;
+.calWeek {
+  display: flex;
+  margin-top: 4px;
+}
+.calDayCell {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  text-align: center;
+}
+.calDayBtn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: 14px;
   font-weight: 600;
   color: #214b81;
 }
-.dpDay.today {
-  border: 1px solid var(--navy);
+.calDayBtn:hover {
+  background: #eef4fd;
+  color: var(--navy);
 }
-.dpDay.selected {
+.calSelected .calDayBtn {
   background: var(--navy);
   color: #fff;
+}
+.calToday .calDayBtn {
+  font-weight: 800;
+  color: var(--navy);
+  border: 1px solid var(--navy);
+}
+.calSelected.calToday .calDayBtn {
+  color: #fff;
+}
+.calOutside .calDayBtn {
+  color: #93a7c6;
+}
+.calDisabled .calDayBtn {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.calHidden {
+  visibility: hidden;
 }
 .dpFoot {
   display: flex;
@@ -1288,6 +1344,14 @@ button:disabled {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+@media (max-width: 767px) {
+  .calWeekday,
+  .calDayCell,
+  .calDayBtn {
+    width: 44px;
+    height: 44px;
+  }
 }
 @media (max-width: 900px) {
   input,
