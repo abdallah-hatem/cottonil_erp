@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Users, SignOut, CaretUp, CaretRight } from '@phosphor-icons/react';
 import type { Session } from '@cottonil/shared';
 import { api } from '@/lib/api';
@@ -19,6 +21,7 @@ const logo = (
   </div>
 );
 export function Workspace({ arabic, children }: { arabic: boolean; children: React.ReactNode }) {
+  const pathname = usePathname();
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [ar, setAr] = useState(arabic);
   const [actor, setActor] = useState<Session | null>();
@@ -26,7 +29,9 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
   const [error, setError] = useState('');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const hr = t('Human resources', 'الموارد البشرية'),
-    employees = t('Employees', 'الموظفون');
+    employees = t('Employees', 'الموظفون'),
+    isNewHire = pathname.endsWith('/hr/employees/new'),
+    employeesHref = '/' + (ar ? 'ar' : 'en') + '/hr/employees';
   useEffect(() => {
     const controller = new AbortController();
     function expire() {
@@ -66,7 +71,8 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
     const lang = value ? 'ar' : 'en';
     document.documentElement.setAttribute('lang', lang);
     document.documentElement.setAttribute('dir', value ? 'rtl' : 'ltr');
-    window.history.replaceState(null, '', '/' + lang + '/hr/employees');
+    const nextPath = window.location.pathname.replace(/^\/(en|ar)(?=\/|$)/, '/' + lang);
+    window.history.replaceState(null, '', nextPath + window.location.search);
     setAr(value);
   }
   const toggle = (
@@ -164,10 +170,10 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             <div className="grow">{hr}</div>
             <CaretUp />
           </nav>
-          <nav className="sub active" aria-current="page">
+          <Link className="navLink sub active" href={employeesHref} aria-current="page">
             {employees}
             <i className="dot" />
-          </nav>
+          </Link>
         </div>
         <div className="flex account">
           <div className="avatar">{actor.displayName.slice(0, 1)}</div>
@@ -181,7 +187,17 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
           <div className="flex crumb">
             {hr}
             <CaretRight className="arrow" />
-            {employees}
+            {isNewHire ? (
+              <>
+                <Link className="crumbLink" href={employeesHref}>
+                  {employees}
+                </Link>
+                <CaretRight className="arrow" />
+                <span>{t('New hire', 'تعيين موظف جديد')}</span>
+              </>
+            ) : (
+              employees
+            )}
           </div>
           <div className="grow" />
           {toggle}
