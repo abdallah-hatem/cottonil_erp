@@ -95,6 +95,36 @@ test('an ID card label is insufficient on a certificate', () => {
   expect(suggest(text + '\nNational ID: 01234567890124', 'nationalId')[1].value).toBeNull();
 });
 
+test('extracts unlabeled real Egyptian national ID layout and decodes DOB from valid 14-digit ID', () => {
+  const cardText = [
+    'جمهورية مصر العربية',
+    'بطاقة تحقيق الشخصية',
+    'يوسف',
+    'محمود حسن علي',
+    '١٤ شارع النيل - الجيزة',
+    '٢٩٨٠٦١٤٠١٠٤٥٢١',
+  ].join('\n');
+  expect(suggest(cardText, 'nationalId')).toEqual([
+    { field: 'fullName', value: 'يوسف محمود حسن علي', needsReview: true },
+    { field: 'nationalId', value: '29806140104521', needsReview: true },
+    { field: 'birthDate', value: '1998-06-14', needsReview: true },
+  ]);
+  // Same unlabeled text on a birth certificate must NOT autofill nationalId (requires explicit child label).
+  expect(suggest(cardText, 'birthCertificate')).toContainEqual({
+    field: 'nationalId',
+    value: null,
+    needsReview: true,
+  });
+});
+
+test('rejects invalid Egyptian national IDs (bad century, date or governorate) when unlabeled', () => {
+  expect(suggest('19806140104521\n29802300104521\n29806149904521', 'nationalId')).toEqual([
+    { field: 'fullName', value: null, needsReview: true },
+    { field: 'nationalId', value: null, needsReview: true },
+    { field: 'birthDate', value: null, needsReview: true },
+  ]);
+});
+
 test('a stalled OCR startup is terminated and a follow-up worker can finish', async () => {
   jest.useFakeTimers();
   try {

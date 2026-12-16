@@ -59,12 +59,42 @@ export async function readWorker(worker: Worker): Promise<string> {
   }
 }
 
+async function readSidecar(sidecarUrl: string, input: Buffer): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(input)], { type: 'image/png' }), 'scan.png');
+    const res = await fetch(sidecarUrl.replace(/\/$/, '') + '/ocr', {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    if (res.status === 413) throw new HttpException('IMAGE_TOO_LARGE', 413);
+    if (!res.ok) throw new HttpException('UNREADABLE_IMAGE', 422);
+    const data = (await res.json()) as { text?: unknown };
+    if (typeof data.text !== 'string') throw new HttpException('UNREADABLE_IMAGE', 422);
+    return data.text;
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    throw new HttpException('UNREADABLE_IMAGE', 422);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function recognizeImage(
   image: Buffer,
   mime: string,
   kind: ScanResult['kind'] = 'nationalId',
 ) {
   const input = await normalizeImage(image, mime);
+  const sidecarUrl = process.env.OCR_SIDECAR_URL?.trim();
+  if (sidecarUrl) {
+    const fields = suggest(await readSidecar(sidecarUrl, input), kind);
+    if (!fields.some((field) => field.value)) throw new HttpException('UNREADABLE_IMAGE', 422);
+    return fields;
+  }
   const langPath = await mkdtemp(join(tmpdir(), 'cottonil-ocr-'));
   try {
     for (const code of ['eng', 'ara']) {
