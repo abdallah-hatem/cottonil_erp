@@ -20,11 +20,19 @@ const logo = (
     />
   </div>
 );
-export function Workspace({ arabic, children }: { arabic: boolean; children: React.ReactNode }) {
+export function Workspace({
+  arabic,
+  initialActor = null,
+  children,
+}: {
+  arabic: boolean;
+  initialActor?: Session | null;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [ar, setAr] = useState(arabic);
-  const [actor, setActor] = useState<Session | null>();
+  const [actor, setActor] = useState<Session | null>(initialActor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
@@ -49,16 +57,18 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
     };
     window.addEventListener('pageshow', restore);
     window.addEventListener('session-expired', expire);
-    api<Session>('auth/me', undefined, controller.signal)
-      .then((r) => {
-        if (!controller.signal.aborted) setActor(r.data);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setActor(null);
-          if (e.message !== '401') setError('network');
-        }
-      });
+    if (!initialActor) {
+      api<Session>('auth/me', undefined, controller.signal)
+        .then((r) => {
+          if (!controller.signal.aborted) setActor(r.data);
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) {
+            setActor(null);
+            if (e.message !== '401') setError('network');
+          }
+        });
+    }
     return () => {
       controller.abort();
       sessionChannel.current = null;
@@ -66,7 +76,7 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('session-expired', expire);
     };
-  }, []);
+  }, [initialActor]);
   function language(value: boolean) {
     const lang = value ? 'ar' : 'en';
     document.documentElement.setAttribute('lang', lang);
@@ -132,48 +142,44 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             <div className="grow" />
             {toggle}
           </div>
-          {actor === undefined ? (
-            <div className="skeleton" aria-label={t('Loading', 'جار التحميل')} />
-          ) : (
-            <form onSubmit={authenticate}>
-              <h1>{t('Sign in', 'تسجيل الدخول')}</h1>
-              <label>
-                <span>
-                  {t('Email', 'البريد الإلكتروني')}
-                  <span aria-hidden="true" className="req">
-                    *
-                  </span>
+          <form onSubmit={authenticate}>
+            <h1>{t('Sign in', 'تسجيل الدخول')}</h1>
+            <label>
+              <span>
+                {t('Email', 'البريد الإلكتروني')}
+                <span aria-hidden="true" className="req">
+                  *
                 </span>
-                <input
-                  type="email"
-                  autoComplete="username"
-                  name="email"
-                  placeholder={t('name@cottonil.com', 'name@cottonil.com')}
-                  required
-                  dir="ltr"
-                />
-              </label>
-              <label>
-                <span>
-                  {t('Password', 'كلمة المرور')}
-                  <span aria-hidden="true" className="req">
-                    *
-                  </span>
+              </span>
+              <input
+                type="email"
+                autoComplete="username"
+                name="email"
+                placeholder={t('name@cottonil.com', 'name@cottonil.com')}
+                required
+                dir="ltr"
+              />
+            </label>
+            <label>
+              <span>
+                {t('Password', 'كلمة المرور')}
+                <span aria-hidden="true" className="req">
+                  *
                 </span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  placeholder={t('StrongPassword@123', 'StrongPassword@123')}
-                  required
-                />
-              </label>
-              {feedback}
-              <button className="primary" disabled={busy}>
-                {busy ? t('Signing in…', 'جار الدخول…') : t('Sign in', 'تسجيل الدخول')}
-              </button>
-            </form>
-          )}
+              </span>
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                placeholder={t('StrongPassword@123', 'StrongPassword@123')}
+                required
+              />
+            </label>
+            {feedback}
+            <button className="primary" disabled={busy}>
+              {busy ? t('Signing in…', 'جار الدخول…') : t('Sign in', 'تسجيل الدخول')}
+            </button>
+          </form>
         </div>
       </div>
     );

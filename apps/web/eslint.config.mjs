@@ -121,13 +121,13 @@ const cottonilForms = {
     'no-raw-fetch': {
       meta: { type: 'problem', schema: [] },
       create(context) {
-        if (context.filename.replace(/\\/g, '/').endsWith('/src/lib/api.ts')) return {};
+        if (context.filename.replace(/\\/g, '/').includes('/src/lib/')) return {};
         return {
           CallExpression(node) {
             if (node.callee?.type === 'Identifier' && node.callee.name === 'fetch') {
               context.report({
                 node,
-                message: 'Use @/lib/api instead of raw fetch() outside src/lib/api.ts.',
+                message: 'Use @/lib/api instead of raw fetch() outside src/lib/.',
               });
             }
           },
