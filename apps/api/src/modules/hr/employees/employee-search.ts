@@ -1,10 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared';
 
-export function cairoDay() {
-  return new Date(
-    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date()),
-  );
+export function cairoDay(now = new Date()) {
+  return new Date(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(now));
 }
 export function startState(start: Date, today: Date): StartState {
   return start > today ? 'upcoming' : 'started';

@@ -23,7 +23,10 @@ export class EmployeesService {
   }
 
   search(input: EmployeeSearch) {
-    const rules = input.rules.map((r) => ({ ...r, values: r.values.map(normalizeValue) }));
+    const rules = input.rules.map((r) => ({
+      ...r,
+      values: r.values.map((value) => normalizeValue(r.field, value)),
+    }));
     if (!rules.every(validRule)) throw new HttpException('INVALID_INPUT', 400);
     return this.employees.search({ ...input, rules });
   }

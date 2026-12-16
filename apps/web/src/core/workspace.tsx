@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { Users, SignOut, CaretUp, CaretRight } from '@phosphor-icons/react';
 import type { Session } from '@cottonil/shared';
@@ -19,6 +19,7 @@ const logo = (
   </div>
 );
 export function Workspace({ arabic, children }: { arabic: boolean; children: React.ReactNode }) {
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [ar, setAr] = useState(arabic);
   const [actor, setActor] = useState<Session | null>();
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,18 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
     const controller = new AbortController();
     function expire() {
       setActor(null);
+      sessionChannel.current?.postMessage('invalidate');
     }
+    const channel = new BroadcastChannel('cottonil-session');
+    sessionChannel.current = channel;
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    channel.onmessage = () => {
+      controller.abort();
+      setActor(null);
+    };
+    window.addEventListener('pageshow', restore);
     window.addEventListener('session-expired', expire);
     api<Session>('auth/me', undefined, controller.signal)
       .then((r) => {
@@ -44,6 +56,9 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
       });
     return () => {
       controller.abort();
+      sessionChannel.current = null;
+      channel.close();
+      window.removeEventListener('pageshow', restore);
       window.removeEventListener('session-expired', expire);
     };
   }, []);
@@ -83,8 +98,10 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             })
           ).data,
         );
+        sessionChannel.current?.postMessage('invalidate');
       } else {
         await api('auth/logout', {});
+        sessionChannel.current?.postMessage('invalidate');
         setActor(null);
       }
     } catch (err) {

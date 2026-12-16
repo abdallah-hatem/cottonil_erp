@@ -137,14 +137,15 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
   function submit() {
     const rules = items.map((r) => ({
       ...r,
-      values: (r.condition === 'oneOf' ? r.values[0].split(/[,،;؛]/) : r.values).map(
-        normalizeValue,
+      values: (r.condition === 'oneOf' ? r.values[0].split(/[,،;؛]/) : r.values).map((value) =>
+        normalizeValue(r.field, value),
       ),
     }));
     if (
       rules.length === 1 &&
       rules[0].values.every((v) => !v) &&
-      rules[0].condition !== 'between'
+      rules[0].condition !== 'between' &&
+      rules[0].condition !== 'oneOf'
     ) {
       setInvalid(-1);
       setDirty(false);

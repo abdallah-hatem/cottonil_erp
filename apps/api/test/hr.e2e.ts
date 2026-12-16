@@ -339,12 +339,6 @@ test('HR directory combines filters before pagination and masks national IDs', a
   const detail = await hr.get(people + '/' + employeeId).expect(200);
   expect(detail.body.data.nationalId).toBe('00000000000000');
   expect(detail.body.data.code).toBe(response.body.data[0].code);
-  const many = await hr
-    .post(search)
-    .send({ ...query, match: 'any', page: 2 })
-    .expect(200);
-  expect(many.body.meta.total).toBeGreaterThan(1);
-  expect(many.body.data).toHaveLength(1);
   const literal = await hr
     .post(search)
     .send({ ...query, rules: [{ field: 'fullName', condition: 'contains', values: ['%'] }] })
@@ -364,4 +358,118 @@ test('HR directory rejects unknown fields, invalid operators, lists and dates', 
       .post(people + '/search')
       .send({ match: 'all', rules: [rule] })
       .expect(400);
+});
+
+test('HR directory paginates equal names deterministically across repeated match-any searches', async () => {
+  const numbers = ['00000000009011', '00000000009012'];
+  const ids: string[] = [];
+  for (const nationalId of numbers) {
+    const created = await hr
+      .post(people)
+      .set('Idempotency-Key', randomUUID())
+      .send({ ...hire, fullName: 'Directory Twin', nationalId })
+      .expect(201);
+    ids.push(created.body.data.id);
+  }
+  ids.sort();
+  const rules = numbers.map((nationalId) => ({
+    field: 'nationalId',
+    condition: 'equals',
+    values: [nationalId],
+  }));
+  for (const page of [1, 2, 1]) {
+    const response = await hr
+      .post(people + '/search')
+      .send({ rules, match: 'any', page, limit: 1 })
+      .expect(200);
+    expect(response.body.meta).toMatchObject({
+      total: 2,
+      page,
+      hasPreviousPage: page === 2,
+      hasNextPage: page === 1,
+    });
+    expect(response.body.data).toEqual([expect.objectContaining({ id: ids[page - 1] })]);
+  }
+});
+test('HR directory preserves literal Arabic digits in employee names, departments and job titles', async () => {
+  const fields = { fullName: 'موظف ٣', department: 'خط ٢', jobTitle: 'مشغل ٤' };
+  const created = await hr
+    .post(people)
+    .set('Idempotency-Key', randomUUID())
+    .send({ ...hire, ...fields, nationalId: '00000000009013' })
+    .expect(201);
+  const rules = Object.entries(fields).map(([field, value]) => ({
+    field,
+    condition: 'equals',
+    values: [value],
+  }));
+  const response = await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules })
+    .expect(200);
+  expect(response.body.data).toEqual([expect.objectContaining({ id: created.body.data.id })]);
+});
+test('HR directory accepts 12 rules and 50 choices and rejects 13 rules or 51 choices', async () => {
+  const values = Array.from({ length: 50 }, (_, i) => String(i).padStart(14, '0'));
+  const list = { field: 'nationalId', condition: 'oneOf', values };
+  const department = { field: 'department', condition: 'equals', values: ['QA'] };
+  const rules = [list, ...Array.from({ length: 11 }, () => department)];
+  const response = await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules })
+    .expect(200);
+  expect(response.body.data).toContainEqual(expect.objectContaining({ id: employeeId }));
+  await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules: [...rules, department] })
+    .expect(400);
+  await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules: [{ ...list, values: [...values, '00000000000050'] }] })
+    .expect(400);
+});
+
+test('HR directory applies each operator to the correct side of a boundary', async () => {
+  const nationalId = '00000000009144';
+  const created = await hr
+    .post(people)
+    .set('Idempotency-Key', randomUUID())
+    .send({ ...hire, fullName: 'QA_100%', nationalId })
+    .expect(201);
+  const id = created.body.data.id;
+  await request(app.getHttpServer())
+    .get(people + '/' + id)
+    .expect(401);
+  const profile = (await hr.get(people + '/' + id).expect(200)).body.data;
+  for (const [field, condition, values, match] of [
+    ['nationalId', 'startsWith', ['٠٠٠'], true],
+    ['nationalId', 'endsWith', ['9144'], true],
+    ['nationalId', 'contains', ['۰۰۹۱'], true],
+    ['nationalId', 'notEquals', [nationalId], false],
+    ['fullName', 'contains', ['_100%'], true],
+    ['fullName', 'equals', ['qa_100%'], true],
+    ['code', 'equals', [profile.code], true],
+    ['status', 'equals', [profile.status], true],
+    ['age', 'less', [String(profile.age)], false],
+    ['age', 'greater', [String(profile.age - 1)], true],
+    ['age', 'between', [String(profile.age), String(profile.age)], true],
+    ['birthDate', 'before', [hire.birthDate], false],
+    ['startDate', 'after', [hire.startDate], false],
+    ['startDate', 'between', ['2026-12-02', '2026-12-01'], null],
+  ] as const) {
+    const rules = [
+      { field: 'nationalId', condition: 'equals', values: [nationalId] },
+      { field, condition, values },
+    ];
+    const result = await hr
+      .post(people + '/search')
+      .send({ match: 'all', rules })
+      .expect(match === null ? 400 : 200);
+    if (match !== null)
+      expect({ field, condition, total: result.body.meta.total }).toEqual({
+        field,
+        condition,
+        total: match ? 1 : 0,
+      });
+  }
 });

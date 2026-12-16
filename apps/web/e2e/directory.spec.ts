@@ -29,6 +29,8 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   });
   expect(created.status()).toBe(201);
   await page.reload();
+  await page.getByLabel('Value', { exact: true }).fill(id);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   const card = page.getByRole('button', { name: /Directory Sample/ });
   await expect(card).toBeVisible();
   await expect(card).not.toContainText(id);

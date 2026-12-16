@@ -34,7 +34,9 @@ export interface EmployeeSearch {
 }
 export const maxRules = 12;
 export const maxValues = 50;
-export function normalizeValue(value: string) {
+export function normalizeValue(field: EmployeeField, value: string) {
+  // Free text is stored verbatim, including the digit script used by HR.
+  if (field === 'fullName' || field === 'department' || field === 'jobTitle') return value.trim();
   return value.trim().replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) & 15));
 }
 export function validRule({ field, condition, values }: EmployeeRule) {

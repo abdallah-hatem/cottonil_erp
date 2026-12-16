@@ -1,4 +1,4 @@
-import { ageOn, searchWhere, startState } from './employee-search';
+import { ageOn, cairoDay, searchWhere, startState } from './employee-search';
 const today = new Date('2026-02-28');
 test('leap-day birthdays advance on March 1 in ordinary years', () => {
   const birth = new Date('2000-02-29');
@@ -19,4 +19,17 @@ test('age range includes both bounds and excludes the prior birthday', () => {
       today,
     ),
   ).toEqual({ AND: [{ birthDate: { lte: new Date('2001-02-28'), gt: new Date('1995-02-28') } }] });
+});
+
+test('age and start state change at Cairo midnight before the UTC day changes', () => {
+  const before = cairoDay(new Date('2026-12-15T21:59:59.999Z'));
+  const midnight = cairoDay(new Date('2026-12-15T22:00:00.000Z'));
+  const birth = new Date('2000-12-16');
+  const start = new Date('2026-12-16');
+  expect(before).toEqual(new Date('2026-12-15'));
+  expect(midnight).toEqual(start);
+  expect(ageOn(birth, before)).toBe(25);
+  expect(ageOn(birth, midnight)).toBe(26);
+  expect(startState(start, before)).toBe('upcoming');
+  expect(startState(start, midnight)).toBe('started');
 });
