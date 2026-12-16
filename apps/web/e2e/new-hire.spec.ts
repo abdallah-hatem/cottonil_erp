@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 
 async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await page.goto('/' + locale + '/hr/employees');
-  await page.getByLabel(locale === 'ar' ? 'البريد الإلكتروني' : 'Email').fill('hr@cottonil.example');
+  await page
+    .getByLabel(locale === 'ar' ? 'البريد الإلكتروني' : 'Email')
+    .fill('hr@cottonil.example');
   await page
     .getByLabel(locale === 'ar' ? 'كلمة المرور' : 'Password')
     .fill(process.env.DEMO_PASSWORD!);
-  await page
-    .getByRole('button', { name: locale === 'ar' ? 'تسجيل الدخول' : 'Sign in' })
-    .click();
+  await page.getByRole('button', { name: locale === 'ar' ? 'تسجيل الدخول' : 'Sign in' }).click();
   await expect(page.locator('section[aria-busy=false]')).toBeVisible();
 }
 

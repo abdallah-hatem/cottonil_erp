@@ -195,10 +195,9 @@ test('Scenarios 7 & 8: nextIdempotencyKey reuses key on identical payload and ro
   const retry = nextIdempotencyKey(first.key, first.signature, sig1, gen);
   expect(retry.key).toBe(first.key);
 
-  const editedSig = hirePayloadSignature(
-    { ...draft, nationalId: '29701010109998' },
-    ['11111111-1111-4111-8111-111111111111'],
-  );
+  const editedSig = hirePayloadSignature({ ...draft, nationalId: '29701010109998' }, [
+    '11111111-1111-4111-8111-111111111111',
+  ]);
   const second = nextIdempotencyKey(first.key, first.signature, editedSig, gen);
   expect(second.key).not.toBe(first.key);
 

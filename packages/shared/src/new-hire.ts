@@ -1,7 +1,9 @@
-import type { ScanResult, Uuid } from './index';
-
 export type IdentityField = 'fullName' | 'nationalId' | 'birthDate';
 export type DocumentKind = 'nationalId' | 'birthCertificate';
+
+export interface ScanFieldsSource {
+  fields: readonly { field: IdentityField; value: string | null }[];
+}
 
 export interface HireDraft {
   fullName: string;
@@ -31,10 +33,7 @@ export interface ReconcileOutput {
   matched: Partial<Record<IdentityField, boolean>>;
 }
 
-export type ValidationIssue =
-  | keyof HireDraft
-  | 'conflicts'
-  | 'confirmed';
+export type ValidationIssue = keyof HireDraft | 'conflicts' | 'confirmed';
 
 export const emptyHireDraft: HireDraft = {
   fullName: '',
@@ -58,7 +57,7 @@ function normalizeForCompare(field: IdentityField, value: string): string {
   return trimmed;
 }
 
-function extractField(scan: ScanResult | undefined, field: IdentityField): string | null {
+function extractField(scan: ScanFieldsSource | undefined, field: IdentityField): string | null {
   if (!scan) return null;
   const hit = scan.fields.find((item) => item.field === field);
   if (!hit || hit.value === null) return null;
@@ -68,7 +67,7 @@ function extractField(scan: ScanResult | undefined, field: IdentityField): strin
 
 export function reconcileSuggestions(
   state: ReconcileState,
-  scans: Partial<Record<DocumentKind, ScanResult | undefined>>,
+  scans: Partial<Record<DocumentKind, ScanFieldsSource | undefined>>,
 ): ReconcileOutput {
   const nextValues: HireDraft = { ...state.values };
   const conflicts: Partial<Record<IdentityField, FieldConflict>> = {};
@@ -137,7 +136,7 @@ export function validateHireDraft(
   return { valid: issues.length === 0, issues };
 }
 
-export function hirePayloadSignature(draft: HireDraft, scanIds: Uuid[]): string {
+export function hirePayloadSignature(draft: HireDraft, scanIds: readonly string[]): string {
   return JSON.stringify([
     draft.fullName.trim(),
     normalizeDigits(draft.nationalId.trim()),

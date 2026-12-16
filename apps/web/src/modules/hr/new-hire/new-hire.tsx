@@ -617,9 +617,7 @@ export function NewHire() {
                 className="primary"
                 disabled={!validation.valid || submitting || uploadingCount > 0}
               >
-                {submitting
-                  ? t('Saving…', 'جار الحفظ…')
-                  : t('Confirm hire', 'تأكيد التعيين')}
+                {submitting ? t('Saving…', 'جار الحفظ…') : t('Confirm hire', 'تأكيد التعيين')}
               </button>
             </div>
           </div>

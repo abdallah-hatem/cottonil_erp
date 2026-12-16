@@ -28,12 +28,7 @@ async function sessionRequest(path: string, body: object) {
   );
   return result;
 }
-function send(
-  path: string,
-  body?: object | FormData,
-  signal?: AbortSignal,
-  options?: ApiOptions,
-) {
+function send(path: string, body?: object | FormData, signal?: AbortSignal, options?: ApiOptions) {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const method = options?.method ?? (body ? 'POST' : 'GET');
   const headers: Record<string, string> = { ...(options?.headers ?? {}) };

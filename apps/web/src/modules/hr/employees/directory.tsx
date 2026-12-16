@@ -200,22 +200,28 @@ export function Directory() {
   });
   const [revision, setRevision] = useState(0);
   const [createdBanner, setCreatedBanner] = useState<{ code: string; fullName: string } | null>(
-    null,
+    () => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const raw = window.sessionStorage.getItem('cottonil-created-employee');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { code?: string; fullName?: string };
+        return parsed.code && parsed.fullName
+          ? { code: parsed.code, fullName: parsed.fullName }
+          : null;
+      } catch {
+        return null;
+      }
+    },
   );
   useEffect(() => {
+    if (!createdBanner) return;
     try {
-      const raw = window.sessionStorage.getItem('cottonil-created-employee');
-      if (raw) {
-        window.sessionStorage.removeItem('cottonil-created-employee');
-        const parsed = JSON.parse(raw) as { code?: string; fullName?: string };
-        if (parsed.code && parsed.fullName) {
-          setCreatedBanner({ code: parsed.code, fullName: parsed.fullName });
-        }
-      }
+      window.sessionStorage.removeItem('cottonil-created-employee');
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [createdBanner]);
   function apply(q: EmployeeSearch) {
     setQuery(q);
     setRevision((r) => r + 1);
@@ -232,10 +238,7 @@ export function Directory() {
             )}
           </p>
         </div>
-        <Link
-          className="primary actionLink"
-          href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}
-        >
+        <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
           <Plus />
           {t('New hire', 'إضافة موظف')}
         </Link>
