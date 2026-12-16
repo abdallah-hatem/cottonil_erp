@@ -14,7 +14,7 @@ const summary = {
   jobTitle: true,
   startDate: true,
 } as const;
-const details = { ...summary, birthDate: true, nationalId: true } as const;
+const details = { ...summary, code: true, birthDate: true, nationalId: true } as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 @Injectable()
 export class EmployeesRepository {
