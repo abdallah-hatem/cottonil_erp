@@ -95,6 +95,7 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
 }
 
 export * from './employee-search';
+export * from './new-hire';
 import type { StartState } from './employee-search';
 
 export interface EmployeeCard extends EmployeeSummary {
