@@ -844,3 +844,572 @@ button:disabled {
     width: 100%;
   }
 }
+
+/* HR New Hire · Option A (Split Desk) */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.navLink.sub.active {
+  background: var(--navy);
+  color: #fff;
+  justify-content: space-between;
+}
+.crumbLink {
+  color: var(--muted);
+  text-decoration: none;
+}
+.crumbLink:hover {
+  color: var(--navy);
+  text-decoration: underline;
+}
+.actionLink,
+.nhBackLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 10px 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.actionLink.primary {
+  background: var(--navy);
+  color: #fff;
+}
+.actionLink.primary:hover {
+  background: #1d539c;
+}
+.nhBackLink {
+  background: #fff;
+  border: 1px solid var(--line);
+  color: #214b81;
+  padding: 8px 13px;
+  font-size: 13px;
+}
+.nhBackLink:hover {
+  background: #eef2f9;
+}
+.bannerOk {
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+.nhMobileSeg {
+  display: none;
+}
+.nhSplit {
+  display: grid;
+  grid-template-columns: minmax(300px, 410px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.nhPane {
+  padding: 20px;
+}
+.nhHead {
+  margin-bottom: 14px;
+}
+.nhHead h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.nhBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nhBadge.soft {
+  background: #eef2f9;
+  color: var(--navy);
+}
+.nhBadge.ok {
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+.nhBadge.warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.nhDocTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.nhDocTab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #f6f8fc;
+  color: #214b81;
+  text-align: start;
+  white-space: normal;
+}
+.nhDocTab.active {
+  background: #eef4fd;
+  border-color: var(--navy);
+}
+.nhDocTab strong {
+  font-size: 13px;
+}
+.nhDocTab span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.nhDrop {
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  background: #f8fafd;
+  padding: 28px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.nhDrop p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.nhPreview {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #f6f8fc;
+  overflow: hidden;
+}
+.nhPreview img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  background: #fff;
+}
+.nhProgress {
+  position: absolute;
+  inset: 0;
+  background: rgba(246, 248, 252, 0.85);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--navy);
+}
+.nhControls {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.nhSmallBtn {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #214b81;
+  padding: 7px 11px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.nhAlert {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nhGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.nhSpan2 {
+  grid-column: 1 / -1;
+}
+.nhField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.nhField label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.nhField input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.nhField.conflict input {
+  border-color: #d97706;
+  background: #fffdf5;
+}
+.nhConflictBox {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #b45309;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nhPickRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nhPick {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #fde68a;
+  color: #214b81;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: normal;
+}
+.nhPick.selected {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.nhDivider {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+  margin: 18px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.nhConfirmBar {
+  position: sticky;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 5;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 16px;
+  padding-bottom: 4px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.nhCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nhCheck input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--navy);
+  flex: none;
+}
+.nhActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nhDotWarn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  display: inline-block;
+}
+.req {
+  color: #b91c1c;
+  margin-inline-start: 3px;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+/* Shared Cottonil Checkbox & DatePicker */
+.chkBox {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid #b5c4dc;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.chkBox[data-state='checked'] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.chkMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chkMark svg {
+  width: 13px;
+  height: 13px;
+}
+.dpWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.dpWrap input {
+  width: 100%;
+  padding-inline-end: 42px;
+}
+[dir='rtl'] .dpWrap input {
+  padding-left: 42px;
+  padding-right: 12px;
+  text-align: right;
+}
+.dpBtn {
+  position: absolute;
+  inset-inline-end: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.dpBtn:hover {
+  background: #eef2f9;
+  color: var(--navy);
+}
+.dpPop {
+  z-index: 60;
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
+  padding: 14px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(33, 75, 129, 0.14);
+}
+.calRoot {
+  font-variant-numeric: tabular-nums;
+}
+.calMonths {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.calMonth {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.calNav {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  gap: 0;
+  height: 36px;
+}
+.calNavBtn {
+  pointer-events: auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #214b81;
+}
+.calCaption {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 44px;
+}
+.calDropdowns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calDropdowns .choice {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.calWeekdays {
+  display: flex;
+}
+.calWeekday {
+  width: 40px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.calWeek {
+  display: flex;
+  margin-top: 4px;
+}
+.calDayCell {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  text-align: center;
+}
+.calDayBtn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #214b81;
+}
+.calDayBtn:hover {
+  background: #eef4fd;
+  color: var(--navy);
+}
+.calSelected .calDayBtn {
+  background: var(--navy);
+  color: #fff;
+}
+.calToday .calDayBtn {
+  font-weight: 800;
+  color: var(--navy);
+  border: 1px solid var(--navy);
+}
+.calSelected.calToday .calDayBtn {
+  color: #fff;
+}
+.calOutside .calDayBtn {
+  color: #93a7c6;
+}
+.calDisabled .calDayBtn {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.calHidden {
+  visibility: hidden;
+}
+.dpFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 767px) {
+  .calWeekday,
+  .calDayCell,
+  .calDayBtn {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 900px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .nhSplit {
+    grid-template-columns: 1fr;
+  }
+  .nhMobileSeg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 14px;
+  }
+  .nhMobileSeg button {
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .nhMobileSeg button.on {
+    background: var(--navy);
+    color: #fff;
+  }
+  .hideMobile {
+    display: none;
+  }
+  .nhGrid {
+    grid-template-columns: 1fr;
+  }
+  .nhConfirmBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .nhActions {
+    width: 100%;
+  }
+  .nhActions button {
+    flex: 1;
+  }
+}

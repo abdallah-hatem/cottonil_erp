@@ -20,6 +20,7 @@ import {
   type Condition,
 } from '@cottonil/shared';
 import { Choice } from '@/shared/select';
+import { DatePicker } from '@/shared/date-picker';
 import { useLabels } from './labels';
 
 function rule(field: EmployeeField, condition: Condition = conditions(field)[0]): EmployeeRule {
@@ -52,22 +53,32 @@ function Filter({
         ? t('Date range', 'الفترة')
         : t('Range', 'النطاق')
       : t('Value', 'القيمة');
-  const input = (index: number) => (
-    <input
-      type={date ? 'date' : 'text'}
-      aria-label={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
-      inputMode={!multiple && (field === 'age' || field === 'nationalId') ? 'numeric' : undefined}
-      maxLength={multiple ? 7550 : 150}
-      autoComplete="off"
-      value={values[index]}
-      placeholder={
-        multiple ? t('Separate with commas', 'افصل بفاصلة') : t('Enter a value', 'أدخل قيمة')
-      }
-      onChange={(e) =>
-        update({ ...item, values: values.map((v, i) => (i === index ? e.target.value : v)) })
-      }
-    />
-  );
+  const input = (index: number) =>
+    date ? (
+      <DatePicker
+        ariaLabel={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
+        placeholder="2025-01-01"
+        value={values[index]}
+        onChange={(next) =>
+          update({ ...item, values: values.map((v, i) => (i === index ? next : v)) })
+        }
+      />
+    ) : (
+      <input
+        type="text"
+        aria-label={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
+        inputMode={!multiple && (field === 'age' || field === 'nationalId') ? 'numeric' : undefined}
+        maxLength={multiple ? 7550 : 150}
+        autoComplete="off"
+        value={values[index]}
+        placeholder={
+          multiple ? t('Separate with commas', 'افصل بفاصلة') : t('Enter a value', 'أدخل قيمة')
+        }
+        onChange={(e) =>
+          update({ ...item, values: values.map((v, i) => (i === index ? e.target.value : v)) })
+        }
+      />
+    );
   return (
     <div className="rule">
       <div className="control">

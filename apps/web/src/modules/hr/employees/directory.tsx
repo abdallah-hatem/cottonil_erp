@@ -1,7 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Dialog } from 'radix-ui';
-import { CaretRight, X } from '@phosphor-icons/react';
+import { CaretRight, Plus, X } from '@phosphor-icons/react';
 import {
   employeeFields,
   type EmployeeCard,
@@ -190,7 +191,7 @@ function Results({ query, go }: { query: EmployeeSearch; go: (page: number) => v
   );
 }
 export function Directory() {
-  const { t } = useLabels();
+  const { t, ar } = useLabels();
   const [query, setQuery] = useState<EmployeeSearch>({
     page: 1,
     limit: 12,
@@ -198,6 +199,29 @@ export function Directory() {
     rules: [],
   });
   const [revision, setRevision] = useState(0);
+  const [createdBanner, setCreatedBanner] = useState<{ code: string; fullName: string } | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const raw = window.sessionStorage.getItem('cottonil-created-employee');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { code?: string; fullName?: string };
+        return parsed.code && parsed.fullName
+          ? { code: parsed.code, fullName: parsed.fullName }
+          : null;
+      } catch {
+        return null;
+      }
+    },
+  );
+  useEffect(() => {
+    if (!createdBanner) return;
+    try {
+      window.sessionStorage.removeItem('cottonil-created-employee');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [createdBanner]);
   function apply(q: EmployeeSearch) {
     setQuery(q);
     setRevision((r) => r + 1);
@@ -214,7 +238,28 @@ export function Directory() {
             )}
           </p>
         </div>
+        <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
+          <Plus />
+          {t('New hire', 'إضافة موظف')}
+        </Link>
       </div>
+      {createdBanner && (
+        <div role="status" className="bannerOk flex">
+          <span className="grow">
+            {t(
+              `Employee ${createdBanner.fullName} registered (${createdBanner.code}).`,
+              `تم تسجيل الموظف ${createdBanner.fullName} بنجاح (${createdBanner.code}).`,
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label={t('Dismiss', 'إغلاق')}
+            onClick={() => setCreatedBanner(null)}
+          >
+            <X />
+          </button>
+        </div>
+      )}
       <Filters apply={apply} />
       <Results key={revision} query={query} go={(page) => apply({ ...query, page })} />
     </>

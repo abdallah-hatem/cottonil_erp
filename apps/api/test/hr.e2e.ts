@@ -94,7 +94,8 @@ test('S1 separate HR and payroll access', async () => {
 test('S2 confirm manual entry', async () => {
   await post({ ...hire, confirmed: false }).expect(400);
   await api.post(people).send(hire).expect(400);
-  await post(hire).expect(201);
+  const created = await post(hire).expect(201);
+  expect(created.body.data.code).toMatch(/^EMP-\d+$/);
   expect(await db.user.count()).toBe(3);
 });
 test('S3 reject foreign and expired scans', async () => {
@@ -155,6 +156,7 @@ test('S4 replay after real scan consumption', async () => {
     key = randomUUID();
   const [one, two] = await Promise.all([post(data, key).expect(201), post(data, key).expect(201)]);
   expect(one.body.data).toEqual(two.body.data);
+  expect(one.body.data.code).toMatch(/^EMP-\d+$/);
   expect(await db.scan.count({ where: { id: { in: ids } } })).toBe(0);
   expect(
     await db.audit.count({ where: { recordId: one.body.data.id, action: 'hr.employee.created' } }),

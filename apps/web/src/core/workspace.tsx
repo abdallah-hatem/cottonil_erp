@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Users, SignOut, CaretUp, CaretRight } from '@phosphor-icons/react';
 import type { Session } from '@cottonil/shared';
 import { api } from '@/lib/api';
@@ -18,15 +20,26 @@ const logo = (
     />
   </div>
 );
-export function Workspace({ arabic, children }: { arabic: boolean; children: React.ReactNode }) {
+export function Workspace({
+  arabic,
+  initialActor = null,
+  children,
+}: {
+  arabic: boolean;
+  initialActor?: Session | null;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [ar, setAr] = useState(arabic);
-  const [actor, setActor] = useState<Session | null>();
+  const [actor, setActor] = useState<Session | null>(initialActor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const hr = t('Human resources', 'الموارد البشرية'),
-    employees = t('Employees', 'الموظفون');
+    employees = t('Employees', 'الموظفون'),
+    isNewHire = pathname.endsWith('/hr/employees/new'),
+    employeesHref = '/' + (ar ? 'ar' : 'en') + '/hr/employees';
   useEffect(() => {
     const controller = new AbortController();
     function expire() {
@@ -44,16 +57,18 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
     };
     window.addEventListener('pageshow', restore);
     window.addEventListener('session-expired', expire);
-    api<Session>('auth/me', undefined, controller.signal)
-      .then((r) => {
-        if (!controller.signal.aborted) setActor(r.data);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setActor(null);
-          if (e.message !== '401') setError('network');
-        }
-      });
+    if (!initialActor) {
+      api<Session>('auth/me', undefined, controller.signal)
+        .then((r) => {
+          if (!controller.signal.aborted) setActor(r.data);
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) {
+            setActor(null);
+            if (e.message !== '401') setError('network');
+          }
+        });
+    }
     return () => {
       controller.abort();
       sessionChannel.current = null;
@@ -61,12 +76,13 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('session-expired', expire);
     };
-  }, []);
+  }, [initialActor]);
   function language(value: boolean) {
     const lang = value ? 'ar' : 'en';
     document.documentElement.setAttribute('lang', lang);
     document.documentElement.setAttribute('dir', value ? 'rtl' : 'ltr');
-    window.history.replaceState(null, '', '/' + lang + '/hr/employees');
+    const nextPath = window.location.pathname.replace(/^\/(en|ar)(?=\/|$)/, '/' + lang);
+    window.history.replaceState(null, '', nextPath + window.location.search);
     setAr(value);
   }
   const toggle = (
@@ -126,25 +142,44 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             <div className="grow" />
             {toggle}
           </div>
-          {actor === undefined ? (
-            <div className="skeleton" aria-label={t('Loading', 'جار التحميل')} />
-          ) : (
-            <form onSubmit={authenticate}>
-              <h1>{t('Sign in', 'تسجيل الدخول')}</h1>
-              <label>
+          <form onSubmit={authenticate}>
+            <h1>{t('Sign in', 'تسجيل الدخول')}</h1>
+            <label>
+              <span>
                 {t('Email', 'البريد الإلكتروني')}
-                <input type="email" autoComplete="username" name="email" required dir="ltr" />
-              </label>
-              <label>
+                <span aria-hidden="true" className="req">
+                  *
+                </span>
+              </span>
+              <input
+                type="email"
+                autoComplete="username"
+                name="email"
+                placeholder={t('name@cottonil.com', 'name@cottonil.com')}
+                required
+                dir="ltr"
+              />
+            </label>
+            <label>
+              <span>
                 {t('Password', 'كلمة المرور')}
-                <input type="password" name="password" autoComplete="current-password" required />
-              </label>
-              {feedback}
-              <button className="primary" disabled={busy}>
-                {busy ? t('Signing in…', 'جار الدخول…') : t('Sign in', 'تسجيل الدخول')}
-              </button>
-            </form>
-          )}
+                <span aria-hidden="true" className="req">
+                  *
+                </span>
+              </span>
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                placeholder={t('StrongPassword@123', 'StrongPassword@123')}
+                required
+              />
+            </label>
+            {feedback}
+            <button className="primary" disabled={busy}>
+              {busy ? t('Signing in…', 'جار الدخول…') : t('Sign in', 'تسجيل الدخول')}
+            </button>
+          </form>
         </div>
       </div>
     );
@@ -164,10 +199,10 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             <div className="grow">{hr}</div>
             <CaretUp />
           </nav>
-          <nav className="sub active" aria-current="page">
+          <Link className="navLink sub active" href={employeesHref} aria-current="page">
             {employees}
             <i className="dot" />
-          </nav>
+          </Link>
         </div>
         <div className="flex account">
           <div className="avatar">{actor.displayName.slice(0, 1)}</div>
@@ -181,7 +216,17 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
           <div className="flex crumb">
             {hr}
             <CaretRight className="arrow" />
-            {employees}
+            {isNewHire ? (
+              <>
+                <Link className="crumbLink" href={employeesHref}>
+                  {employees}
+                </Link>
+                <CaretRight className="arrow" />
+                <span>{t('New hire', 'تعيين موظف جديد')}</span>
+              </>
+            ) : (
+              employees
+            )}
           </div>
           <div className="grow" />
           {toggle}

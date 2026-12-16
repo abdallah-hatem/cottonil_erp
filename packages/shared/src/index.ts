@@ -68,10 +68,11 @@ export interface EmployeeSummary {
   startDate: IsoDate;
 }
 export interface Employee extends EmployeeSummary {
+  code: string;
   nationalId: string;
   birthDate: IsoDate;
 }
-export interface Hire extends Omit<Employee, 'id'> {
+export interface Hire extends Omit<Employee, 'id' | 'code'> {
   confirmed: true;
   scanIds: Uuid[];
 }
@@ -94,6 +95,7 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
 }
 
 export * from './employee-search';
+export * from './new-hire';
 import type { StartState } from './employee-search';
 
 export interface EmployeeCard extends EmployeeSummary {
@@ -102,7 +104,6 @@ export interface EmployeeCard extends EmployeeSummary {
   status: StartState;
 }
 export interface EmployeeProfile extends Employee {
-  code: string;
   age: number;
   status: StartState;
 }
