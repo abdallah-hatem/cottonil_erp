@@ -473,3 +473,20 @@ test('HR directory applies each operator to the correct side of a boundary', asy
       });
   }
 });
+
+test('HR search accepts twelve full lists of long Arabic names together', async () => {
+  const rules = Array.from({ length: 12 }, (_, i) => ({
+    field: 'fullName',
+    condition: 'oneOf',
+    values: Array.from({ length: 50 }, (_, j) => 'س'.repeat(145) + String(i * 50 + j)),
+  }));
+  const result = await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules })
+    .expect(200);
+  expect(result.body.meta.total).toBe(0);
+  await hr
+    .post(people + '/search')
+    .send({ match: 'all', rules: [], extra: 'a'.repeat(620000) })
+    .expect(413);
+});
