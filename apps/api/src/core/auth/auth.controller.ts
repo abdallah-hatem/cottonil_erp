@@ -15,7 +15,6 @@ function sessionCookies(res: Response, tokens?: { access: string; refresh: strin
   const access = { ...options, path: '/' };
   const refresh = { ...options, path: '/api/v1/auth' };
   if (tokens) {
-    res.clearCookie('cottonil_access', { ...options, path: '/api/v1' });
     res.cookie('cottonil_access', tokens.access, { ...access, maxAge: ACCESS_MS });
     res.cookie('cottonil_refresh', tokens.refresh, { ...refresh, maxAge: REFRESH_MS });
   } else {
