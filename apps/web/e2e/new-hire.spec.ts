@@ -73,7 +73,7 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
 
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText(/EMP-\d+/);
+  await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 
   await page.getByLabel('Value', { exact: true }).fill('91000000001001');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
@@ -246,7 +246,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
       mimeType: 'image/png',
       buffer: sample,
     });
-    await expect(page.getByRole('alert')).toContainText(spec.text);
+    await expect(page.locator('main [role="alert"]')).toContainText(spec.text);
   }
   // Network error on upload -> Retry recovers with active scanId
   await page.locator('input[type=file]').setInputFiles({
@@ -254,7 +254,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
     mimeType: 'image/png',
     buffer: sample,
   });
-  await expect(page.getByRole('alert')).toContainText(/upload failed/i);
+  await expect(page.locator('main [role="alert"]')).toContainText(/upload failed/i);
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByLabel('Full name')).toHaveValue('Hossam Wagdy');
   await page.unroute('**/api/v1/hr/scans');
@@ -310,13 +310,13 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
 
   // Scenario 7: transient network failure -> user retries -> exact same Idempotency-Key sent
   await page.getByRole('button', { name: 'Confirm hire' }).click();
-  await expect(page.getByRole('alert').last()).toContainText(/could not save/i);
+  await expect(page.locator('main [role="alert"]').last()).toContainText(/could not save/i);
   const keyBeforeRetry = keys[0];
 
   // Retry same payload: 401 -> auth/refresh -> retries with SAME Idempotency-Key -> hits REAL 404 (expired/unknown scanId)
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByText('Expired', { exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').last()).toContainText(/expired/i);
+  await expect(page.locator('main [role="alert"]').last()).toContainText(/expired/i);
   await expect(page.getByLabel('Full name')).toHaveValue('Hossam Wagdy');
   expect(keys.length).toBeGreaterThanOrEqual(3);
   expect(keys[1]).toBe(keyBeforeRetry);
@@ -324,7 +324,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
 
   // Re-confirm after expired scan cleared scanIds -> key rotates -> hits REAL 409 DUPLICATE_ID with zero disclosure
   await page.getByRole('button', { name: 'Confirm hire' }).click();
-  await expect(page.getByRole('alert').last()).toContainText(/already exists/i);
+  await expect(page.locator('main [role="alert"]').last()).toContainText(/already exists/i);
   await expect(page.locator('body')).not.toContainText('Mostafa Kamal Zaki');
   await expect(page.locator('body')).not.toContainText('Finance');
   const keyOnDuplicate = keys[keys.length - 1];
@@ -334,7 +334,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   await page.getByLabel('National ID (14 digits)').fill('93000000003004');
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText(/EMP-\d+/);
+  await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
   expect(keys[keys.length - 1]).not.toBe(keyOnDuplicate);
 });
 
@@ -403,7 +403,7 @@ test('Scenario 12: signed-out sees sign-in and payroll-only operator is denied H
     });
   });
   await page.goto('/en/hr/employees/new');
-  await expect(page.getByRole('alert')).toContainText('HR access required.');
+  await expect(page.locator('main [role="alert"]')).toContainText('HR access required.');
   await expect(page.getByRole('button', { name: 'Confirm hire' })).toHaveCount(0);
 });
 
@@ -449,5 +449,5 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
 
   await submitBtn.click();
   await expect(page.getByRole('heading', { name: 'الموظفون', level: 1 })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText(/EMP-\d+/);
+  await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 });
