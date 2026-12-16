@@ -96,7 +96,7 @@ const CARD_SIGNAL =
 const ID_BOILERPLATE =
   /(?:جمهوري[ةه]|مصر|العربي[ةه]|بطاق[ةه]|تحقيق|الشخصي[ةه]|الصور[ةه]|الرقم|القومي|الميلاد|المصنع|تاريخ|الإصدار|الانتهاء|الديان[ةه]|النوع|المهن[ةه]|الحال[ةه]|الاجتماعي[ةه]|الإقام[ةه]|الاسم|الأول|باقي|وزار[ةه]|الداخلي[ةه]|شارع|قسم|مركز|محافظ[ةه]|مدين[ةه]|قرية|الجيز[ةه]|القاهر[ةه]|الإسكندري[ةه]|ذكر|أنثى|مسلم|مسيحي|أعزب|متزوج)/u;
 
-function unlabeledArabicCardName(lines: string[]): string | null {
+export function unlabeledArabicCardName(lines: string[]): string | null {
   const nameLines: string[] = [];
   for (const line of lines) {
     if (!line || /\d/.test(line) || ID_BOILERPLATE.test(line)) continue;
