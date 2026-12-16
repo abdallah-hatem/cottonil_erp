@@ -138,12 +138,35 @@ export function Workspace({ arabic, children }: { arabic: boolean; children: Rea
             <form onSubmit={authenticate}>
               <h1>{t('Sign in', 'تسجيل الدخول')}</h1>
               <label>
-                {t('Email', 'البريد الإلكتروني')}
-                <input type="email" autoComplete="username" name="email" required dir="ltr" />
+                <span>
+                  {t('Email', 'البريد الإلكتروني')}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
+                <input
+                  type="email"
+                  autoComplete="username"
+                  name="email"
+                  placeholder={t('name@cottonil.com', 'name@cottonil.com')}
+                  required
+                  dir="ltr"
+                />
               </label>
               <label>
-                {t('Password', 'كلمة المرور')}
-                <input type="password" name="password" autoComplete="current-password" required />
+                <span>
+                  {t('Password', 'كلمة المرور')}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
+                <input
+                  type="password"
+                  name="password"
+                  autoComplete="current-password"
+                  placeholder={t('StrongPassword@123', 'StrongPassword@123')}
+                  required
+                />
               </label>
               {feedback}
               <button className="primary" disabled={busy}>

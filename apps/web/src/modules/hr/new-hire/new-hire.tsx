@@ -487,13 +487,19 @@ export function NewHire() {
               }
             >
               <label htmlFor="nh-fullName">
-                <span>{fields.fullName}</span>
+                <span>
+                  {fields.fullName}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
                 {renderIdentityBadge('fullName')}
               </label>
               <input
                 id="nh-fullName"
                 name="fullName"
                 maxLength={150}
+                placeholder={t('Youssef Mahmoud Hassan', 'يوسف محمود حسن')}
                 required
                 value={values.fullName}
                 onChange={(e) => updateField('fullName', e.target.value)}
@@ -510,13 +516,19 @@ export function NewHire() {
               }
             >
               <label htmlFor="nh-nationalId">
-                <span>{fields.nationalId}</span>
+                <span>
+                  {fields.nationalId}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
                 {renderIdentityBadge('nationalId')}
               </label>
               <input
                 id="nh-nationalId"
                 name="nationalId"
                 inputMode="numeric"
+                placeholder="29806140104521"
                 dir="ltr"
                 required
                 value={values.nationalId}
@@ -534,7 +546,12 @@ export function NewHire() {
               }
             >
               <label htmlFor="nh-birthDate">
-                <span>{fields.birthDate}</span>
+                <span>
+                  {fields.birthDate}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
                 {renderIdentityBadge('birthDate')}
               </label>
               <input
@@ -554,12 +571,18 @@ export function NewHire() {
           <div className="nhGrid">
             <div className="nhField">
               <label htmlFor="nh-department">
-                <span>{fields.department}</span>
+                <span>
+                  {fields.department}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
               </label>
               <input
                 id="nh-department"
                 name="department"
                 maxLength={100}
+                placeholder={t('Production', 'الإنتاج')}
                 required
                 value={values.department}
                 onChange={(e) => updateField('department', e.target.value)}
@@ -568,12 +591,18 @@ export function NewHire() {
 
             <div className="nhField">
               <label htmlFor="nh-jobTitle">
-                <span>{fields.jobTitle}</span>
+                <span>
+                  {fields.jobTitle}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
               </label>
               <input
                 id="nh-jobTitle"
                 name="jobTitle"
                 maxLength={100}
+                placeholder={t('Machine Operator', 'مشغل ماكينة')}
                 required
                 value={values.jobTitle}
                 onChange={(e) => updateField('jobTitle', e.target.value)}
@@ -582,7 +611,12 @@ export function NewHire() {
 
             <div className="nhField nhSpan2">
               <label htmlFor="nh-startDate">
-                <span>{fields.startDate}</span>
+                <span>
+                  {fields.startDate}
+                  <span aria-hidden="true" className="req">
+                    *
+                  </span>
+                </span>
               </label>
               <input
                 id="nh-startDate"
