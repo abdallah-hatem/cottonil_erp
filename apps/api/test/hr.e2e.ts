@@ -315,3 +315,53 @@ test('logout uses a valid access cookie if refresh is malformed', async () => {
     .set('Cookie', access)
     .expect(401);
 });
+
+test('HR directory combines filters before pagination and masks national IDs', async () => {
+  const search = people + '/search';
+  const rules = [
+    { field: 'nationalId', condition: 'oneOf', values: ['٠٠٠٠٠٠٠٠٠٠٠٠٠٠', '99999999999999'] },
+    { field: 'startDate', condition: 'between', values: [hire.startDate, hire.startDate] },
+    { field: 'department', condition: 'equals', values: ['qa'] },
+  ];
+  const query = { rules, match: 'all', limit: 1, page: 1 };
+  await request(app.getHttpServer()).post(search).send(query).expect(401);
+  await payroll.post(search).send(query).expect(403);
+  await payroll.get(people + '/' + employeeId).expect(403);
+  const response = await hr.post(search).send(query).expect(200);
+  expect(response.body.meta.total).toBe(1);
+  expect(response.body.data[0]).toMatchObject({
+    id: employeeId,
+    idSuffix: '0000',
+    code: expect.stringMatching(/^EMP-\d+$/),
+  });
+  expect(response.body.data[0]).not.toHaveProperty('nationalId');
+  expect(response.body.data[0]).not.toHaveProperty('birthDate');
+  const detail = await hr.get(people + '/' + employeeId).expect(200);
+  expect(detail.body.data.nationalId).toBe('00000000000000');
+  expect(detail.body.data.code).toBe(response.body.data[0].code);
+  const many = await hr
+    .post(search)
+    .send({ ...query, match: 'any', page: 2 })
+    .expect(200);
+  expect(many.body.meta.total).toBeGreaterThan(1);
+  expect(many.body.data).toHaveLength(1);
+  const literal = await hr
+    .post(search)
+    .send({ ...query, rules: [{ field: 'fullName', condition: 'contains', values: ['%'] }] })
+    .expect(200);
+  expect(literal.body.meta.total).toBe(0);
+});
+test('HR directory rejects unknown fields, invalid operators, lists and dates', async () => {
+  for (const rule of [
+    { field: 'passwordHash', condition: 'equals', values: ['x'] },
+    { field: 'nationalId', condition: 'greater', values: ['1'] },
+    { field: 'department', condition: 'oneOf', values: [] },
+    { field: 'birthDate', condition: 'equals', values: ['2025-02-29'] },
+    { field: 'startDate', condition: 'between', values: ['2026-10-10', '2026-01-01'] },
+    { field: 'age', condition: 'less', values: ['-1'] },
+  ])
+    await hr
+      .post(people + '/search')
+      .send({ match: 'all', rules: [rule] })
+      .expect(400);
+});

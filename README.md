@@ -1,6 +1,6 @@
 # Cottonil ERP
 
-Phase 1 is a local HR demo backend for registering selected hires and previewing monthly pay. Use synthetic documents and fictional people only. The web app is on hold.
+Phase 1 is a local HR demo backend for registering selected hires and previewing monthly pay. Use synthetic documents and fictional people only. The Next.js web app includes the bilingual HR employee directory.
 
 ## Local setup
 
@@ -9,12 +9,20 @@ Use Node 22.14+ or a later supported LTS, pnpm 10.18.3 and Docker Compose v2. Ru
 ```sh
 pnpm install --frozen-lockfile
 pnpm run setup
-pnpm start
+APP_ORIGIN=http://127.0.0.1:3000 pnpm start
 ```
 
-Setup generates private credentials once in apps/api/.env, starts the dedicated PostgreSQL 17 service on 127.0.0.1:55432, generates Prisma, applies migrations, builds both packages and seeds the demo operator. Keep the env file with the local database volume. Repeating setup preserves the existing user. Stop the API with Ctrl+C and stop PostgreSQL with `docker compose --env-file apps/api/.env stop db`.
+Setup generates private credentials once in apps/api/.env, starts the dedicated PostgreSQL 17 service on 127.0.0.1:55432, generates Prisma, applies migrations, builds the API, web app and shared package and seeds the demo operator. Keep the env file with the local database volume. Repeating setup preserves the existing user. Stop the API with Ctrl+C and stop PostgreSQL with `docker compose --env-file apps/api/.env stop db`.
 
 The API listens at http://127.0.0.1:4201/api/v1. Sign in through POST /auth/login with email `hr@cottonil.example` and the local DEMO_PASSWORD value. Use a client with a cookie jar. The account has both HR and payroll permissions. Browser requests must use the same origin unless APP_ORIGIN is configured.
+
+## Employee directory
+
+Run `pnpm --filter web start --hostname 127.0.0.1` in a second terminal after setup. Open http://127.0.0.1:3000/en/hr/employees or /ar/hr/employees. Use the demo account described above. The web server forwards /api/v1 to the API. For an alternate API location, set API_ORIGIN before building the web app. APP_ORIGIN must match the browser origin exactly.
+
+The seed creates the operator only. Register a synthetic employee through the API below to populate a fresh directory. The server assigns a stable EMP- code. Start status and age use the calendar date in Cairo. The directory uses POST /hr/employees/search with the EmployeeSearch contract from @cottonil/shared. Add up to 12 filters, combine with all or any, and press Search. Use commas for up to 50 choices. Date and age ranges include both endpoints. Clear all followed by Search returns all records. Only HR can search or open the full profile via GET /hr/employees/:id.
+
+The local wordmark comes from [Cottonil’s official store](https://www.cottonilonline.com/). No remote image request is needed at sign-in.
 
 ## Walkthrough
 
@@ -29,7 +37,7 @@ Extraction is tuned to labeled synthetic input. Accuracy on real card layouts, p
 
 Run `pnpm ci:local` for type checking, ESLint, dependency-cruiser and formatting. It works without Docker once dependencies and the Prisma client are installed.
 
-[GitHub Actions](.github/workflows/backend.yml) runs the full suites on every PR. Developers can also use `pnpm test` and `pnpm test:e2e` after setup. Integration tests use a temporary schema in the local Cottonil database and remove it afterward.
+[GitHub Actions](.github/workflows/backend.yml) runs the full suites on every PR. Developers can also use `pnpm test` and `pnpm test:e2e` after setup. The browser smoke suite (`pnpm smoke`, Chromium required) and integration tests use a temporary schema in the local Cottonil database and remove it afterward.
 
 To reserve tests for GitHub Actions across all clones and worktrees on one machine, create `~/.config/cottonil-erp/ci-only`. For a single clone, set `git config --local ci.skipUnitTests true`. Either setting blocks both suites before Jest loads or the integration runner accesses the database. These settings stay local.
 

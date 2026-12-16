@@ -1,0 +1,8 @@
+{
+  "extends": "./apps/web/tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "./apps/web",
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"]
+}

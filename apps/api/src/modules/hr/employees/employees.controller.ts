@@ -1,5 +1,17 @@
+import { SearchDto } from './search.dto';
 import { isUUID } from 'class-validator';
-import { Body, Controller, Get, Headers, BadRequestException, Post, Query } from '@nestjs/common';
+import {
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  BadRequestException,
+  Post,
+  Query,
+} from '@nestjs/common';
 import type { Session } from '@cottonil/shared';
 import { Actor, RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
@@ -19,5 +31,14 @@ export class EmployeesController {
   }
   @Get() async list(@Query() query: EmployeeQuery) {
     return ResponseUtil.paginated(await this.employees.list(query));
+  }
+
+  @Post('search')
+  @HttpCode(200)
+  async search(@Body() input: SearchDto) {
+    return ResponseUtil.paginated(await this.employees.search(input));
+  }
+  @Get(':id') profile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.employees.profile(id);
   }
 }

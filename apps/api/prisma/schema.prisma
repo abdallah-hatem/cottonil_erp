@@ -46,6 +46,7 @@ model Scan {
 
 // ── hr ──
 model Employee {
+  code        String   @unique @default(dbgenerated("('EMP-'::text || nextval('\"Employee_code_seq\"'::regclass))"))
   id          String   @id @default(uuid()) @db.Uuid
   fullName    String
   nationalId  String   @unique @db.VarChar(14)

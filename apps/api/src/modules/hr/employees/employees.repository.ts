@@ -1,3 +1,5 @@
+import type { EmployeeSearch, EmployeeCard, EmployeeProfile } from '@cottonil/shared';
+import { ageOn, cairoDay, searchWhere, startState } from './employee-search';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -89,6 +91,53 @@ export class EmployeesRepository {
       hasNextPage: page * limit < total,
       hasPreviousPage: page > 1,
       data: rows.map((row) => ({ ...row, startDate: iso(row.startDate) })),
+    };
+  }
+
+  async search(input: EmployeeSearch): Promise<Paginated<EmployeeCard>> {
+    const { page, limit } = input;
+    const today = cairoDay();
+    const where = searchWhere(input, today);
+    const [total, rows] = await this.db.$transaction(
+      [
+        this.db.employee.count({ where }),
+        this.db.employee.findMany({
+          where,
+          select: { ...summary, code: true, nationalId: true },
+          take: limit,
+          skip: (page - 1) * limit,
+          orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      total,
+      page,
+      limit,
+      hasNextPage: page * limit < total,
+      hasPreviousPage: page > 1,
+      data: rows.map(({ nationalId, ...row }) => ({
+        ...row,
+        idSuffix: nationalId.slice(-4),
+        startDate: iso(row.startDate),
+        status: startState(row.startDate, today),
+      })),
+    };
+  }
+  async profile(id: string): Promise<EmployeeProfile> {
+    const row = await this.db.employee.findUnique({
+      where: { id },
+      select: { ...details, code: true },
+    });
+    if (!row) throw new HttpException('NOT_FOUND', 404);
+    const today = cairoDay();
+    return {
+      ...row,
+      age: ageOn(row.birthDate, today),
+      status: startState(row.startDate, today),
+      birthDate: iso(row.birthDate),
+      startDate: iso(row.startDate),
     };
   }
 }

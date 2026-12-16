@@ -3,6 +3,22 @@ const forbid = (name, from, to) => ({ name, severity: 'error', from, to });
 const shared = ['^@cottonil/shared(/|$)', '(^|/)(packages/shared|node_modules/@cottonil/shared)/'];
 module.exports = {
   forbidden: [
+    forbid(
+      'web-core-independent',
+      { path: '^apps/web/src/(core|lib|shared)/' },
+      { path: '^apps/web/src/(modules|app)/' },
+    ),
+    forbid(
+      'web-modules-independent',
+      { path: '^apps/web/src/modules/([^/]+)/' },
+      { path: '^apps/web/src/(modules/|app/)', pathNot: '^apps/web/src/modules/$1/' },
+    ),
+    forbid(
+      'web-public-index',
+      { path: '^apps/web/src/app/' },
+      { path: '^apps/web/src/modules/[^/]+/(?!index\\.ts$)' },
+    ),
+    forbid('apps-use-shared-contracts', { path: '^apps/web/src/' }, { path: '^apps/api/' }),
     forbid('no-circular', {}, { circular: true }),
     forbid('no-unresolved-local-imports', {}, { couldNotResolve: true, path: '^(\\.|@/)' }),
     forbid(
@@ -55,7 +71,7 @@ module.exports = {
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'require', 'node', 'default', 'types'],
-      extensions: ['.ts', '.js', '.mjs', '.cjs', '.json'],
+      extensions: ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json'],
     },
   },
 };
