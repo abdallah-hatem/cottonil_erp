@@ -10,7 +10,9 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   await page.getByLabel('Email').fill('hr@cottonil.example');
   await page.getByLabel('Password').fill(DEMO_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Employees' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Employees', exact: true, level: 1 }),
+  ).toBeVisible();
   const id = '00000000001234';
   const created = await page.request.post('/api/v1/hr/employees', {
     headers: { 'Idempotency-Key': randomUUID() },
@@ -51,7 +53,9 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'ع', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { name: 'الموظفون' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'الموظفون', exact: true, level: 1 }),
+  ).toBeVisible();
   await expect(card).toBeVisible();
   await page.screenshot({ path: info.outputPath('phone.jpg'), fullPage: true });
   await page.getByRole('button', { name: 'خروج' }).click();
