@@ -92,3 +92,17 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
   totalDeductions: Piastres;
   net: Piastres;
 }
+
+export * from './employee-search';
+import type { StartState } from './employee-search';
+
+export interface EmployeeCard extends EmployeeSummary {
+  code: string;
+  idSuffix: string;
+  status: StartState;
+}
+export interface EmployeeProfile extends Employee {
+  code: string;
+  age: number;
+  status: StartState;
+}

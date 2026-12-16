@@ -1,3 +1,4 @@
+import { normalizeValue, validRule, type EmployeeSearch } from '@cottonil/shared';
 import { Injectable, HttpException } from '@nestjs/common';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { EmployeesRepository } from './employees.repository';
@@ -19,5 +20,17 @@ export class EmployeesService {
 
   list(query: EmployeeQuery) {
     return this.employees.list(query);
+  }
+
+  search(input: EmployeeSearch) {
+    const rules = input.rules.map((r) => ({
+      ...r,
+      values: r.values.map((value) => normalizeValue(r.field, value)),
+    }));
+    if (!rules.every(validRule)) throw new HttpException('INVALID_INPUT', 400);
+    return this.employees.search({ ...input, rules });
+  }
+  profile(id: string) {
+    return this.employees.profile(id);
   }
 }

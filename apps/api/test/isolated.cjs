@@ -12,6 +12,14 @@ const db = new PrismaClient();
 async function run() {
   try {
     execFileSync('prisma', ['migrate', 'deploy'], { stdio: 'inherit' });
+    if (process.argv[2] === 'web') {
+      process.env.DEMO_PASSWORD = randomUUID();
+      execFileSync('pnpm', ['run', 'seed'], { stdio: 'inherit' });
+      const args = ['--filter', 'web', 'exec', 'playwright', 'test'];
+      if (process.env.SMOKE_PROJECT) args.push('--project=' + process.env.SMOKE_PROJECT);
+      execFileSync('pnpm', args, { stdio: 'inherit' });
+      return;
+    }
     execFileSync('jest', ['--runInBand', '--testRegex', 'hr.e2e.ts$'], { stdio: 'inherit' });
   } finally {
     await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');

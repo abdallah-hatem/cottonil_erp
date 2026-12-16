@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=.env dist/src/main.js",
     "test": "node test/test-policy.cjs && jest --runInBand",
     "seed": "node --env-file=.env --import tsx prisma/seed.ts",
+    "smoke": "node --env-file-if-exists=.env test/isolated.cjs web",
     "test:e2e": "node --env-file-if-exists=.env test/isolated.cjs",
     "lint": "eslint src --max-warnings=0"
   },
@@ -20,6 +21,7 @@
     "bcryptjs": "3.0.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
+    "express": "5.2.1",
     "helmet": "8.3.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
