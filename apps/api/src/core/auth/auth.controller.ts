@@ -12,13 +12,15 @@ function sessionCookies(res: Response, tokens?: { access: string; refresh: strin
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict' as const,
   };
-  const access = { ...options, path: '/api/v1' };
+  const access = { ...options, path: '/' };
   const refresh = { ...options, path: '/api/v1/auth' };
   if (tokens) {
+    res.clearCookie('cottonil_access', { ...options, path: '/api/v1' });
     res.cookie('cottonil_access', tokens.access, { ...access, maxAge: ACCESS_MS });
     res.cookie('cottonil_refresh', tokens.refresh, { ...refresh, maxAge: REFRESH_MS });
   } else {
     res.clearCookie('cottonil_access', access);
+    res.clearCookie('cottonil_access', { ...options, path: '/api/v1' });
     res.clearCookie('cottonil_refresh', refresh);
   }
 }
