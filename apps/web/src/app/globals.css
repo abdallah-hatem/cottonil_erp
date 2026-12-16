@@ -1181,6 +1181,114 @@ button:disabled {
 button:disabled {
   cursor: not-allowed;
 }
+/* Shared Cottonil Checkbox & DatePicker */
+.chkBox {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid #b5c4dc;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.chkBox[data-state='checked'] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.chkMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chkMark svg {
+  width: 13px;
+  height: 13px;
+}
+.dpWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.dpWrap input {
+  width: 100%;
+  padding-inline-end: 38px;
+}
+.dpBtn {
+  position: absolute;
+  inset-inline-end: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.dpBtn:hover {
+  background: #eef2f9;
+  color: var(--navy);
+}
+.dpPop {
+  z-index: 60;
+  width: 292px;
+  max-width: calc(100vw - 2rem);
+  padding: 12px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(33, 75, 129, 0.14);
+}
+.dpHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.dpSelects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dpNav {
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.dpGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.dpWeekday {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.dpDay {
+  padding: 7px 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #214b81;
+}
+.dpDay.today {
+  border: 1px solid var(--navy);
+}
+.dpDay.selected {
+  background: var(--navy);
+  color: #fff;
+}
+.dpFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
 @media (max-width: 900px) {
   input,
   textarea,

@@ -73,10 +73,11 @@ const cottonilForms = {
     'require-aria-hidden-asterisk': {
       meta: { type: 'problem', schema: [] },
       create(context) {
+        if (context.filename.replace(/\\/g, '/').includes('/src/shared/')) return {};
         return {
           JSXOpeningElement(node) {
             const tag = node.name?.name;
-            if (tag !== 'input' && tag !== 'textarea') return;
+            if (tag !== 'input' && tag !== 'textarea' && tag !== 'DatePicker') return;
             const attrs = node.attributes ?? [];
             const required = attrValue(attrs, 'required');
             if (!required) return;
@@ -86,6 +87,31 @@ const cottonilForms = {
                 node,
                 message:
                   'Every required field must render an aria-hidden="true" asterisk (*) on its label (building-frontends/forms.md).',
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-native-controls': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          JSXOpeningElement(node) {
+            const tag = node.name?.name;
+            if (tag === 'select') {
+              context.report({
+                node,
+                message: 'Use shared <Choice> instead of native <select> (building-frontends).',
+              });
+              return;
+            }
+            if (tag !== 'input') return;
+            const typeVal = attrValue(node.attributes ?? [], 'type');
+            if (typeVal === 'date' || typeVal === 'checkbox' || typeVal === 'radio') {
+              context.report({
+                node,
+                message: `Use the shared Cottonil primitive instead of bare <input type="${typeVal}"> (building-frontends).`,
               });
             }
           },
@@ -120,6 +146,7 @@ const config = [
     rules: {
       'cottonil-forms/require-placeholder': 'error',
       'cottonil-forms/require-aria-hidden-asterisk': 'error',
+      'cottonil-forms/no-native-controls': 'error',
       'cottonil-forms/no-raw-fetch': 'error',
     },
   },

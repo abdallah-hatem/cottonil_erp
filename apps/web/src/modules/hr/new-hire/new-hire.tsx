@@ -18,6 +18,8 @@ import {
   type ScanResult,
 } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
+import { Checkbox } from '@/shared/checkbox';
+import { DatePicker } from '@/shared/date-picker';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
 import { useNewHireLabels, type ScanErrorKind } from './labels';
 
@@ -554,13 +556,13 @@ export function NewHire() {
                 </span>
                 {renderIdentityBadge('birthDate')}
               </label>
-              <input
+              <DatePicker
                 id="nh-birthDate"
                 name="birthDate"
-                type="date"
+                placeholder="1998-06-14"
                 required
                 value={values.birthDate}
-                onChange={(e) => updateField('birthDate', e.target.value)}
+                onChange={(next) => updateField('birthDate', next)}
               />
               {renderConflictBox('birthDate')}
             </div>
@@ -618,13 +620,13 @@ export function NewHire() {
                   </span>
                 </span>
               </label>
-              <input
+              <DatePicker
                 id="nh-startDate"
                 name="startDate"
-                type="date"
+                placeholder="2026-12-20"
                 required
                 value={values.startDate}
-                onChange={(e) => updateField('startDate', e.target.value)}
+                onChange={(next) => updateField('startDate', next)}
               />
             </div>
           </div>
@@ -636,12 +638,8 @@ export function NewHire() {
           )}
 
           <div className="nhConfirmBar">
-            <label className="nhCheck">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(e) => setConfirmed(e.target.checked)}
-              />
+            <label className="nhCheck" htmlFor="nh-confirm">
+              <Checkbox id="nh-confirm" checked={confirmed} onCheckedChange={setConfirmed} />
               <span>
                 {t(
                   'I verified the identity fields and discard temporary scans on save.',
