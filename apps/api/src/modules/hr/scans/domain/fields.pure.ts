@@ -91,6 +91,8 @@ function standaloneEgyptianId(lines: string[]): string | null {
   return candidates.size === 1 ? [...candidates][0] : null;
 }
 
+const CARD_SIGNAL =
+  /(?:جمهوري[ةه]|بطاق[ةه]|الشخصي[ةه]|الرقم\s+القومي|تاريخ\s+الميلاد|رقم\s+المصنع)/u;
 const ID_BOILERPLATE =
   /(?:جمهوري[ةه]|مصر|العربي[ةه]|بطاق[ةه]|تحقيق|الشخصي[ةه]|الصور[ةه]|الرقم|القومي|الميلاد|المصنع|تاريخ|الإصدار|الانتهاء|الديان[ةه]|النوع|المهن[ةه]|الحال[ةه]|الاجتماعي[ةه]|الإقام[ةه]|الاسم|الأول|باقي|وزار[ةه]|الداخلي[ةه]|شارع|قسم|مركز|محافظ[ةه]|مدين[ةه]|قرية|الجيز[ةه]|القاهر[ةه]|الإسكندري[ةه]|ذكر|أنثى|مسلم|مسيحي|أعزب|متزوج)/u;
 
@@ -136,9 +138,10 @@ export function suggest(text: string, kind: ScanResult['kind'] = 'nationalId'): 
     .trim();
   const validLabeledName =
     labeledName && /^[\p{L} .'-]{2,150}$/u.test(labeledName) ? labeledName : null;
+  const looksLikeEgyptianCard =
+    kind === 'nationalId' && (Boolean(unlabeledId) || lines.some((line) => CARD_SIGNAL.test(line)));
   const fullName =
-    validLabeledName ??
-    (kind === 'nationalId' && unlabeledId ? unlabeledArabicCardName(lines) : null);
+    validLabeledName ?? (looksLikeEgyptianCard ? unlabeledArabicCardName(lines) : null);
 
   const birthLabel = /^(?:date of birth|birth date|dob|تاريخ (?:ال)?ميلاد)[:\s-]+/iu;
   const labeledBirth = lines

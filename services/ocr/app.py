@@ -27,15 +27,10 @@ def preprocess(raw: bytes) -> np.ndarray:
         raise HTTPException(status_code=422, detail="UNREADABLE_IMAGE")
     h, w = img.shape[:2]
     max_side = max(h, w)
-    if max_side > 1800:
-        scale = 1800.0 / max_side
+    if max_side > 960:
+        scale = 960.0 / max_side
         img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
-    enhanced = clahe.apply(gray)
-    blurred = cv2.GaussianBlur(enhanced, (0, 0), 1.2)
-    sharpened = cv2.addWeighted(enhanced, 1.4, blurred, -0.4, 0)
-    return sharpened
+    return img
 
 
 def group_lines(detections: list[Any]) -> list[str]:
@@ -87,6 +82,14 @@ async def ocr(image: UploadFile = File(...)) -> dict[str, Any]:
     if len(raw) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="IMAGE_TOO_LARGE")
     processed = preprocess(raw)
-    detections = reader.readtext(processed, detail=1, paragraph=False)
+    detections = reader.readtext(
+        processed,
+        detail=1,
+        paragraph=False,
+        canvas_size=960,
+        low_text=0.25,
+        text_threshold=0.45,
+        width_ths=0.8,
+    )
     lines = group_lines(detections)
     return {"lines": lines, "text": "\n".join(lines)}
