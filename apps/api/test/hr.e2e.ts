@@ -5,6 +5,8 @@ import { hash } from 'bcryptjs';
 import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { searchKey } from '@cottonil/shared';
+import { SEARCH_FIXTURE } from './search-fixture';
 import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
 
@@ -644,6 +646,38 @@ describe('payroll employee lookup', () => {
     expect(partial.body.data).toEqual([arabic]);
   });
 
+  test('lookup ignores Arabic letter variants, marks, spaces inside names and word order', async () => {
+    const fatma = await fixture('فاطمة أحمد الزهراء', '29303031111111');
+    const abdo = await fixture('عبد الرحمن مؤمن', '29404041111111');
+    const found = async (q: string) =>
+      (await find('?q=' + encodeURIComponent(q)).expect(200)).body.data.map((o: Option) => o.id);
+    for (const q of ['فاطمه', 'احمد الزهراء', 'الزهراء فاطمة', 'فَاطِمَة', 'فاطـمة'])
+      expect({ q, ids: await found(q) }).toEqual({ q, ids: [fatma.id] });
+    for (const q of ['عبدالرحمن', 'عبد الرحمن', 'مومن'])
+      expect({ q, ids: await found(q) }).toEqual({ q, ids: [abdo.id] });
+    expect(await found('مني')).toEqual([arabic.id]);
+    expect(await found('فاطمة سالم')).toEqual([]);
+    await db.employee.deleteMany({ where: { id: { in: [fatma.id, abdo.id] } } });
+  });
+
+  test('the directory search uses the same rule: folded names in any order and codes', async () => {
+    const ids = async (q: string) =>
+      (await hr.get(people + '?q=' + encodeURIComponent(q)).expect(200)).body.data.map(
+        (e: { id: string }) => e.id,
+      );
+    expect(await ids('مني عادل')).toEqual([arabic.id]);
+    expect(await ids('فاروق منى')).toEqual([arabic.id]);
+    expect(await ids(arabic.code.toLowerCase())).toEqual([arabic.id]);
+  });
+
+  test('a name holding Arabic-Indic digits is found by typing them', async () => {
+    const reem = await fixture('ريم ٠٠٧', '29606061111111');
+    const found = async (q: string) =>
+      (await find('?q=' + encodeURIComponent(q)).expect(200)).body.data.map((o: Option) => o.id);
+    expect(await found('ريم ٠٠٧')).toEqual([reem.id]);
+    await db.employee.delete({ where: { id: reem.id } });
+  });
+
   test('lookup with no q lists the first page of every employee in code order', async () => {
     const { body } = await find('').expect(200);
     expect(body.meta).toMatchObject({ page: 1, limit: 20, total: await db.employee.count() });
@@ -729,5 +763,59 @@ describe('payroll employee lookup', () => {
         .send({ ...pay(), employeeId: mona.id })
         .expect(200);
     expect(await counts()).toEqual(before);
+  });
+});
+
+// The two folds must agree: search_fold (SQL, fills the generated columns) and searchKey (JS, folds
+// the typed query). Ported from the school ERP's search-fold e2e.
+describe('search_fold (SQL) equals searchKey (JS)', () => {
+  const strings = [
+    ...new Set<string>([
+      ...SEARCH_FIXTURE.strings,
+      ...SEARCH_FIXTURE.same.flat(),
+      ...SEARCH_FIXTURE.matches.flat(),
+      ...SEARCH_FIXTURE.misses.flat(),
+    ]),
+  ];
+  test.each(strings.map((s) => [JSON.stringify(s), s]))('%s', async (_label, s) => {
+    const [row] = await db.$queryRaw<{ folded: string }[]>`SELECT search_fold(${s}) AS folded`;
+    expect(row.folded).toBe(searchKey(s));
+  });
+
+  test('the generated columns follow inserts and updates, and the client never returns them', async () => {
+    const row = await db.employee.create({
+      data: {
+        fullName: '  Abdel  Rahman عَبْد الرَّحمٰن ',
+        nationalId: '29505051111119',
+        birthDate: new Date('1995-05-05'),
+        department: 'Sewing',
+        jobTitle: 'Machinist',
+        startDate: new Date('2026-11-01'),
+        createdBy: operator,
+        requestKey: randomUUID(),
+        fingerprint: 'fixture',
+      },
+    });
+    expect(row).not.toHaveProperty('searchText');
+    expect(row).not.toHaveProperty('searchCompact');
+    const read = async () =>
+      (
+        await db.$queryRaw<{ text: string; compact: string }[]>`
+          SELECT search_text AS text, search_compact AS compact FROM "Employee" WHERE id = ${row.id}::uuid`
+      )[0];
+    const code = row.code.toLowerCase();
+    expect(await read()).toEqual({
+      text: code + ' abdel rahman عبد الرحمن',
+      compact: code + 'abdelrahmanعبدالرحمن',
+    });
+    await db.employee.update({ where: { id: row.id }, data: { fullName: 'أبو بكر' } });
+    expect(await read()).toEqual({ text: code + ' ابو بكر', compact: code + 'ابوبكر' });
+    await db.employee.delete({ where: { id: row.id } });
+  });
+
+  test('search_fold is IMMUTABLE (generated columns and indexes need it)', async () => {
+    const [row] = await db.$queryRaw<{ volatility: string }[]>`
+      SELECT provolatile AS volatility FROM pg_proc WHERE proname = 'search_fold'`;
+    expect(row.volatility).toBe('i');
   });
 });

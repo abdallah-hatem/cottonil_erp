@@ -345,7 +345,8 @@ function Calculator() {
           <p className="ppSumFor">
             {shown ? (
               <>
-                <bdi>{shown.employee.fullName}</bdi> · {monthName(shown.preview.month, ar)}
+                <bdi className="words">{shown.employee.fullName}</bdi> ·{' '}
+                {monthName(shown.preview.month, ar)}
               </>
             ) : (
               L.summaryEmpty

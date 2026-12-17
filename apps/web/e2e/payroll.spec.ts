@@ -373,6 +373,48 @@ test('P4 the picker searches the server as you type and ships no employee list',
   await expect(page.getByText('No employees found')).toBeVisible();
 });
 
+test('P4 the picker finds a name typed with Arabic letter variants, marks or without its space', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const tag = randomUUID().slice(0, 6);
+  const name = `فاطمة عبد الرحمن ${tag}`;
+  const who = await hire(page, name);
+  await page.reload();
+  await employeeField(page).click();
+  for (const typed of [`فاطمه ${tag}`, `فَاطِمَة ${tag}`, `عبدالرحمن ${tag}`, `${tag} فاطمة`]) {
+    await page.getByRole('combobox').fill(typed);
+    await expect(page.getByRole('option', { name: new RegExp(who.code) })).toBeVisible();
+  }
+});
+
+test('Picker with no employees at all says so and where they come from, apart from no matches', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v1/hr/payroll/employees'),
+    (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          statusCode: 200,
+          message: 'OK',
+          timestamp: new Date().toISOString(),
+          data: [],
+          meta: { total: 0, page: 1, limit: 20, hasNextPage: false, hasPreviousPage: false },
+        },
+      }),
+  );
+  await employeeField(page).click();
+  await expect(page.getByText('No employees yet')).toBeVisible();
+  await expect(page.getByText('HR adds employees from New hire.')).toBeVisible();
+  await expect(page.getByText('No employees found')).toHaveCount(0);
+  await page.getByRole('combobox').fill('mona');
+  await expect(page.getByText('No employees found')).toBeVisible();
+  await expect(page.getByText('No employees yet')).toHaveCount(0);
+});
+
 test('Picker clicking a row from the previous search while a new search is loading does nothing, like Enter', async ({
   page,
 }) => {

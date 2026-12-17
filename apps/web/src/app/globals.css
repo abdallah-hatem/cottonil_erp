@@ -144,6 +144,12 @@ bdi,
   font-variant-numeric: tabular-nums;
 }
 
+/* A <bdi> around words (a name, a department) keeps the surrounding text face; bare <bdi> is for codes and figures. */
+bdi.words {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+
 .scrollbar-clean {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
@@ -1911,6 +1917,20 @@ aside .avatar {
 
 .epState p {
   margin: 0;
+}
+
+.epStateTitle {
+  font-weight: 700;
+  color: var(--fg);
+}
+
+/* In the closed trigger the department gives way before the name. */
+.epValue .epName {
+  flex: 0 1 auto;
+}
+
+.epValue .epDept {
+  flex: 0 100 auto;
 }
 
 .epMore {

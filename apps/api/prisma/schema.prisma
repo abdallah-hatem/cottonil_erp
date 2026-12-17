@@ -59,7 +59,15 @@ model Employee {
   requestKey  String   @db.Uuid
   fingerprint String
 
+  /// Search text the database keeps up to date (search_fold of code and full name):
+  /// read-only, never written or returned by the app (§3 payroll lookup).
+  searchText    String? @default(dbgenerated()) @map("search_text")
+  /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
+  searchCompact String? @default(dbgenerated()) @map("search_compact")
+
   @@unique([createdBy, requestKey])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
+  @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
 }
 
 // ── core ──

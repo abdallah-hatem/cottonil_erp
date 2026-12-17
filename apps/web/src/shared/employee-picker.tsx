@@ -26,10 +26,10 @@ function OptionText({ option }: { option: PayrollEmployeeOption }) {
     <>
       <bdi className="epCode">{option.code}</bdi>
       <span className="epName">
-        <bdi>{option.fullName}</bdi>
+        <bdi className="words">{option.fullName}</bdi>
       </span>
       <span className="epDept">
-        <bdi>{option.department}</bdi>
+        <bdi className="words">{option.department}</bdi>
       </span>
     </>
   );
@@ -269,7 +269,19 @@ export function EmployeePicker({
                 : null}
               {current && !current.failed && !options.length ? (
                 <li role="presentation" className="epState">
-                  {t('No employees found', 'لم يتم العثور على موظفين')}
+                  {q ? (
+                    t('No employees found', 'لم يتم العثور على موظفين')
+                  ) : (
+                    <>
+                      <p className="epStateTitle">{t('No employees yet', 'لا يوجد موظفون بعد')}</p>
+                      <p>
+                        {t(
+                          'HR adds employees from New hire.',
+                          'تضيف الموارد البشرية الموظفين من صفحة تعيين موظف جديد.',
+                        )}
+                      </p>
+                    </>
+                  )}
                 </li>
               ) : null}
             </ul>

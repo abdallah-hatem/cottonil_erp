@@ -1,5 +1,5 @@
 import type { EmployeeSearch, EmployeeCard, EmployeeProfile } from '@cottonil/shared';
-import { ageOn, cairoDay, literal, searchWhere, startState } from './employee-search';
+import { ageOn, cairoDay, searchWhere, startState, textSearch } from './employee-search';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -70,9 +70,7 @@ export class EmployeesRepository {
     }
   }
   async list({ q, page, limit, sort, order }: EmployeeQuery): Promise<Paginated<EmployeeSummary>> {
-    const where: Prisma.EmployeeWhereInput = q
-      ? { fullName: { contains: literal(q), mode: 'insensitive' } }
-      : {};
+    const where: Prisma.EmployeeWhereInput = textSearch(q) ?? {};
     const [total, rows] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),
@@ -96,24 +94,17 @@ export class EmployeesRepository {
     };
   }
 
-  /** Name or code substring match; `terms` are alternative spellings of one search text. */
+  /** Name or code search (`textSearch`); an empty search lists every employee. */
   async lookup({
-    terms,
+    q,
     page,
     limit,
   }: {
-    terms: string[];
+    q?: string;
     page: number;
     limit: number;
   }): Promise<Paginated<PayrollEmployeeOption>> {
-    const where: Prisma.EmployeeWhereInput = terms.length
-      ? {
-          OR: terms.flatMap((term) => [
-            { fullName: { contains: literal(term), mode: 'insensitive' as const } },
-            { code: { contains: literal(term), mode: 'insensitive' as const } },
-          ]),
-        }
-      : {};
+    const where: Prisma.EmployeeWhereInput = textSearch(q) ?? {};
     const [total, data] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),
