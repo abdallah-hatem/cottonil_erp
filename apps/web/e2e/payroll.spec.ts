@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
+import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
 
 /*
@@ -81,6 +82,7 @@ const AR: typeof EN = {
 
 async function signIn(page: Page, email: string, path: string) {
   const ar = path.startsWith('/ar/');
+  watchApi(page);
   await page.goto(path);
   await page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email').fill(email);
   await page.getByLabel(ar ? 'كلمة المرور' : 'Password').fill(process.env.DEMO_PASSWORD!);
@@ -133,8 +135,7 @@ function trackPreviews(page: Page): PreviewBody[] {
 
 /** Lets in-flight request events land before asserting that nothing more was sent. */
 async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(250);
+  await apiQuiet(page);
 }
 
 function gate() {

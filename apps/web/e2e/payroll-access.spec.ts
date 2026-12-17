@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
 
 // Seeded by apps/api/prisma/seed.ts with the same DEMO_PASSWORD (set by `pnpm smoke`).
@@ -9,6 +10,7 @@ const DEMO = 'hr@cottonil.example',
 
 async function signIn(page: Page, email: string, path: string) {
   const ar = path.startsWith('/ar/');
+  watchApi(page);
   await page.goto(path);
   await page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email').fill(email);
   await page.getByLabel(ar ? 'كلمة المرور' : 'Password').fill(process.env.DEMO_PASSWORD!);
@@ -52,7 +54,7 @@ test('HR-only operator on /ar/payroll/preview sees "Payroll access required." in
   await expect(sidebar).not.toContainText('الرواتب');
   await expect(sidebar.getByRole('link', { name: 'الموظفون' })).toBeVisible();
   await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
-  await page.waitForLoadState('networkidle');
+  await apiQuiet(page);
   await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
   await expect(page.locator('main .crumb')).toHaveCount(0);
 });
