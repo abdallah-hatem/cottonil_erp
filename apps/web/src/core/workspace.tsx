@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { Session } from '@cottonil/shared';
+import type { Permission, Session } from '@cottonil/shared';
 import { api } from '@/lib/api';
-import { Icon } from '@/shared/icon';
+import { Icon, type IconName } from '@/shared/icon';
 import { Arabic } from '@/shared/locale';
 
 const logo = (
@@ -39,10 +39,30 @@ export function Workspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
-  const hr = t('Human resources', 'الموارد البشرية'),
+  const prefix = '/' + (ar ? 'ar' : 'en'),
+    // The route decides which grant the page needs: /[locale]/payroll/* → payroll, else hr.
+    section: Permission = pathname.split('/')[2] === 'payroll' ? 'payroll' : 'hr',
+    hr = t('Human resources', 'الموارد البشرية'),
     employees = t('Employees', 'الموظفون'),
+    payroll = t('Payroll', 'الرواتب'),
+    payPreview = t('Pay preview', 'معاينة الراتب'),
     isNewHire = pathname.endsWith('/hr/employees/new'),
-    employeesHref = '/' + (ar ? 'ar' : 'en') + '/hr/employees';
+    employeesHref = prefix + '/hr/employees';
+  const groups: {
+    grant: Permission;
+    icon: IconName;
+    label: string;
+    link: { href: string; label: string };
+  }[] = [
+    { grant: 'hr', icon: 'users', label: hr, link: { href: employeesHref, label: employees } },
+    {
+      grant: 'payroll',
+      icon: 'money',
+      label: payroll,
+      link: { href: prefix + '/payroll/preview', label: payPreview },
+    },
+  ];
+  const current = groups.find((g) => g.grant === section)!;
   useEffect(() => {
     const controller = new AbortController();
     function expire() {
@@ -224,17 +244,28 @@ export function Workspace({
       <aside>
         {logo}
         <small>{t('Workspace', 'مساحة العمل')}</small>
-        <div className="group">
-          <nav className="selected">
-            <Icon name="users" />
-            <div className="grow">{hr}</div>
-            <Icon name="caretUp" />
-          </nav>
-          <Link className="navLink sub active" href={employeesHref} aria-current="page">
-            {employees}
-            <i className="dot" />
-          </Link>
-        </div>
+        {groups
+          .filter((g) => actor.permissions.includes(g.grant))
+          .map((g) => {
+            const active = g.grant === section;
+            return (
+              <div className="group" key={g.grant}>
+                <nav className={active ? 'selected' : undefined}>
+                  <Icon name={g.icon} />
+                  <div className="grow">{g.label}</div>
+                  <Icon name="caretUp" />
+                </nav>
+                <Link
+                  className={'navLink sub' + (active ? ' active' : '')}
+                  href={g.link.href}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  {g.link.label}
+                  {active && <i className="dot" />}
+                </Link>
+              </div>
+            );
+          })}
         <div className="flex account">
           <div className="avatar">{actor.displayName.slice(0, 1)}</div>
           <b className="grow">{actor.displayName}</b>
@@ -244,31 +275,37 @@ export function Workspace({
       <main>
         <div className="flex top">
           <div className="mobile">{logo}</div>
-          <div className="flex crumb">
-            {hr}
-            <Icon name="caretRight" className="arrow" />
-            {isNewHire ? (
-              <>
-                <Link className="crumbLink" href={employeesHref}>
-                  {employees}
-                </Link>
-                <Icon name="caretRight" className="arrow" />
-                <span>{t('New hire', 'تعيين موظف جديد')}</span>
-              </>
-            ) : (
-              employees
-            )}
-          </div>
+          {actor.permissions.includes(section) ? (
+            <div className="flex crumb">
+              {current.label}
+              <Icon name="caretRight" className="arrow" />
+              {section === 'hr' && isNewHire ? (
+                <>
+                  <Link className="crumbLink" href={employeesHref}>
+                    {employees}
+                  </Link>
+                  <Icon name="caretRight" className="arrow" />
+                  <span>{t('New hire', 'تعيين موظف جديد')}</span>
+                </>
+              ) : (
+                current.link.label
+              )}
+            </div>
+          ) : null}
           <div className="grow" />
           {themeBtn}
           {toggle}
           <div className="mobile">{logout}</div>
         </div>
         {feedback}
-        {actor.permissions.includes('hr') ? (
+        {actor.permissions.includes(section) ? (
           children
         ) : (
-          <p role="alert">{t('HR access required.', 'يتطلب صلاحيات الموارد البشرية.')}</p>
+          <p role="alert">
+            {section === 'payroll'
+              ? t('Payroll access required.', 'يتطلب صلاحيات الرواتب.')
+              : t('HR access required.', 'يتطلب صلاحيات الموارد البشرية.')}
+          </p>
         )}
       </main>
     </Arabic.Provider>

@@ -11,6 +11,7 @@ import {
   FilterHorizontalIcon,
   IdentityCardIcon,
   Logout01Icon,
+  Money03Icon,
   Moon02Icon,
   PlusSignIcon,
   RefreshIcon,
@@ -23,6 +24,7 @@ import {
 
 const ICONS = {
   users: UserGroupIcon,
+  money: Money03Icon,
   logout: Logout01Icon,
   caretUp: ArrowUp01Icon,
   caretDown: ArrowDown01Icon,
