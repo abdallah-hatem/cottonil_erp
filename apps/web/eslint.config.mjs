@@ -36,6 +36,74 @@ function hasAriaHiddenAsterisk(node) {
   return false;
 }
 
+/** Tags the money-input rule inspects: the raw input element and any `Input` primitive. */
+const RAW_INPUT_TAGS = new Set(['input', 'Input']);
+/** Banned values by lower-cased attribute name; values compare case-insensitively. */
+const NUMBER_ATTR_VALUES = { inputmode: new Set(['decimal']), type: new Set(['number']) };
+
+/** `input`, `Input`, and `ui.Input` → `Input` (a member expression resolves by its last name). */
+function jsxTagName(name) {
+  if (!name) return '';
+  if (name.type === 'JSXIdentifier') return name.name;
+  if (name.type === 'JSXMemberExpression') return jsxTagName(name.property);
+  if (name.type === 'JSXNamespacedName') return name.name?.name ?? '';
+  return '';
+}
+
+/** `inputMode` and a namespaced `x:inputMode` both read as their local name. */
+function jsxAttrName(name) {
+  if (!name) return '';
+  if (name.type === 'JSXNamespacedName') return name.name?.name ?? '';
+  return name.name ?? '';
+}
+
+/** The literal values a JSX attribute can take, or `null` when it is worked out at run time. */
+function literalValues(value) {
+  if (value === true) return [];
+  if (!value || typeof value !== 'object') return [String(value)];
+  const read = (e) => {
+    if (!e) return [];
+    // `'decimal' as const`, `x satisfies T` and `x!` carry the same value as `x`.
+    if (
+      e.type === 'TSAsExpression' ||
+      e.type === 'TSSatisfiesExpression' ||
+      e.type === 'TSNonNullExpression'
+    ) {
+      return read(e.expression);
+    }
+    if (e.type === 'Literal') return e.value === null ? [] : [String(e.value)];
+    if (e.type === 'TemplateLiteral' && e.expressions.length === 0) {
+      return [e.quasis.map((q) => q.value.cooked).join('')];
+    }
+    if (e.type === 'Identifier' && e.name === 'undefined') return [];
+    if (e.type === 'ConditionalExpression') {
+      const a = read(e.consequent);
+      const b = read(e.alternate);
+      return a && b ? [...a, ...b] : null;
+    }
+    if (e.type === 'LogicalExpression') {
+      const right = read(e.right);
+      if (e.operator === '&&') return right;
+      const left = read(e.left);
+      return left && right ? [...left, ...right] : null;
+    }
+    return null;
+  };
+  if (value.type === 'Literal') return [String(value.value)];
+  if (value.type === 'JSXExpressionContainer') return read(value.expression);
+  return null;
+}
+
+/** Fields whose `required` prop needs an aria-hidden asterisk on the label around them. */
+const REQUIRED_MARK_TAGS = new Set([
+  'input',
+  'textarea',
+  'DatePicker',
+  'MoneyInput',
+  'MonthPicker',
+  'EmployeePicker',
+]);
+
 const cottonilForms = {
   rules: {
     'require-placeholder': {
@@ -75,7 +143,7 @@ const cottonilForms = {
         return {
           JSXOpeningElement(node) {
             const tag = node.name?.name;
-            if (tag !== 'input' && tag !== 'textarea' && tag !== 'DatePicker') return;
+            if (!REQUIRED_MARK_TAGS.has(tag)) return;
             const attrs = node.attributes ?? [];
             const required = attrValue(attrs, 'required');
             if (!required) return;
@@ -155,6 +223,48 @@ const cottonilForms = {
         };
       },
     },
+    'money-input': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        if (context.filename.replace(/\\/g, '/').endsWith('/src/shared/money-input.tsx')) return {};
+        return {
+          JSXOpeningElement(node) {
+            const tag = jsxTagName(node.name);
+            if (!RAW_INPUT_TAGS.has(tag)) return;
+            for (const attr of node.attributes ?? []) {
+              // Fails closed: a spread could carry `inputMode="decimal"` or `type="number"` unseen.
+              if (attr.type === 'JSXSpreadAttribute') {
+                context.report({
+                  node: attr,
+                  message: `Spread attributes on <${tag}> hide its inputMode/type from the money-input guard. Pass them by name, or use <MoneyInput> for money.`,
+                });
+                continue;
+              }
+              if (attr.type !== 'JSXAttribute') continue;
+              const written = jsxAttrName(attr.name);
+              const name = written.toLowerCase();
+              if (!(name in NUMBER_ATTR_VALUES)) continue;
+              const values = literalValues(attr.value ?? true);
+              const banned = NUMBER_ATTR_VALUES[name];
+              if (values === null) {
+                context.report({
+                  node: attr,
+                  message: `<${tag} ${written}={…}> must be a literal (or a choice between literals) so the money-input guard can read it.`,
+                });
+                continue;
+              }
+              for (const value of values) {
+                if (!banned.has(value.trim().toLowerCase())) continue;
+                context.report({
+                  node: attr,
+                  message: `Raw <${tag} ${written}="${value}"> does not group thousands or keep piastres. Use <MoneyInput> from @/shared/money-input.`,
+                });
+              }
+            }
+          },
+        };
+      },
+    },
     'no-raw-hex': {
       meta: { type: 'problem', schema: [] },
       create(context) {
@@ -186,7 +296,7 @@ const config = [
   ...next,
   ...ts,
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'eslint-fixtures/**/*.{ts,tsx}'],
     plugins: { 'cottonil-forms': cottonilForms },
     rules: {
       'cottonil-forms/require-placeholder': 'error',
@@ -195,6 +305,7 @@ const config = [
       'cottonil-forms/no-raw-fetch': 'error',
       'cottonil-forms/single-icon-wrapper': 'error',
       'cottonil-forms/no-raw-hex': 'error',
+      'cottonil-forms/money-input': 'error',
     },
   },
 ];

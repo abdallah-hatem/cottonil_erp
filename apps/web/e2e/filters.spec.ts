@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { submitSignIn } from './support/sign-in';
 
 const employees = '/api/v1/hr/employees';
 const nationalId = (group: string, index: number) => group + String(1234567810 + index);
@@ -12,7 +13,7 @@ async function signIn(page: Page) {
   await page.goto('/');
   await page.getByLabel('Email').fill('hr@cottonil.example');
   await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!);
-  await button(page, 'Sign in').click();
+  await submitSignIn(page, button(page, 'Sign in'));
   await expect(page.locator('[aria-busy="false"] .pager')).toBeVisible();
 }
 

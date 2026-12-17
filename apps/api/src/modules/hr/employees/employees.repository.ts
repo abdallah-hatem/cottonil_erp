@@ -1,12 +1,12 @@
 import type { EmployeeSearch, EmployeeCard, EmployeeProfile } from '@cottonil/shared';
-import { ageOn, cairoDay, searchWhere, startState } from './employee-search';
+import { ageOn, cairoDay, searchWhere, startState, textSearch } from './employee-search';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { audit } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
-import type { Employee, Paginated, EmployeeSummary } from '@cottonil/shared';
+import type { Employee, Paginated, EmployeeSummary, PayrollEmployeeOption } from '@cottonil/shared';
 const summary = {
   id: true,
   fullName: true,
@@ -14,6 +14,8 @@ const summary = {
   jobTitle: true,
   startDate: true,
 } as const;
+// The payroll lookup shows these four only — never identity or profile fields (§3).
+const option = { id: true, code: true, fullName: true, department: true } as const;
 const details = { ...summary, code: true, birthDate: true, nationalId: true } as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 @Injectable()
@@ -68,9 +70,7 @@ export class EmployeesRepository {
     }
   }
   async list({ q, page, limit, sort, order }: EmployeeQuery): Promise<Paginated<EmployeeSummary>> {
-    const where: Prisma.EmployeeWhereInput = q
-      ? { fullName: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } }
-      : {};
+    const where: Prisma.EmployeeWhereInput = textSearch(q) ?? {};
     const [total, rows] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),
@@ -91,6 +91,41 @@ export class EmployeesRepository {
       hasNextPage: page * limit < total,
       hasPreviousPage: page > 1,
       data: rows.map((row) => ({ ...row, startDate: iso(row.startDate) })),
+    };
+  }
+
+  /** Name or code search (`textSearch`); an empty search lists every employee. */
+  async lookup({
+    q,
+    page,
+    limit,
+  }: {
+    q?: string;
+    page: number;
+    limit: number;
+  }): Promise<Paginated<PayrollEmployeeOption>> {
+    const where: Prisma.EmployeeWhereInput = textSearch(q) ?? {};
+    const [total, data] = await this.db.$transaction(
+      [
+        this.db.employee.count({ where }),
+        this.db.employee.findMany({
+          where,
+          select: option,
+          take: limit,
+          skip: (page - 1) * limit,
+          // Codes come from one sequence, so code order is creation order.
+          orderBy: [{ code: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      total,
+      page,
+      limit,
+      hasNextPage: page * limit < total,
+      hasPreviousPage: page > 1,
+      data,
     };
   }
 

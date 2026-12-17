@@ -1,10 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { submitSignIn } from './support/sign-in';
 async function signIn(page: Page) {
   await page.goto('/');
   await page.getByLabel('Email').fill('hr@cottonil.example');
   await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await submitSignIn(page, page.getByRole('button', { name: 'Sign in' }));
   await expect(page.locator('section[aria-busy=false]')).toBeVisible();
 }
 function gate() {

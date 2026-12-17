@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { submitSignIn } from './support/sign-in';
 
 test('HR signs in, searches explicitly, reviews a masked card and switches to Arabic', async ({
   page,
@@ -9,7 +10,7 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   await page.goto('/');
   await page.getByLabel('Email').fill('hr@cottonil.example');
   await page.getByLabel('Password').fill(DEMO_PASSWORD!);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await submitSignIn(page, page.getByRole('button', { name: 'Sign in' }));
   await expect(
     page.getByRole('heading', { name: 'Employees', exact: true, level: 1 }),
   ).toBeVisible();
