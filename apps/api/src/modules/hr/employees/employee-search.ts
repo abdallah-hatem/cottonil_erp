@@ -19,7 +19,7 @@ export function ageOn(birth: Date, today: Date) {
   return years - Number(birth > cutoff(today, years));
 }
 type Where = Prisma.EmployeeWhereInput;
-const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
+export const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 function clause({ field, condition, values }: EmployeeRule, today: Date): Where {
   const [first, last] = values;
   if (condition === 'oneOf')
