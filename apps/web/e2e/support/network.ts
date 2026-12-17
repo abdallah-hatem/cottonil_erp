@@ -20,6 +20,9 @@ export function watchApi(page: Page): void {
     lastStart.set(page, Date.now());
   });
   const done = (request: Request) => inFlight.delete(request);
+  // Done once the response arrives: after a 401 the app reads only the refresh's body, so the
+  // first response's body is never downloaded and `requestfinished` never fires for it.
+  page.on('response', (response) => done(response.request()));
   page.on('requestfinished', done);
   page.on('requestfailed', done);
 }
