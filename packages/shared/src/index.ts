@@ -76,6 +76,13 @@ export interface Hire extends Omit<Employee, 'id' | 'code'> {
   confirmed: true;
   scanIds: Uuid[];
 }
+/** One row of the payroll preview's employee picker (server-searched by name or code). */
+export interface PayrollEmployeeOption {
+  id: Uuid;
+  code: string;
+  fullName: string;
+  department: string;
+}
 export interface Adjustment {
   label: string;
   amount: Piastres;
@@ -95,6 +102,7 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
 }
 
 export * from './employee-search';
+export * from './money';
 export * from './new-hire';
 import type { StartState } from './employee-search';
 
