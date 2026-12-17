@@ -1905,6 +1905,19 @@ aside .avatar {
   color: var(--muted);
 }
 
+/* Phone tap targets are at least 44px on every shared field and step button. */
+@media (max-width: 900px) {
+  .moneyInput,
+  .mpTrigger,
+  .epTrigger {
+    min-height: 44px;
+  }
+  .mpStep {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (max-width: 620px) {
   .epOption .epText {
     flex-wrap: wrap;
@@ -2300,10 +2313,7 @@ aside .avatar {
   }
   .ppRemove,
   .ppAdd,
-  .ppRow input,
-  .ppField .mpStep,
-  .ppField .choice,
-  .ppField input {
+  .ppRowLabel input {
     min-height: 44px;
   }
   .ppRemove {

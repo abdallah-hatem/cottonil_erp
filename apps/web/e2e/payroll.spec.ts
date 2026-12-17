@@ -220,6 +220,48 @@ async function expectNoFigures(page: Page) {
   await expect(page.locator('.ppSummary .ppFigures .moneyFigure')).toHaveCount(0);
 }
 
+/**
+ * Runtime guard (building-frontends guards.md): on the pay preview screen every visible control is
+ * a 44px tap target. Run in the phone project.
+ */
+async function expectTapTargets(page: Page) {
+  const small = await page.locator('section.pp').evaluate((root) => {
+    const out: string[] = [];
+    for (const el of root.querySelectorAll<HTMLElement>(
+      'button, input, a[href], [role="combobox"]',
+    )) {
+      const box = el.getBoundingClientRect();
+      if (!box.width || !el.checkVisibility()) continue;
+      if (Math.round(box.height) < 44 || Math.round(box.width) < 44) {
+        out.push(`${el.outerHTML.slice(0, 90)} — ${box.width}×${box.height}`);
+      }
+    }
+    return out;
+  });
+  expect(small, 'controls under 44px on the phone').toEqual([]);
+}
+
+/**
+ * Runtime guard (building-frontends guards.md): the cursor the browser shows — pointer on every
+ * visible control, not-allowed on a disabled one.
+ */
+async function expectCursors(page: Page) {
+  const wrong = await page.locator('section.pp').evaluate((root) => {
+    const out: string[] = [];
+    const controls = root.querySelectorAll<HTMLElement>(
+      'button, a[href], [role="button"], [role="option"], [role="tab"]',
+    );
+    for (const el of controls) {
+      if (!el.checkVisibility() || !el.getBoundingClientRect().width) continue;
+      const want = el.matches(':disabled, [aria-disabled="true"]') ? 'not-allowed' : 'pointer';
+      const { cursor } = getComputedStyle(el);
+      if (cursor !== want) out.push(`${el.outerHTML.slice(0, 90)} — ${cursor}, want ${want}`);
+    }
+    return out;
+  });
+  expect(wrong, 'wrong cursors').toEqual([]);
+}
+
 async function dangerColor(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement('span');
@@ -276,6 +318,7 @@ test('P5 worked example end to end in English: one request in piastres, server f
   await expect(figure(page, 'net')).toHaveCSS('font-variant-numeric', /tabular-nums/);
   expect(new URL(page.url()).pathname).toBe('/en/payroll/preview');
   expect(new URL(page.url()).search).toBe('');
+  await expectCursors(page);
   await page.screenshot({ path: info.outputPath('pay-preview-desktop-en.jpg'), fullPage: true });
 });
 
@@ -624,6 +667,7 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
   await expect(add).toBeDisabled();
   await expect(page.getByText('Up to 100 rows.')).toBeVisible();
   await expect(page.locator('.ppAdditions .ppCountAll')).toHaveText('100/100');
+  await expectCursors(page);
   await add.click({ force: true });
   await expect(page.locator('[data-row="additions"]')).toHaveCount(100);
   await expect(page.getByRole('button', { name: EN.addDeduction })).toBeEnabled();
@@ -758,6 +802,7 @@ test('Double-clicking Preview sends exactly one request and shows the busy state
   await expect(go).toBeDisabled();
   await expect(go).toHaveText('Previewing…');
   await expect(page.locator('section.pp')).toHaveAttribute('aria-busy', 'true');
+  await expectCursors(page);
   await go.click({ force: true });
   await page.keyboard.press('Enter');
   release.open();
@@ -890,6 +935,7 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
 
   const bar = page.locator('.ppBar');
   await expect(bar).toBeVisible();
+  await expectTapTargets(page);
   await expect(bar.getByRole('button', { name: AR.preview })).toBeVisible();
   await expect(page.locator('.ppSummary .ppGo')).toBeHidden();
   await pressPreview(page, AR);
