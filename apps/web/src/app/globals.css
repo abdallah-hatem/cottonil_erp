@@ -317,6 +317,10 @@ nav.selected {
   transition: background-color 150ms ease-out;
 }
 
+.navLink:not(.active):hover {
+  color: var(--sidebar-fg);
+}
+
 .navLink.sub.active {
   background: var(--primary);
   color: var(--primary-fg);

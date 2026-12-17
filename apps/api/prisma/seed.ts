@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import type { Permission } from '@cottonil/shared';
 import { hash } from 'bcryptjs';
 import { audit } from '../src/core/audit';
 const db = new PrismaClient();
@@ -12,13 +13,18 @@ async function seed() {
   )
     throw Error('Local demo password required');
   const passwordHash = await hash(password, 12);
-  await db.$transaction(async (tx) => {
-    const email = 'hr@cottonil.example';
-    if (await tx.user.findUnique({ where: { email } })) return;
-    const user = await tx.user.create({
-      data: { email, passwordHash, displayName: 'HR Demo', permissions: ['hr', 'payroll'] },
+  const accounts: { email: string; displayName: string; permissions: Permission[] }[] = [
+    { email: 'hr@cottonil.example', displayName: 'HR Demo', permissions: ['hr', 'payroll'] },
+    { email: 'payroll@cottonil.example', displayName: 'Payroll Demo', permissions: ['payroll'] },
+    { email: 'hronly@cottonil.example', displayName: 'HR Only Demo', permissions: ['hr'] },
+  ];
+  for (const { email, displayName, permissions } of accounts)
+    await db.$transaction(async (tx) => {
+      if (await tx.user.findUnique({ where: { email } })) return;
+      const user = await tx.user.create({
+        data: { email, passwordHash, displayName, permissions },
+      });
+      await audit(tx, user.id, 'demo.user.created', user.id);
     });
-    await audit(tx, user.id, 'demo.user.created', user.id);
-  });
 }
 seed().finally(() => db.$disconnect());
