@@ -1,6 +1,12 @@
 'use client';
 import { useRef } from 'react';
-import type { DocumentKind, ScanResult } from '@cottonil/shared';
+import {
+  documentKinds,
+  fieldsRead,
+  readableFields,
+  type DocumentKind,
+  type ScanResult,
+} from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { useNewHireLabels, type ScanErrorKind } from './labels';
 
@@ -24,26 +30,25 @@ interface DocumentPaneProps {
   activeDoc: DocumentKind;
   onSelectDoc: (kind: DocumentKind) => void;
   slots: Record<DocumentKind, SlotState>;
-  hasConflict: boolean;
+  /** Documents taking part in an unresolved conflict. */
+  inConflict: readonly DocumentKind[];
   onUpload: (kind: DocumentKind, file: File) => void;
   onRetry: (kind: DocumentKind) => void;
   onRemove: (kind: DocumentKind) => void;
   hiddenMobile: boolean;
 }
 
-const kinds: readonly DocumentKind[] = ['nationalId', 'birthCertificate'];
-
 export function DocumentPane({
   activeDoc,
   onSelectDoc,
   slots,
-  hasConflict,
+  inConflict,
   onUpload,
   onRetry,
   onRemove,
   hiddenMobile,
 }: DocumentPaneProps) {
-  const { t, docs, scanError } = useNewHireLabels();
+  const { t, docs, docHints, scanError } = useNewHireLabels();
   const inputRef = useRef<HTMLInputElement>(null);
   const current = slots[activeDoc];
 
@@ -53,11 +58,12 @@ export function DocumentPane({
     if (slot.status === 'expired') return t('Expired', 'منتهي الصلاحية');
     if (slot.status === 'error') return t('Scan failed', 'فشل المسح');
     if (slot.status === 'ready' && slot.scan) {
-      const readCount = slot.scan.fields.filter((f) => f.value !== null).length;
-      if (kind === 'birthCertificate' && hasConflict) {
-        return t('Scanned · conflict', 'تم المسح · تعارض');
-      }
-      return t(`Scanned · ${readCount}/3 fields`, `تم المسح · ${readCount}/3 حقول`);
+      if (inConflict.includes(kind)) return t('Scanned · conflict', 'تم المسح · تعارض');
+      const read = fieldsRead(kind, slot.scan);
+      const total = readableFields[kind].length;
+      return total === 1
+        ? t(`Scanned · ${read}/1 field`, `تم المسح · ${read}/1 حقل`)
+        : t(`Scanned · ${read}/${total} fields`, `تم المسح · ${read}/${total} حقول`);
     }
     return t('Optional · JPEG/PNG', 'اختياري · JPEG/PNG');
   }
@@ -73,7 +79,7 @@ export function DocumentPane({
       </div>
 
       <div className="nhDocTabs" role="tablist">
-        {kinds.map((kind) => (
+        {documentKinds.map((kind) => (
           <button
             key={kind}
             type="button"
@@ -117,10 +123,8 @@ export function DocumentPane({
       ) : (
         <div className="nhDrop">
           <p>
-            {t(
-              `Upload a synthetic ${docs[activeDoc].toLowerCase()} (JPEG or PNG, up to 8 MiB).`,
-              `ارفع صورة تجريبية لـ ${docs[activeDoc]} (JPEG أو PNG بحد أقصى 8 ميجابايت).`,
-            )}
+            {docHints[activeDoc]}{' '}
+            {t('JPEG or PNG, up to 8 MiB.', 'JPEG أو PNG بحد أقصى 8 ميجابايت.')}
           </p>
           <button
             type="button"

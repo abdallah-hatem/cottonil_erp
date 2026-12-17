@@ -5,10 +5,12 @@ import { hash } from 'bcryptjs';
 import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { searchKey } from '@cottonil/shared';
+import { searchKey, type Suggestion } from '@cottonil/shared';
 import { SEARCH_FIXTURE } from './search-fixture';
 import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
+import * as ocr from '../src/modules/hr/scans/ocr';
+import { ScansRepository } from '../src/modules/hr/scans/scans.repository';
 
 let app: INestApplication, db: DatabaseService;
 let api: ReturnType<typeof request.agent>, hr: typeof api, payroll: typeof api;
@@ -115,13 +117,13 @@ test('S4 replay after real scan consumption', async () => {
   const documents = [
     {
       kind: 'nationalId',
-      lines: ['Name: Sara Adel', 'National ID: 01234567890123', 'DOB: 1998-06-17'],
+      lines: ['Name: Sara Adel', 'National ID: 29806170104513', 'DOB: 1998-06-17'],
     },
     {
       kind: 'birthCertificate',
       lines: [
-        'Father ID: 01234567890124',
-        'Child ID: 01234567890123',
+        'Father ID: 27001010100015',
+        'Child ID: 29806170104513',
         'Name: Sara Adel',
         'DOB: 1998-06-17',
       ],
@@ -147,14 +149,14 @@ test('S4 replay after real scan consumption', async () => {
       expect(body.data.fields).toContainEqual(
         expect.objectContaining({
           field: 'nationalId',
-          value: '01234567890123',
+          value: '29806170104513',
           needsReview: true,
         }),
       );
       return body.data.scanId as string;
     }),
   );
-  const data = { ...hire, nationalId: '01234567890123', scanIds: ids },
+  const data = { ...hire, nationalId: '29806170104513', scanIds: ids },
     key = randomUUID();
   const [one, two] = await Promise.all([post(data, key).expect(201), post(data, key).expect(201)]);
   expect(one.body.data).toEqual(two.body.data);
@@ -224,6 +226,212 @@ test('reject bad uploads and cross-origin writes', async () => {
     .expect(415);
   expect(bad.body.error).toBe('UNSUPPORTED_IMAGE');
   await api.post(preview).set('Origin', 'https://other.example').send(pay()).expect(403);
+});
+// ID card back (§2, amended 2026-12-17). Synthetic IDs only, built with the 14th-digit check.
+// The reader is the other half of this feature: these tests pin the endpoint, retention and hire
+// rules, so a back scan's reading is stubbed with the contract (national ID only, name and date null).
+describe('ID card back scans', () => {
+  let card: Buffer;
+  const backFields = (nationalId: string | null): Suggestion[] => [
+    { field: 'fullName', value: null, needsReview: true },
+    { field: 'nationalId', value: nationalId, needsReview: true },
+    { field: 'birthDate', value: null, needsReview: true },
+  ];
+  async function scanBack(agent: typeof api, nationalId: string) {
+    const read = jest.spyOn(ocr, 'recognizeImage').mockResolvedValueOnce(backFields(nationalId));
+    try {
+      const { body } = await agent
+        .post(scans)
+        .field('kind', 'nationalIdBack')
+        .attach('image', card, 'back.png')
+        .expect(201);
+      expect(read).toHaveBeenCalledWith(expect.any(Buffer), 'image/png', 'nationalIdBack');
+      return body.data as { scanId: string; kind: string; expiresAt: string; fields: Suggestion[] };
+    } finally {
+      read.mockRestore();
+    }
+  }
+  const scanRow = (userId: string, kind: string) =>
+    db.scan.create({ data: { userId, kind, expiresAt: new Date(Date.now() + 60000) } });
+  beforeAll(async () => {
+    // A blank card-sized image: nothing on it can be read.
+    card = await sharp({
+      create: { width: 856, height: 540, channels: 3, background: '#ffffff' },
+    })
+      .png()
+      .toBuffer();
+  });
+
+  test('POST /hr/scans with kind=nationalIdBack: 201, ID only, name and date null', async () => {
+    const result = await scanBack(api, '29806170104513');
+    expect(Object.keys(result).sort()).toEqual(['expiresAt', 'fields', 'kind', 'scanId']);
+    expect(result.kind).toBe('nationalIdBack');
+    expect(result.fields).toEqual(backFields('29806170104513'));
+    await api.delete(scans + '/' + result.scanId).expect(200);
+  });
+
+  test('unknown kind: 400', async () => {
+    for (const kind of ['nationalIdFront', 'passport', '']) {
+      const res = await api
+        .post(scans)
+        .field('kind', kind)
+        .attach('image', card, 'card.png')
+        .expect(400);
+      expect(res.body.error).toBe('INVALID_INPUT');
+    }
+  });
+
+  test('hire with 3 scan ids: accepted, and all three are consumed', async () => {
+    const rows = await Promise.all(
+      ['nationalId', 'nationalIdBack', 'birthCertificate'].map((kind) => scanRow(operator, kind)),
+    );
+    const ids = rows.map((row) => row.id);
+    await post({ ...hire, nationalId: '29806170104548', scanIds: ids }).expect(201);
+    expect(await db.scan.count({ where: { id: { in: ids } } })).toBe(0);
+  });
+
+  test('hire with 4 scan ids: 400, and none is consumed', async () => {
+    const rows = await Promise.all(
+      ['nationalId', 'nationalIdBack', 'birthCertificate', 'nationalId'].map((kind) =>
+        scanRow(operator, kind),
+      ),
+    );
+    const ids = rows.map((row) => row.id);
+    const res = await post({ ...hire, nationalId: '29806170104572', scanIds: ids }).expect(400);
+    expect(res.body.error).toBe('INVALID_INPUT');
+    expect(await db.scan.count({ where: { id: { in: ids } } })).toBe(4);
+    await db.scan.deleteMany({ where: { id: { in: ids } } });
+  });
+
+  test('back scan discarded on confirm and on cancel: gone', async () => {
+    const confirmed = await scanBack(api, '29806170104581');
+    const created = await post({
+      ...hire,
+      nationalId: '29806170104581',
+      scanIds: [confirmed.scanId],
+    }).expect(201);
+    expect(await db.scan.count({ where: { id: confirmed.scanId } })).toBe(0);
+    expect(
+      await db.audit.count({
+        where: { recordId: created.body.data.id, action: 'hr.employee.created' },
+      }),
+    ).toBe(1);
+
+    const cancelled = await scanBack(api, '29806170104513');
+    const removed = await api.delete(scans + '/' + cancelled.scanId).expect(200);
+    expect(removed.body.data).toEqual({ removed: true });
+    expect(await db.scan.count({ where: { id: cancelled.scanId } })).toBe(0);
+    expect(
+      await db.audit.count({ where: { recordId: cancelled.scanId, action: 'hr.scan.removed' } }),
+    ).toBe(1);
+  });
+
+  test('back scan after 15 minutes: expired; hire referencing it → 404', async () => {
+    const before = Date.now();
+    const scan = await scanBack(api, '29806170104572');
+    const expiresAt = new Date(scan.expiresAt).getTime();
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 15 * 60_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 15 * 60_000);
+    // Fifteen minutes pass.
+    await db.scan.update({ where: { id: scan.scanId }, data: { expiresAt: new Date(before) } });
+    const res = await post({
+      ...hire,
+      nationalId: '29806170104572',
+      scanIds: [scan.scanId],
+    }).expect(404);
+    expect(res.body.error).toBe('NOT_FOUND');
+    expect(await db.employee.count({ where: { nationalId: '29806170104572' } })).toBe(0);
+    await app.get(ScansRepository).purgeExpired();
+    expect(await db.scan.count({ where: { id: scan.scanId } })).toBe(0);
+  });
+
+  test("hire referencing another operator's back scan: 404", async () => {
+    const theirs = await scanBack(hr, '29806170104572');
+    const res = await post({
+      ...hire,
+      nationalId: '29806170104572',
+      scanIds: [theirs.scanId],
+    }).expect(404);
+    expect(res.body.error).toBe('NOT_FOUND');
+    await api.delete(scans + '/' + theirs.scanId).expect(404);
+    expect(await db.scan.count({ where: { id: theirs.scanId } })).toBe(1);
+    await hr.delete(scans + '/' + theirs.scanId).expect(200);
+  });
+
+  test('back image: never stored or logged; only the opaque reference row exists', async () => {
+    const nationalId = '29806170104513';
+    const printed: string[] = [];
+    const out = jest.spyOn(process.stdout, 'write');
+    const err = jest.spyOn(process.stderr, 'write');
+    const scan = await scanBack(api, nationalId).finally(() => {
+      for (const [chunk] of [...out.mock.calls, ...err.mock.calls]) printed.push(String(chunk));
+      out.mockRestore();
+      err.mockRestore();
+    });
+    expect(printed.filter((line) => line.includes(nationalId))).toEqual([]);
+    const row = await db.scan.findUniqueOrThrow({ where: { id: scan.scanId } });
+    expect(Object.keys(row).sort()).toEqual(['expiresAt', 'id', 'kind', 'userId']);
+    expect(row).toMatchObject({ userId: operator, kind: 'nationalIdBack' });
+    expect(JSON.stringify(row)).not.toContain(nationalId);
+    const audits = await db.audit.findMany({ where: { recordId: scan.scanId } });
+    expect(audits.map((a) => a.action)).toEqual(['hr.scan.created']);
+    expect(JSON.stringify(audits)).not.toContain(nationalId);
+    expect(await db.employee.count({ where: { nationalId } })).toBe(0);
+    await api.delete(scans + '/' + scan.scanId).expect(200);
+  });
+
+  test('ID failing the check digit typed by HR: accepted (manual entry checks 14 digits only)', async () => {
+    // 29806170104548 is valid; changing its last digit breaks the check, not the 14-digit rule.
+    const created = await post({ ...hire, nationalId: '29806170104549' }).expect(201);
+    expect(created.body.data.nationalId).toBe('29806170104549');
+    await post({ ...hire, nationalId: '2980617010454' }).expect(400);
+  });
+
+  test('back scan 422, HR types everything: hire created', async () => {
+    const before = await db.scan.count();
+    const failed = await api
+      .post(scans)
+      .field('kind', 'nationalIdBack')
+      .attach('image', card, 'blank-back.png')
+      .expect(422);
+    expect(failed.body.error).toBe('UNREADABLE_IMAGE');
+    expect(failed.body.data).toBeUndefined();
+    expect(await db.scan.count()).toBe(before);
+    const created = await post({ ...hire, nationalId: '29806170104556', scanIds: [] }).expect(201);
+    expect(created.body.data).toMatchObject({
+      nationalId: '29806170104556',
+      code: expect.stringMatching(/^EMP-\d+$/),
+    });
+  });
+
+  test("back-scan ID equal to an existing employee's: 409 as today, no profile disclosed", async () => {
+    const existing = await db.employee.create({
+      data: {
+        fullName: 'Hana Duplicate Fixture',
+        nationalId: '29806170104564',
+        birthDate: new Date('1998-06-17'),
+        department: 'Embroidery',
+        jobTitle: 'Supervisor',
+        startDate: new Date('2025-03-01'),
+        createdBy: other,
+        requestKey: randomUUID(),
+        fingerprint: 'fixture',
+      },
+    });
+    const scan = await scanBack(api, '29806170104564');
+    const res = await post({
+      ...hire,
+      nationalId: scan.fields.find((f) => f.field === 'nationalId')!.value!,
+      scanIds: [scan.scanId],
+    }).expect(409);
+    expect(res.body.error).toBe('DUPLICATE_ID');
+    expect(res.body.data).toBeUndefined();
+    const text = JSON.stringify(res.body);
+    for (const leak of [existing.id, existing.code, existing.fullName, 'Embroidery', 'Supervisor'])
+      expect(text).not.toContain(leak);
+    expect(await db.employee.count({ where: { nationalId: '29806170104564' } })).toBe(1);
+    await api.delete(scans + '/' + scan.scanId).expect(200);
+  });
 });
 test('rotate sessions and revoke on logout', async () => {
   await api.get(route + '/auth/me').expect(200);

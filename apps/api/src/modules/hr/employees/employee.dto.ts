@@ -15,11 +15,16 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import type { Hire } from '@cottonil/shared';
+import { maxScansPerHire, type Hire } from '@cottonil/shared';
 export const trim = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 export class EmployeeDto implements Hire {
-  @IsArray() @ArrayMaxSize(2) @ArrayUnique() @IsUUID('4', { each: true }) scanIds: string[];
+  // ID front, ID back and birth certificate: 0–3 scans (§2).
+  @IsArray()
+  @ArrayMaxSize(maxScansPerHire)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  scanIds: string[];
   @Equals(true) confirmed: true;
   @trim() @Matches(/\S/) @MaxLength(150) fullName: string;
   @Transform(({ value }) =>
@@ -27,6 +32,7 @@ export class EmployeeDto implements Hire {
       ? value.trim().replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) & 15))
       : value,
   )
+  // Typed IDs need 14 digits only; the check digit gates OCR suggestions, never manual entry (§2).
   @Matches(/^[0-9]{14}$/)
   nationalId: string;
   @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) birthDate: string;

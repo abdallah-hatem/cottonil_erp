@@ -7,9 +7,25 @@ export function useNewHireLabels() {
   const { ar, t } = useText();
 
   const docs: Record<DocumentKind, string> = {
-    nationalId: t('National ID', 'الرقم القومي'),
+    nationalId: t('ID card · front', 'البطاقة · الأمام'),
     nationalIdBack: t('ID card · back', 'البطاقة · الخلف'),
     birthCertificate: t('Birth certificate', 'شهادة الميلاد'),
+  };
+
+  // What each document gives, shown before an upload.
+  const docHints: Record<DocumentKind, string> = {
+    nationalId: t(
+      'Photo of the card front: name, national ID and date of birth.',
+      'صورة وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد.',
+    ),
+    nationalIdBack: t(
+      'Photo of the card back: the national ID only.',
+      'صورة ظهر البطاقة: الرقم القومي فقط.',
+    ),
+    birthCertificate: t(
+      "Birth certificate: the child's name, national ID and date of birth.",
+      'شهادة الميلاد: اسم المولود ورقمه القومي وتاريخ ميلاده.',
+    ),
   };
 
   const fields: Record<IdentityField | 'department' | 'jobTitle' | 'startDate', string> = {
@@ -51,5 +67,5 @@ export function useNewHireLabels() {
     }
   };
 
-  return { ar, t, docs, fields, scanError };
+  return { ar, t, docs, docHints, fields, scanError };
 }

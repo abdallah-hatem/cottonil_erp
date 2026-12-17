@@ -14,10 +14,20 @@ export interface HireDraft {
   startDate: string;
 }
 
+/** One reading of a field: which document said it, and what it said. */
+export interface ConflictSource {
+  kind: DocumentKind;
+  value: string;
+}
+
+/**
+ * A field the scanned documents disagree on. `values` holds one entry per document that read the
+ * field (2–3 entries, at least 2 distinct after normalising), agreeing documents included, in the
+ * order front, back, birth certificate.
+ */
 export interface FieldConflict {
   field: IdentityField;
-  nationalIdValue: string;
-  birthCertificateValue: string;
+  values: ConflictSource[];
   resolved: boolean;
 }
 
@@ -46,6 +56,23 @@ export const emptyHireDraft: HireDraft = {
 
 const identityFields: readonly IdentityField[] = ['fullName', 'nationalId', 'birthDate'];
 
+/** Every document kind, in the order the screen shows them and conflicts list them. */
+export const documentKinds: readonly DocumentKind[] = [
+  'nationalId',
+  'nationalIdBack',
+  'birthCertificate',
+];
+
+/** Fields each document can suggest. The ID card's back carries the national ID only (§2). */
+export const readableFields: Record<DocumentKind, readonly IdentityField[]> = {
+  nationalId: identityFields,
+  nationalIdBack: ['nationalId'],
+  birthCertificate: identityFields,
+};
+
+/** A hire references at most one scan of each document (§2: 0–3 scans). */
+export const maxScansPerHire = documentKinds.length;
+
 export function normalizeDigits(value: string): string {
   return value.replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) & 15));
 }
@@ -57,6 +84,11 @@ function normalizeForCompare(field: IdentityField, value: string): string {
   return trimmed;
 }
 
+/** The value a field takes when filled from a document or a conflict choice. */
+export function fillValue(field: IdentityField, value: string): string {
+  return field === 'nationalId' ? normalizeForCompare(field, value) : value.trim();
+}
+
 function extractField(scan: ScanFieldsSource | undefined, field: IdentityField): string | null {
   if (!scan) return null;
   const hit = scan.fields.find((item) => item.field === field);
@@ -65,6 +97,16 @@ function extractField(scan: ScanFieldsSource | undefined, field: IdentityField):
   return trimmed ? trimmed : null;
 }
 
+/** How many of the fields a document can suggest were read on this scan. */
+export function fieldsRead(kind: DocumentKind, scan: ScanFieldsSource): number {
+  return readableFields[kind].filter((field) => extractField(scan, field) !== null).length;
+}
+
+/**
+ * Fills the identity fields from up to three scans. Sources that agree fill the field (and mark it
+ * matched when there are two or more); a lone source fills it; sources that disagree raise one
+ * conflict listing every source. A field HR has edited is never overwritten.
+ */
 export function reconcileSuggestions(
   state: ReconcileState,
   scans: Partial<Record<DocumentKind, ScanFieldsSource | undefined>>,
@@ -74,34 +116,79 @@ export function reconcileSuggestions(
   const matched: Partial<Record<IdentityField, boolean>> = {};
 
   for (const field of identityFields) {
-    const idVal = extractField(scans.nationalId, field);
-    const certVal = extractField(scans.birthCertificate, field);
-
-    if (idVal && certVal) {
-      const idNorm = normalizeForCompare(field, idVal);
-      const certNorm = normalizeForCompare(field, certVal);
-      if (idNorm !== certNorm) {
-        conflicts[field] = {
-          field,
-          nationalIdValue: idVal,
-          birthCertificateValue: certVal,
-          resolved: Boolean(state.resolved[field] || state.touched[field]),
-        };
-      } else {
-        matched[field] = true;
-        if (!state.touched[field]) {
-          nextValues[field] = field === 'nationalId' ? idNorm : idVal;
-        }
-      }
-    } else if (idVal || certVal) {
-      const single = (idVal ?? certVal) as string;
-      if (!state.touched[field]) {
-        nextValues[field] = field === 'nationalId' ? normalizeForCompare(field, single) : single;
-      }
+    const values: ConflictSource[] = [];
+    for (const kind of documentKinds) {
+      if (!readableFields[kind].includes(field)) continue;
+      const value = extractField(scans[kind], field);
+      if (value) values.push({ kind, value });
     }
+    if (!values.length) continue;
+
+    const distinct = new Set(values.map(({ value }) => normalizeForCompare(field, value)));
+    if (distinct.size > 1) {
+      conflicts[field] = {
+        field,
+        values,
+        resolved: Boolean(state.resolved[field] || state.touched[field]),
+      };
+      continue;
+    }
+    if (values.length > 1) matched[field] = true;
+    if (!state.touched[field]) nextValues[field] = fillValue(field, values[0].value);
   }
 
   return { values: nextValues, conflicts, matched };
+}
+
+/** One button on the conflict card: the source, its value, and whether HR picked that value. */
+export interface ConflictChoice extends ConflictSource {
+  selected: boolean;
+}
+
+export function conflictChoices(conflict: FieldConflict, current: string): ConflictChoice[] {
+  const chosen = normalizeForCompare(conflict.field, current);
+  return conflict.values.map((source) => ({
+    ...source,
+    selected: conflict.resolved && normalizeForCompare(conflict.field, source.value) === chosen,
+  }));
+}
+
+/** Documents taking part in a conflict HR has not resolved yet. */
+export function documentsInConflict(
+  conflicts: Partial<Record<IdentityField, FieldConflict>>,
+): DocumentKind[] {
+  const kinds = new Set<DocumentKind>();
+  for (const conflict of Object.values(conflicts)) {
+    if (conflict && !conflict.resolved) conflict.values.forEach(({ kind }) => kinds.add(kind));
+  }
+  return documentKinds.filter((kind) => kinds.has(kind));
+}
+
+type EditState = Pick<ReconcileState, 'values' | 'touched' | 'resolved'>;
+
+/** HR picks one source's value: the field takes it and its conflict counts as resolved. */
+export function chooseConflictValue(
+  state: Pick<ReconcileState, 'values' | 'resolved'>,
+  field: IdentityField,
+  value: string,
+): Pick<ReconcileState, 'values' | 'resolved'> {
+  return {
+    values: { ...state.values, [field]: fillValue(field, value) },
+    resolved: { ...state.resolved, [field]: true },
+  };
+}
+
+/**
+ * HR types into a field: the value is kept as typed, the field is never refilled by a later scan,
+ * and an identity field's conflict counts as resolved.
+ */
+export function editField(state: EditState, field: keyof HireDraft, raw: string): EditState {
+  const identity = (identityFields as readonly string[]).includes(field);
+  return {
+    values: { ...state.values, [field]: raw },
+    touched: { ...state.touched, [field]: true },
+    resolved: identity ? { ...state.resolved, [field]: true } : state.resolved,
+  };
 }
 
 function isValidIsoDate(value: string): boolean {
