@@ -34,7 +34,12 @@ export interface FieldConflict {
 export interface ReconcileState {
   values: HireDraft;
   touched: Partial<Record<keyof HireDraft, boolean>>;
-  resolved: Partial<Record<IdentityField, boolean>>;
+  /**
+   * Per identity field, the normalised values HR had in front of them when they last picked or
+   * typed a value. A conflict counts as resolved only while every disagreeing value is among them,
+   * so a later scan that brings a new value reopens it.
+   */
+  resolved: Partial<Record<IdentityField, readonly string[]>>;
 }
 
 export interface ReconcileOutput {
@@ -126,10 +131,11 @@ export function reconcileSuggestions(
 
     const distinct = new Set(values.map(({ value }) => normalizeForCompare(field, value)));
     if (distinct.size > 1) {
+      const seen = new Set(state.resolved[field] ?? []);
       conflicts[field] = {
         field,
         values,
-        resolved: Boolean(state.resolved[field] || state.touched[field]),
+        resolved: field in state.resolved && [...distinct].every((value) => seen.has(value)),
       };
       continue;
     }
@@ -166,28 +172,51 @@ export function documentsInConflict(
 
 type EditState = Pick<ReconcileState, 'values' | 'touched' | 'resolved'>;
 
-/** HR picks one source's value: the field takes it and its conflict counts as resolved. */
+/** The normalised values HR has seen once they act on a field: its sources plus their own value. */
+function seenValues(
+  field: IdentityField,
+  sources: readonly string[],
+  value: string,
+): readonly string[] {
+  return [...new Set([...sources, value].map((item) => normalizeForCompare(field, item)))];
+}
+
+/**
+ * HR picks one source's value: the field takes it and the conflict counts as resolved until a
+ * later scan brings a value HR has not seen.
+ */
 export function chooseConflictValue(
   state: Pick<ReconcileState, 'values' | 'resolved'>,
-  field: IdentityField,
+  conflict: FieldConflict,
   value: string,
 ): Pick<ReconcileState, 'values' | 'resolved'> {
+  const { field } = conflict;
+  const sources = conflict.values.map((source) => source.value);
   return {
     values: { ...state.values, [field]: fillValue(field, value) },
-    resolved: { ...state.resolved, [field]: true },
+    resolved: { ...state.resolved, [field]: seenValues(field, sources, value) },
   };
 }
 
 /**
- * HR types into a field: the value is kept as typed, the field is never refilled by a later scan,
- * and an identity field's conflict counts as resolved.
+ * HR types into a field: the value is kept as typed and the field is never refilled by a later
+ * scan. For an identity field, `conflict` is the field's current conflict, if any: typing resolves
+ * it until a later scan brings a value HR has not seen.
  */
-export function editField(state: EditState, field: keyof HireDraft, raw: string): EditState {
+export function editField(
+  state: EditState,
+  field: keyof HireDraft,
+  raw: string,
+  conflict?: FieldConflict,
+): EditState {
   const identity = (identityFields as readonly string[]).includes(field);
+  const sources = conflict?.values.map((source) => source.value) ?? [];
   return {
     values: { ...state.values, [field]: raw },
     touched: { ...state.touched, [field]: true },
-    resolved: identity ? { ...state.resolved, [field]: true } : state.resolved,
+    resolved: identity
+      ? { ...state.resolved, [field]: seenValues(field as IdentityField, sources, raw) }
+      : state.resolved,
   };
 }
 

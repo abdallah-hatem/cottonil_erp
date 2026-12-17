@@ -4,6 +4,7 @@ import {
   classify,
   featuresOf,
   glyphsOf,
+  maxGlyphsPerBand,
   readDateBand,
   readIdBand,
   type GlyphFeatures,
@@ -102,4 +103,18 @@ test('empty or all-white band: null, no throw', () => {
     expect(readDateBand(band)).toBeNull();
   }
   expect(readIdBand({ data: new Uint8Array(0), width: 300, height: 160 })).toBeNull();
+});
+
+test('a band of texture (hundreds of glyphs) reads nothing and stays fast', () => {
+  // 1-pixel vertical stripes: every other column is a separate glyph.
+  const width = 1111,
+    height = 160;
+  const data = new Uint8Array(width * height).fill(255);
+  for (let x = 0; x < width; x += 2) for (let y = 20; y < 140; y++) data[y * width + x] = 0;
+  const band = { data, width, height };
+  expect(glyphsOf(band).length).toBeGreaterThan(maxGlyphsPerBand);
+  const started = performance.now();
+  expect(readIdBand(band)).toBeNull();
+  expect(readDateBand(band)).toBeNull();
+  expect(performance.now() - started).toBeLessThan(1000);
 });

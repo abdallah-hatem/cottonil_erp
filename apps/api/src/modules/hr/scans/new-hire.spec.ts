@@ -128,7 +128,10 @@ test('Scenario 3: cross-document conflicts flag both sources and block submit un
         birthDate: '1995-11-03',
       },
       touched: {},
-      resolved: { fullName: true, birthDate: true },
+      resolved: {
+        fullName: ['Karim Adel Mansour', 'Karim Adel El-Mansour'],
+        birthDate: ['1995-11-03', '1995-11-08'],
+      },
     },
     scans,
   );
@@ -297,13 +300,16 @@ test('two sources agree, one differs: conflict with one entry per source (3 entr
 });
 
 test('touched field: never overwritten by a back scan, and its conflict counts as resolved', () => {
-  const typed = editField(blank, 'nationalId', '29806170104548');
-  const result = reconcileSuggestions(typed, {
-    nationalId: frontScan(front),
-    nationalIdBack: backScan(back),
-  });
+  const scans = { nationalId: frontScan(front), nationalIdBack: backScan(back) };
+  const conflict = reconcileSuggestions(blank, scans).conflicts.nationalId!;
+  const typed = editField(blank, 'nationalId', '29806170104548', conflict);
+  const result = reconcileSuggestions(typed, scans);
   expect(result.values.nationalId).toBe('29806170104548');
   expect(result.conflicts.nationalId?.resolved).toBe(true);
+  // Typed before the sources disagreed: HR has not seen them, so the conflict stays open.
+  const early = reconcileSuggestions(editField(blank, 'nationalId', '29806170104548'), scans);
+  expect(early.values.nationalId).toBe('29806170104548');
+  expect(early.conflicts.nationalId?.resolved).toBe(false);
   const agreeing = reconcileSuggestions(typed, {
     nationalId: frontScan(front),
     nationalIdBack: backScan(front),
@@ -347,7 +353,7 @@ test('choosing a source resolves the conflict, marks that source selected and un
   expect(conflictChoices(conflict, '').every(({ selected }) => !selected)).toBe(true);
   const chosen = chooseConflictValue(
     { values: before.values, resolved: {} },
-    'nationalId',
+    conflict,
     '٢٩٨٠٦١٧٠١٠٤٥٢١',
   );
   expect(chosen.values.nationalId).toBe(back);
@@ -383,4 +389,28 @@ test('ID failing the check digit typed by HR: accepted (manual entry checks 14 d
   expect(validateHireDraft({ ...draft, nationalId: '2980617010451' }, {}, true).issues).toEqual([
     'nationalId',
   ]);
+});
+
+test('a resolved conflict reopens when a later scan brings a value HR has not seen', () => {
+  const twoSides = { nationalId: frontScan(front), nationalIdBack: backScan(back) };
+  const conflict = reconcileSuggestions(blank, twoSides).conflicts.nationalId!;
+  const chosen = { ...chooseConflictValue(blank, conflict, back), touched: {} };
+  expect(reconcileSuggestions(chosen, twoSides).conflicts.nationalId?.resolved).toBe(true);
+
+  const withCertificate = { ...twoSides, birthCertificate: certScan(certificate) };
+  const reopened = reconcileSuggestions(chosen, withCertificate);
+  expect(reopened.conflicts.nationalId?.resolved).toBe(false);
+  expect(reopened.values.nationalId).toBe(back);
+  expect(documentsInConflict(reopened.conflicts)).toEqual([
+    'nationalId',
+    'nationalIdBack',
+    'birthCertificate',
+  ]);
+  expect(validateHireDraft(reopened.values, reopened.conflicts, true).issues).toContain(
+    'conflicts',
+  );
+
+  // A certificate that repeats a value HR already saw keeps the conflict resolved.
+  const repeat = reconcileSuggestions(chosen, { ...twoSides, birthCertificate: certScan(front) });
+  expect(repeat.conflicts.nationalId?.resolved).toBe(true);
 });

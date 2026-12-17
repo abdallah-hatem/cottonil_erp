@@ -99,7 +99,9 @@ export function DocumentPane({
         type="file"
         accept="image/jpeg,image/png"
         className="srOnly"
-        aria-label={t(`Upload ${docs[activeDoc]}`, `رفع ${docs[activeDoc]}`)}
+        // The visible upload button opens this input; hide it so it is not a second control.
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';

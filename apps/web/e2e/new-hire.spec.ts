@@ -255,6 +255,9 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
     buffer: sample,
   });
   await expect(page.getByLabel('Full name')).toHaveValue('Karim Adel Manual Edit');
+  // The new image reads a name HR has not seen: the resolved conflict reopens.
+  await expect(page.getByText('1 conflict to resolve')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeDisabled();
 });
 
 test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplicate non-disclosure, key rotation and 401 refresh', async ({

@@ -326,9 +326,14 @@ interface Row {
 
 const heightOf = (g: Glyph) => g.y1 - g.y0 + 1;
 
+export const maxGlyphsPerBand = 200;
+
 // Digit rows: the glyphs whose vertical centre falls inside a tall seed glyph.
 // The digit height is the tallest member that is not a "/" (which stands taller).
 function rowsOf(glyphs: Glyph[], bandHeight: number): Row[] {
+  // A 14-digit band with seal noise has a few dozen glyphs; far more is texture, not a number.
+  if (glyphs.length > maxGlyphsPerBand) return [];
+  const slash = new Map(glyphs.map((g) => [g, isSlash(featuresOf(g, heightOf(g)))]));
   const seeds = glyphs
     .filter((g) => {
       const h = heightOf(g);
@@ -342,9 +347,7 @@ function rowsOf(glyphs: Glyph[], bandHeight: number): Row[] {
       const center = (g.y0 + g.y1) / 2;
       return center >= seed.y0 && center <= seed.y1 && heightOf(g) <= heightOf(seed);
     });
-    const digits = members.filter(
-      (g) => heightOf(g) >= heightOf(seed) * 0.6 && !isSlash(featuresOf(g, heightOf(g))),
-    );
+    const digits = members.filter((g) => heightOf(g) >= heightOf(seed) * 0.6 && !slash.get(g));
     if (digits.length < 2) continue;
     const key = members.map((g) => g.x0 + ':' + g.y0).join(',');
     if (seen.has(key)) continue;

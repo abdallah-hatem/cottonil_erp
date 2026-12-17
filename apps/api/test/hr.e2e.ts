@@ -359,7 +359,8 @@ describe('ID card back scans', () => {
   });
 
   test('back image: never stored or logged; only the opaque reference row exists', async () => {
-    const nationalId = '29806170104513';
+    // An ID no other test hires, so the employee count below proves nothing was created.
+    const nationalId = '29806170104602';
     const printed: string[] = [];
     const out = jest.spyOn(process.stdout, 'write');
     const err = jest.spyOn(process.stderr, 'write');

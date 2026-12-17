@@ -16,9 +16,11 @@ import {
   validateHireDraft,
   type DocumentKind,
   type Employee,
+  type FieldConflict,
   type Hire,
   type HireDraft,
   type IdentityField,
+  type ReconcileState,
   type ScanResult,
 } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
@@ -60,7 +62,7 @@ export function NewHire() {
   });
   const [values, setValues] = useState<HireDraft>(emptyHireDraft);
   const [touched, setTouched] = useState<Partial<Record<keyof HireDraft, boolean>>>({});
-  const [resolved, setResolved] = useState<Partial<Record<IdentityField, boolean>>>({});
+  const [resolved, setResolved] = useState<ReconcileState['resolved']>({});
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -145,6 +147,12 @@ export function NewHire() {
     }
   }
 
+  // Scans can finish in the same tick: keep the ref current so the next one builds on this one.
+  function commitSlots(next: Record<DocumentKind, SlotState>) {
+    slotsRef.current = next;
+    setSlots(next);
+  }
+
   async function runScan(kind: DocumentKind, file: File, keepPreview: boolean) {
     setSubmitError('');
     const priorScanId = slots[kind].scan?.scanId;
@@ -155,8 +163,8 @@ export function NewHire() {
       previewUrlsRef.current[kind] = previewUrl;
     }
 
-    setSlots((prev) => ({
-      ...prev,
+    commitSlots({
+      ...slotsRef.current,
       [kind]: {
         file,
         previewUrl,
@@ -164,7 +172,7 @@ export function NewHire() {
         scan: null,
         error: null,
       },
-    }));
+    });
 
     if (priorScanId) {
       void discardScan(priorScanId);
@@ -188,7 +196,7 @@ export function NewHire() {
           error: null,
         },
       };
-      setSlots(nextSlots);
+      commitSlots(nextSlots);
       const nextReconciled = reconcileSuggestions(
         {
           values: valuesRef.current,
@@ -201,18 +209,19 @@ export function NewHire() {
           birthCertificate: nextSlots.birthCertificate.scan ?? undefined,
         },
       );
+      valuesRef.current = nextReconciled.values;
       setValues(nextReconciled.values);
     } catch (err) {
       const errorKind = mapScanError(err);
-      setSlots((prev) => ({
-        ...prev,
+      commitSlots({
+        ...slotsRef.current,
         [kind]: {
-          ...prev[kind],
+          ...slotsRef.current[kind],
           status: 'error',
           scan: null,
           error: errorKind,
         },
-      }));
+      });
     }
   }
 
@@ -238,6 +247,7 @@ export function NewHire() {
       { values: valuesRef.current, touched: touchedRef.current, resolved: resolvedRef.current },
       field,
       raw,
+      reconciled.conflicts[field as IdentityField],
     );
     valuesRef.current = next.values;
     touchedRef.current = next.touched;
@@ -247,11 +257,11 @@ export function NewHire() {
     setResolved(next.resolved);
   }
 
-  function resolveConflict(field: IdentityField, value: string) {
+  function resolveConflict(conflict: FieldConflict, value: string) {
     setSubmitError('');
     const next = chooseConflictValue(
       { values: valuesRef.current, resolved: resolvedRef.current },
-      field,
+      conflict,
       value,
     );
     valuesRef.current = next.values;
@@ -395,7 +405,7 @@ export function NewHire() {
               type="button"
               aria-pressed={selected}
               className={'nhPick' + (selected ? ' selected' : '')}
-              onClick={() => resolveConflict(field, value)}
+              onClick={() => resolveConflict(conflict, value)}
             >
               <span className="nhPickSource">{docs[kind]}:</span>{' '}
               <bdi dir={ltr ? 'ltr' : undefined}>{value}</bdi>
