@@ -12,9 +12,7 @@ const NON_PLACEHOLDER_TYPES = new Set([
 ]);
 
 function attrValue(attrs, name) {
-  const found = attrs.find(
-    (a) => a.type === 'JSXAttribute' && a.name && a.name.name === name,
-  );
+  const found = attrs.find((a) => a.type === 'JSXAttribute' && a.name && a.name.name === name);
   if (!found) return undefined;
   if (!found.value) return true;
   if (found.value.type === 'Literal') return found.value.value;
@@ -134,6 +132,53 @@ const cottonilForms = {
         };
       },
     },
+    'single-icon-wrapper': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        if (context.filename.replace(/\\/g, '/').endsWith('/src/shared/icon.tsx')) return {};
+        return {
+          ImportDeclaration(node) {
+            const src = node.source?.value;
+            if (
+              typeof src === 'string' &&
+              (src.startsWith('@hugeicons/') ||
+                src.startsWith('@phosphor-icons/') ||
+                src === 'lucide-react')
+            ) {
+              context.report({
+                node,
+                message:
+                  'Import icons from @/shared/icon instead of importing an icon library directly (Cobalt Industrial).',
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-raw-hex': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        if (!context.filename.endsWith('.tsx')) return {};
+        const hexRe = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
+        function check(node, value) {
+          if (typeof value === 'string' && hexRe.test(value)) {
+            context.report({
+              node,
+              message:
+                'Use semantic Cobalt Industrial tokens from globals.css instead of raw hex values in components.',
+            });
+          }
+        }
+        return {
+          Literal(node) {
+            check(node, node.value);
+          },
+          TemplateElement(node) {
+            check(node, node.value?.raw);
+          },
+        };
+      },
+    },
   },
 };
 
@@ -148,6 +193,8 @@ const config = [
       'cottonil-forms/require-aria-hidden-asterisk': 'error',
       'cottonil-forms/no-native-controls': 'error',
       'cottonil-forms/no-raw-fetch': 'error',
+      'cottonil-forms/single-icon-wrapper': 'error',
+      'cottonil-forms/no-raw-hex': 'error',
     },
   },
 ];

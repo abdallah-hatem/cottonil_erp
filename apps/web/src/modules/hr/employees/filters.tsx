@@ -1,14 +1,5 @@
 import { useState } from 'react';
 import {
-  CalendarBlank,
-  IdentificationCard,
-  Users,
-  SlidersHorizontal,
-  Plus,
-  MagnifyingGlass,
-  X,
-} from '@phosphor-icons/react';
-import {
   employeeFields,
   conditions,
   maxRules,
@@ -19,6 +10,7 @@ import {
   type EmployeeField,
   type Condition,
 } from '@cottonil/shared';
+import { Icon } from '@/shared/icon';
 import { Choice } from '@/shared/select';
 import { DatePicker } from '@/shared/date-picker';
 import { useLabels } from './labels';
@@ -84,7 +76,7 @@ function Filter({
       <div className="control">
         <span>{column}</span>
         <div className="field">
-          {date ? <CalendarBlank /> : field === 'nationalId' ? <IdentificationCard /> : <Users />}
+          <Icon name={date ? 'calendar' : field === 'nationalId' ? 'idCard' : 'users'} />
           <Choice
             label={column}
             value={field}
@@ -129,7 +121,7 @@ function Filter({
         aria-label={t('Remove filter', 'حذف الشرط')}
         onClick={remove}
       >
-        <X />
+        <Icon name="close" />
       </button>
     </div>
   );
@@ -180,7 +172,7 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
     >
       <div className="flex">
         <div className="cube">
-          <SlidersHorizontal />
+          <Icon name="filters" />
         </div>
         <h2 className="grow">{t('Search filters', 'شروط البحث')}</h2>
         <Choice
@@ -212,7 +204,7 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
           disabled={items.length >= maxRules}
           onClick={() => edit([...items, rule('fullName', 'contains')])}
         >
-          <Plus />
+          <Icon name="plus" />
           {t('Add filter', 'إضافة شرط')}
         </button>
         <div className="grow" />
@@ -227,7 +219,7 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
           {t('Clear all', 'مسح الكل')}
         </button>
         <button type="submit" className="primary">
-          <MagnifyingGlass />
+          <Icon name="search" />
           {t('Search', 'بحث')}
         </button>
       </div>

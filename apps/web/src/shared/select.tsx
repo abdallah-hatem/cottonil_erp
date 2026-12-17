@@ -1,5 +1,5 @@
 import { Select } from 'radix-ui';
-import { CaretDown, Check } from '@phosphor-icons/react';
+import { Icon } from './icon';
 import { useText } from './locale';
 export function Choice<T extends string>({
   value,
@@ -23,7 +23,7 @@ export function Choice<T extends string>({
         aria-label={label}
       >
         <Select.Value />
-        <CaretDown />
+        <Icon name="caretDown" />
       </Select.Trigger>
       <Select.Portal>
         <Select.Content
@@ -37,7 +37,7 @@ export function Choice<T extends string>({
               <Select.Item className="option flex" key={id} value={id}>
                 <Select.ItemText>{name}</Select.ItemText>
                 <Select.ItemIndicator>
-                  <Check />
+                  <Icon name="check" />
                 </Select.ItemIndicator>
               </Select.Item>
             ))}

@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { Popover } from 'radix-ui';
-import { CalendarBlank } from '@phosphor-icons/react';
 import { Calendar } from './calendar';
+import { Icon } from './icon';
 import { useText } from './locale';
 
 function parseIsoDate(value: string): Date | undefined {
@@ -61,7 +61,7 @@ export function DatePicker({
         />
         <Popover.Trigger asChild>
           <button type="button" className="dpBtn" aria-label={t('Choose date', 'اختر تاريخاً')}>
-            <CalendarBlank />
+            <Icon name="calendar" />
           </button>
         </Popover.Trigger>
       </div>

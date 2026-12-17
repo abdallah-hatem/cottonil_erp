@@ -1,12 +1,29 @@
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import '@fontsource/plus-jakarta-sans/latin-500.css';
-import '@fontsource/plus-jakarta-sans/latin-600.css';
-import '@fontsource/plus-jakarta-sans/latin-700.css';
-import '@fontsource/plus-jakarta-sans/latin-800.css';
-import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
-import '@fontsource/ibm-plex-sans-arabic/arabic-700.css';
+import { Cairo, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import '../globals.css';
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const cairo = Cairo({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-arabic',
+  display: 'swap',
+});
+
+const mono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
 export default async function Layout({
   children,
   params,
@@ -16,8 +33,15 @@ export default async function Layout({
 }) {
   const { locale } = await params;
   if (locale !== 'en' && locale !== 'ar') notFound();
+  const store = await cookies();
+  const dark = store.get('cottonil_theme')?.value === 'dark';
+
   return (
-    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+    <html
+      lang={locale}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      className={`${jakarta.variable} ${cairo.variable} ${mono.variable}${dark ? ' dark' : ''}`}
+    >
       <body>{children}</body>
     </html>
   );

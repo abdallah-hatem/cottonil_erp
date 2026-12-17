@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Users, SignOut, CaretUp, CaretRight } from '@phosphor-icons/react';
 import type { Session } from '@cottonil/shared';
 import { api } from '@/lib/api';
+import { Icon } from '@/shared/icon';
 import { Arabic } from '@/shared/locale';
 
 const logo = (
@@ -23,15 +23,18 @@ const logo = (
 export function Workspace({
   arabic,
   initialActor = null,
+  initialDark = false,
   children,
 }: {
   arabic: boolean;
   initialActor?: Session | null;
+  initialDark?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [ar, setAr] = useState(arabic);
+  const [dark, setDark] = useState(initialDark);
   const [actor, setActor] = useState<Session | null>(initialActor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -85,11 +88,33 @@ export function Workspace({
     window.history.replaceState(null, '', nextPath + window.location.search);
     setAr(value);
   }
+  function toggleTheme() {
+    const next = !dark;
+    document.documentElement.classList.toggle('dark', next);
+    document.cookie = `cottonil_theme=${next ? 'dark' : 'light'}; path=/; max-age=31536000; samesite=lax`;
+    setDark(next);
+  }
+  const themeBtn = (
+    <button
+      type="button"
+      className="themeBtn"
+      aria-pressed={dark}
+      aria-label={
+        dark
+          ? t('Switch to light mode', 'التبديل إلى الوضع الفاتح')
+          : t('Switch to dark mode', 'التبديل إلى الوضع الداكن')
+      }
+      onClick={toggleTheme}
+    >
+      <Icon name={dark ? 'sun' : 'moon'} />
+    </button>
+  );
   const toggle = (
     <div className="language switch" dir="ltr">
       {[false, true].map((a) => (
         <button
           key={String(a)}
+          type="button"
           className={ar === a ? 'on' : ''}
           aria-pressed={ar === a}
           onClick={() => language(a)}
@@ -140,6 +165,7 @@ export function Workspace({
           <div className="flex">
             {logo}
             <div className="grow" />
+            {themeBtn}
             {toggle}
           </div>
           <form onSubmit={authenticate}>
@@ -184,8 +210,13 @@ export function Workspace({
       </div>
     );
   const logout = (
-    <button disabled={busy} aria-label={t('Sign out', 'خروج')} onClick={() => authenticate()}>
-      <SignOut />
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={t('Sign out', 'خروج')}
+      onClick={() => authenticate()}
+    >
+      <Icon name="logout" />
     </button>
   );
   return (
@@ -195,9 +226,9 @@ export function Workspace({
         <small>{t('Workspace', 'مساحة العمل')}</small>
         <div className="group">
           <nav className="selected">
-            <Users />
+            <Icon name="users" />
             <div className="grow">{hr}</div>
-            <CaretUp />
+            <Icon name="caretUp" />
           </nav>
           <Link className="navLink sub active" href={employeesHref} aria-current="page">
             {employees}
@@ -215,13 +246,13 @@ export function Workspace({
           <div className="mobile">{logo}</div>
           <div className="flex crumb">
             {hr}
-            <CaretRight className="arrow" />
+            <Icon name="caretRight" className="arrow" />
             {isNewHire ? (
               <>
                 <Link className="crumbLink" href={employeesHref}>
                   {employees}
                 </Link>
-                <CaretRight className="arrow" />
+                <Icon name="caretRight" className="arrow" />
                 <span>{t('New hire', 'تعيين موظف جديد')}</span>
               </>
             ) : (
@@ -229,6 +260,7 @@ export function Workspace({
             )}
           </div>
           <div className="grow" />
+          {themeBtn}
           {toggle}
           <div className="mobile">{logout}</div>
         </div>
