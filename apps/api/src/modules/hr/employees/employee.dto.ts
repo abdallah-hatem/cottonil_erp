@@ -16,7 +16,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { Hire } from '@cottonil/shared';
-const trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
+export const trim = () =>
+  Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 export class EmployeeDto implements Hire {
   @IsArray() @ArrayMaxSize(2) @ArrayUnique() @IsUUID('4', { each: true }) scanIds: string[];
   @Equals(true) confirmed: true;

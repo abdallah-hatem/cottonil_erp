@@ -492,3 +492,242 @@ test('HR search accepts twelve full lists of long Arabic names together', async 
     .send({ match: 'all', rules: [], extra: 'a'.repeat(620000) })
     .expect(413);
 });
+
+describe('payroll employee lookup', () => {
+  const lookup = route + '/hr/payroll/employees';
+  type Option = { id: string; code: string; fullName: string; department: string };
+  let none: typeof api, mona: Option, arabic: Option, future: Option;
+  const ahmeds: Option[] = [];
+  // Synthetic fixtures written straight to the table so each one's code is the next in sequence.
+  const fixture = (
+    fullName: string,
+    nationalId: string,
+    extra: { department?: string; jobTitle?: string; startDate?: string } = {},
+  ) =>
+    db.employee.create({
+      data: {
+        fullName,
+        nationalId,
+        birthDate: new Date('1990-01-01'),
+        department: extra.department ?? 'Sewing',
+        jobTitle: extra.jobTitle ?? 'Machinist',
+        startDate: new Date(extra.startDate ?? '2026-11-01'),
+        createdBy: operator,
+        requestKey: randomUUID(),
+        fingerprint: 'fixture',
+      },
+      select: { id: true, code: true, fullName: true, department: true },
+    });
+  const find = (query: string) => payroll.get(lookup + query);
+  const number = (code: string) => Number(code.slice(4));
+  const refusedQuietly = (body: Record<string, unknown>) => {
+    expect(body.data).toBeUndefined();
+    expect(body.meta).toBeUndefined();
+    const text = JSON.stringify(body);
+    for (const leak of [mona.fullName, mona.code, mona.id, 'total'])
+      expect(text).not.toContain(leak);
+  };
+  beforeAll(async () => {
+    mona = await fixture('Mona Adel Farouk', '29001011234567');
+    arabic = await fixture('منى عادل فاروق', '29105051111111', { department: 'التطريز' });
+    future = await fixture('Future Starter Lookup', '29202021111111', { startDate: '2027-03-01' });
+    for (let i = 1; i <= 23; i++)
+      ahmeds.push(await fixture(`Ahmed Lookup ${i}`, '300000000000' + String(i).padStart(2, '0')));
+    const email = 'none@cottonil.example';
+    await db.user.create({
+      data: { email, passwordHash: await hash(password, 4), displayName: 'none', permissions: [] },
+    });
+    none = request.agent(app.getHttpServer());
+    await none
+      .post(route + '/auth/login')
+      .send({ email, password })
+      .expect(200);
+  });
+
+  test('P1 payroll lookup returns only id, code, name and department in the envelope', async () => {
+    for (const q of ['mona', encodeURIComponent(mona.code)]) {
+      const { body } = await find('?q=' + q).expect(200);
+      expect(Object.keys(body).sort()).toEqual([
+        'data',
+        'message',
+        'meta',
+        'statusCode',
+        'success',
+        'timestamp',
+      ]);
+      expect(body.meta).toEqual({
+        total: 1,
+        page: 1,
+        limit: 20,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
+      expect(body.data).toHaveLength(1);
+      expect(Object.keys(body.data[0]).sort()).toEqual(['code', 'department', 'fullName', 'id']);
+      expect(body.data[0]).toEqual({ ...mona, fullName: 'Mona Adel Farouk', department: 'Sewing' });
+      const text = JSON.stringify(body);
+      for (const leak of [
+        '29001011234567',
+        '1990-01-01',
+        '2026-11-01',
+        'Machinist',
+        ...['nationalId', 'idSuffix', 'birthDate', 'startDate', 'jobTitle', 'age', 'status'].map(
+          (key) => `"${key}":`,
+        ),
+      ])
+        expect(text).not.toContain(leak);
+    }
+  });
+
+  test('P2 lookup refuses anonymous, HR-only and no-grant operators without naming employees', async () => {
+    const anon = await request(app.getHttpServer()).get(lookup).expect(401);
+    expect(anon.body.error).toBe('SESSION_REQUIRED');
+    refusedQuietly(anon.body);
+    for (const agent of [hr, none]) {
+      const res = await agent.get(lookup + '?q=mona').expect(403);
+      expect(res.body.error).toBe('FORBIDDEN');
+      refusedQuietly(res.body);
+    }
+  });
+
+  test('P2 lookup refuses out-of-range q, limit and page with 400 and never clamps', async () => {
+    for (const query of [
+      '?q=' + 'm'.repeat(101),
+      '?q=mona&limit=21',
+      '?limit=0',
+      '?page=0',
+      '?limit=abc',
+    ]) {
+      const res = await find(query).expect(400);
+      expect(res.body.error).toBe('INVALID_INPUT');
+      refusedQuietly(res.body);
+    }
+    expect((await find('?q=' + 'm'.repeat(100)).expect(200)).body.meta.total).toBe(0);
+    expect((await find('?q=ahmed&limit=20').expect(200)).body.data).toHaveLength(20);
+  });
+
+  test('P3 national ID, birth date, job title, department and ID suffix never find an employee', async () => {
+    for (const q of [
+      '29001011234567',
+      '٢٩٠٠١٠١١٢٣٤٥٦٧',
+      '1234567',
+      '4567',
+      '1990-01-01',
+      hire.birthDate,
+      'Machinist',
+      hire.jobTitle,
+      'Sewing',
+      'التطريز',
+    ]) {
+      const { body } = await find('?q=' + encodeURIComponent(q)).expect(200);
+      expect({ q, data: body.data, total: body.meta.total }).toEqual({ q, data: [], total: 0 });
+    }
+  });
+
+  test('P4 lookup pages 23 matches in code order', async () => {
+    const codes = ahmeds.map((a) => a.code);
+    expect(codes.map(number)).toEqual([...codes.map(number)].sort((a, b) => a - b));
+    const one = (await find('?q=ahmed&page=1').expect(200)).body;
+    expect(one.data).toEqual(ahmeds.slice(0, 20));
+    expect(one.meta).toMatchObject({ total: 23, page: 1, limit: 20, hasNextPage: true });
+    const two = (await find('?q=ahmed&page=2').expect(200)).body;
+    expect(two.data).toEqual(ahmeds.slice(20));
+    expect(two.meta).toMatchObject({ total: 23, page: 2, hasNextPage: false });
+  });
+
+  test('P1 lookup matches code digits in either digit set, trimmed text and names in any case or language', async () => {
+    const digits = mona.code.slice(4);
+    const arabicDigits = digits.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+    for (const q of [digits, arabicDigits, ' mona ', 'ADEL far', 'mOnA aDeL'])
+      expect((await find('?q=' + encodeURIComponent(q)).expect(200)).body.data).toEqual([mona]);
+    const partial = await find('?q=' + encodeURIComponent('عادل')).expect(200);
+    expect(partial.body.data).toEqual([arabic]);
+  });
+
+  test('lookup with no q lists the first page of every employee in code order', async () => {
+    const { body } = await find('').expect(200);
+    expect(body.meta).toMatchObject({ page: 1, limit: 20, total: await db.employee.count() });
+    expect(body.data).toHaveLength(20);
+    const codes = body.data.map((o: Option) => number(o.code));
+    expect(codes).toEqual([...codes].sort((a, b) => a - b));
+    const first = await db.employee.findMany({ select: { code: true } });
+    expect(codes[0]).toBe(Math.min(...first.map((e) => number(e.code))));
+    const blank = await find('?q=%20%20').expect(200);
+    expect(blank.body.data).toEqual(body.data);
+  });
+
+  test('lookup finds and preview accepts an employee who starts after the chosen month', async () => {
+    const found = await find('?q=future').expect(200);
+    expect(found.body.data).toEqual([future]);
+    const res = await payroll
+      .post(preview)
+      .send({ ...pay(), employeeId: future.id, month: '2026-12' })
+      .expect(200);
+    expect(res.body.data).toMatchObject({ employeeId: future.id, net: 837450 });
+  });
+
+  test('P11 P12 preview validates labels, amounts, base and row limits on the server', async () => {
+    const send = (data: object) =>
+      payroll.post(preview).send({ ...pay(), employeeId: mona.id, ...data });
+    const rows = (count: number) => Array.from({ length: count }, () => line(100));
+    for (const data of [
+      { additions: [{ label: '', amount: 5000 }] },
+      { additions: [{ label: '   ', amount: 5000 }] },
+      { additions: [{ label: 'L'.repeat(101), amount: 5000 }] },
+      { deductions: [{ label: 'L'.repeat(101), amount: 5000 }] },
+      { additions: rows(101) },
+      { deductions: rows(101) },
+      { base: -1 },
+      { additions: [line(-1)] },
+      { deductions: [line(0.5)] },
+    ]) {
+      const res = await send(data).expect(400);
+      expect(res.body.error).toBe('INVALID_INPUT');
+      expect(res.body.data).toBeUndefined();
+    }
+    const long = await send({ additions: [{ label: 'L'.repeat(100), amount: 5000 }] }).expect(200);
+    expect(long.body.data.totalAdditions).toBe(5000);
+    const full = await send({ additions: rows(100), deductions: rows(100) }).expect(200);
+    expect(full.body.data).toMatchObject({ totalAdditions: 10000, totalDeductions: 10000 });
+    const zero = await send({ base: 0, additions: [], deductions: [] }).expect(200);
+    expect(zero.body.data.net).toBe(0);
+    const unchanged = await send({ additions: [line(0)], deductions: [] }).expect(200);
+    expect(unchanged.body.data.net).toBe(800000);
+  });
+
+  test('P14 preview refuses an unknown employee and malformed months without figures', async () => {
+    const missing = await payroll
+      .post(preview)
+      .send({ ...pay(), employeeId: randomUUID() })
+      .expect(404);
+    expect(missing.body.error).toBe('NOT_FOUND');
+    expect(missing.body.data).toBeUndefined();
+    for (const month of ['2026-12-15', '2026-13', '2026-1']) {
+      const res = await payroll
+        .post(preview)
+        .send({ ...pay(), employeeId: mona.id, month })
+        .expect(400);
+      expect(res.body.error).toBe('INVALID_INPUT');
+      expect(res.body.data).toBeUndefined();
+    }
+  });
+
+  test('a lookup and two previews keep nothing', async () => {
+    const counts = () =>
+      Promise.all([
+        db.user.count(),
+        db.session.count(),
+        db.scan.count(),
+        db.employee.count(),
+        db.audit.count(),
+      ]);
+    const before = await counts();
+    await find('?q=mona').expect(200);
+    for (let i = 0; i < 2; i++)
+      await payroll
+        .post(preview)
+        .send({ ...pay(), employeeId: mona.id })
+        .expect(200);
+    expect(await counts()).toEqual(before);
+  });
+});
