@@ -1,5 +1,5 @@
 export type IdentityField = 'fullName' | 'nationalId' | 'birthDate';
-export type DocumentKind = 'nationalId' | 'birthCertificate';
+export type DocumentKind = 'nationalId' | 'nationalIdBack' | 'birthCertificate';
 
 export interface ScanFieldsSource {
   fields: readonly { field: IdentityField; value: string | null }[];

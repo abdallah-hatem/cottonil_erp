@@ -50,6 +50,7 @@ export function NewHire() {
   const [mobileTab, setMobileTab] = useState<'docs' | 'form'>('docs');
   const [slots, setSlots] = useState<Record<DocumentKind, SlotState>>({
     nationalId: emptySlot,
+    nationalIdBack: emptySlot,
     birthCertificate: emptySlot,
   });
   const [values, setValues] = useState<HireDraft>(emptyHireDraft);
@@ -66,6 +67,7 @@ export function NewHire() {
   });
   const previewUrlsRef = useRef<Record<DocumentKind, string | null>>({
     nationalId: null,
+    nationalIdBack: null,
     birthCertificate: null,
   });
   const slotsRef = useRef(slots);
@@ -323,6 +325,9 @@ export function NewHire() {
           nationalId: prev.nationalId.scan
             ? { ...prev.nationalId, status: 'expired', scan: null, error: 'expired' }
             : prev.nationalId,
+          nationalIdBack: prev.nationalIdBack.scan
+            ? { ...prev.nationalIdBack, status: 'expired', scan: null, error: 'expired' }
+            : prev.nationalIdBack,
           birthCertificate: prev.birthCertificate.scan
             ? { ...prev.birthCertificate, status: 'expired', scan: null, error: 'expired' }
             : prev.birthCertificate,

@@ -8,6 +8,7 @@ export function useNewHireLabels() {
 
   const docs: Record<DocumentKind, string> = {
     nationalId: t('National ID', 'الرقم القومي'),
+    nationalIdBack: t('ID card · back', 'البطاقة · الخلف'),
     birthCertificate: t('Birth certificate', 'شهادة الميلاد'),
   };
 

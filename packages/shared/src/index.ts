@@ -56,7 +56,7 @@ export interface Suggestion {
 }
 export interface ScanResult {
   scanId: Uuid;
-  kind: 'nationalId' | 'birthCertificate';
+  kind: 'nationalId' | 'nationalIdBack' | 'birthCertificate';
   expiresAt: IsoDateTime;
   fields: Suggestion[];
 }
