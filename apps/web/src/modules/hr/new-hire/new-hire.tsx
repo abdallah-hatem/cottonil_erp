@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight } from '@phosphor-icons/react';
 import {
   emptyHireDraft,
   hirePayloadSignature,
@@ -20,6 +19,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { Checkbox } from '@/shared/checkbox';
 import { DatePicker } from '@/shared/date-picker';
+import { Icon } from '@/shared/icon';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
 import { useNewHireLabels, type ScanErrorKind } from './labels';
 
@@ -423,7 +423,7 @@ export function NewHire() {
           </p>
         </div>
         <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees'}>
-          {ar ? <ArrowRight /> : <ArrowLeft />}
+          <Icon name={ar ? 'caretRight' : 'caretLeft'} />
           {t('Back to employees', 'العودة للموظفين')}
         </Link>
       </div>

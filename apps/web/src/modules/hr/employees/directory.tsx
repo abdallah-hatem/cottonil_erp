@@ -2,7 +2,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Dialog } from 'radix-ui';
-import { CaretRight, Plus, X } from '@phosphor-icons/react';
 import {
   employeeFields,
   type EmployeeCard,
@@ -11,6 +10,7 @@ import {
   type Meta,
 } from '@cottonil/shared';
 import { api } from '@/lib/api';
+import { Icon } from '@/shared/icon';
 import { useLabels } from './labels';
 import { Filters } from './filters';
 const base = 'hr/employees';
@@ -60,7 +60,7 @@ function Profile({ id }: { id: string }) {
             {person?.fullName ?? t('Employee details', 'بيانات الموظف')}
           </Dialog.Title>
           <Dialog.Close aria-label={t('Close', 'إغلاق')}>
-            <X />
+            <Icon name="close" />
           </Dialog.Close>
         </div>
         {error ? (
@@ -139,7 +139,7 @@ function Card({ person: p }: { person: EmployeeCard }) {
               <small>{fields.startDate}</small>
               {date(p.startDate)}
             </div>
-            <CaretRight className="arrow" />
+            <Icon name="caretRight" className="arrow" />
           </div>
         </div>
       </Dialog.Trigger>
@@ -239,7 +239,7 @@ export function Directory() {
           </p>
         </div>
         <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
-          <Plus />
+          <Icon name="plus" />
           {t('New hire', 'إضافة موظف')}
         </Link>
       </div>
@@ -256,7 +256,7 @@ export function Directory() {
             aria-label={t('Dismiss', 'إغلاق')}
             onClick={() => setCreatedBanner(null)}
           >
-            <X />
+            <Icon name="close" />
           </button>
         </div>
       )}

@@ -1,6 +1,6 @@
 'use client';
 import { Checkbox as RadixCheckbox } from 'radix-ui';
-import { Check } from '@phosphor-icons/react';
+import { Icon } from './icon';
 
 export function Checkbox({
   checked,
@@ -25,7 +25,7 @@ export function Checkbox({
       onCheckedChange={(v) => onCheckedChange(v === true)}
     >
       <RadixCheckbox.Indicator className="chkMark">
-        <Check weight="bold" />
+        <Icon name="check" size={13} strokeWidth={2.4} />
       </RadixCheckbox.Indicator>
     </RadixCheckbox.Root>
   );

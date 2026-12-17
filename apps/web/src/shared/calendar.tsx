@@ -7,7 +7,7 @@ import {
   type Matcher,
 } from 'react-day-picker';
 import { arEG, enGB } from 'react-day-picker/locale';
-import { CaretDown, CaretLeft, CaretRight } from '@phosphor-icons/react';
+import { Icon } from './icon';
 import { Choice } from './select';
 
 function CaptionDropdown({ options, value, onChange, 'aria-label': ariaLabel }: DropdownProps) {
@@ -51,10 +51,10 @@ function calendarComponents(dir: 'rtl' | 'ltr'): Partial<CustomComponents> {
     Dropdown: CaptionDropdown,
     Chevron: ({ orientation }) => {
       if (orientation === 'down' || orientation === 'up') {
-        return <CaretDown />;
+        return <Icon name="caretDown" />;
       }
       const pointsLeft = (orientation === 'left') === (dir === 'ltr');
-      return pointsLeft ? <CaretLeft /> : <CaretRight />;
+      return <Icon name={pointsLeft ? 'caretLeft' : 'caretRight'} />;
     },
   };
 }

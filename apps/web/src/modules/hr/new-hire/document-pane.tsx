@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
-import { ArrowClockwise, Trash, UploadSimple } from '@phosphor-icons/react';
 import type { DocumentKind, ScanResult } from '@cottonil/shared';
+import { Icon } from '@/shared/icon';
 import { useNewHireLabels, type ScanErrorKind } from './labels';
 
 export interface SlotState {
@@ -128,7 +128,7 @@ export function DocumentPane({
             disabled={current.status === 'uploading'}
             onClick={() => inputRef.current?.click()}
           >
-            <UploadSimple />
+            <Icon name="upload" />
             {current.status === 'uploading'
               ? t('Scanning…', 'جار المسح…')
               : t(`Upload ${docs[activeDoc]}`, `رفع ${docs[activeDoc]}`)}
@@ -141,7 +141,7 @@ export function DocumentPane({
           <span>{scanError(current.error)}</span>
           {current.file && current.status === 'error' && (
             <button type="button" className="nhSmallBtn" onClick={() => onRetry(activeDoc)}>
-              <ArrowClockwise />
+              <Icon name="retry" />
               {t('Retry', 'إعادة المحاولة')}
             </button>
           )}
@@ -156,7 +156,7 @@ export function DocumentPane({
             disabled={current.status === 'uploading'}
             onClick={() => inputRef.current?.click()}
           >
-            <UploadSimple />
+            <Icon name="upload" />
             {t('Replace image', 'استبدال الصورة')}
           </button>
           {current.file && (
@@ -166,7 +166,7 @@ export function DocumentPane({
               disabled={current.status === 'uploading'}
               onClick={() => onRetry(activeDoc)}
             >
-              <ArrowClockwise />
+              <Icon name="retry" />
               {t('Retry OCR', 'إعادة المسح')}
             </button>
           )}
@@ -176,7 +176,7 @@ export function DocumentPane({
             disabled={current.status === 'uploading'}
             onClick={() => onRemove(activeDoc)}
           >
-            <Trash />
+            <Icon name="trash" />
             {t('Remove', 'إزالة')}
           </button>
         </div>
