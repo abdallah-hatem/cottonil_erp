@@ -1,18 +1,24 @@
 'use client';
 import { useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { deleteAcrossComma, formatAmount, groupedEdit, parseMoney } from '@cottonil/shared';
+import {
+  deleteAcrossComma,
+  formatAmount,
+  groupedEdit,
+  parseMoney,
+  pastableMoney,
+} from '@cottonil/shared';
 import { useText } from './locale';
 
 /*
  * The only money field in the app (lint `cottonil-forms/money-input`). The parent holds integer
  * piastres or `null`; the field holds text. Thousands group live while typing with the caret kept
  * by digit count; two decimals are completed on blur (`8,000` → `8,000.00`). Arabic-Indic and
- * Persian digits read as Western, `٫` as the dot and `٬` as grouping. An edit that can never be
- * valid — a second dot, a third decimal, a figure above `Number.MAX_SAFE_INTEGER` piastres, or
- * pasted or dropped text holding a minus or letters — is refused and the field stays as it was.
+ * Persian digits read as Western, `٫` as the dot and `٬`/`,` as grouping in valid thousands
+ * positions only. An edit that can never be valid — a second dot, a third decimal, a figure above
+ * `Number.MAX_SAFE_INTEGER` piastres, a typed comma out of place (`125,`, `1,50`), `،`, or pasted or
+ * dropped text holding a minus, letters or a misplaced comma — is refused and the field stays as
+ * it was (spec default 6).
  */
-
-const PASTE_ALLOWED = /^[\d٠-٩۰-۹.,٫٬\s]*$/;
 
 function accepted(text: string): boolean {
   const bare = text.replace(/,/g, '');
@@ -70,8 +76,8 @@ export function MoneyInput({
     pendingCaret.current = null;
   });
 
-  function apply(next: string, caret: number, previousCaret: number) {
-    const edit = groupedEdit(next, caret);
+  function apply(next: string, caret: number, previousCaret: number, previous: string) {
+    const edit = groupedEdit(next, caret, previous);
     if (edit && accepted(edit.text)) {
       pendingCaret.current = edit.caret;
       setDraft(edit.text);
@@ -130,10 +136,10 @@ export function MoneyInput({
           e.currentTarget.select();
         }}
         onPaste={(e) => {
-          if (!PASTE_ALLOWED.test(e.clipboardData.getData('text'))) e.preventDefault();
+          if (!pastableMoney(e.clipboardData.getData('text'))) e.preventDefault();
         }}
         onDrop={(e) => {
-          if (!PASTE_ALLOWED.test(e.dataTransfer.getData('text'))) e.preventDefault();
+          if (!pastableMoney(e.dataTransfer.getData('text'))) e.preventDefault();
         }}
         onKeyDown={(e) => {
           pendingCaret.current = null;
@@ -146,23 +152,19 @@ export function MoneyInput({
           );
           if (!across) return;
           e.preventDefault();
-          apply(across.value, across.caret, el.selectionStart ?? 0);
+          apply(across.value, across.caret, el.selectionStart ?? 0, el.value);
         }}
         onChange={(e) => {
           const el = e.target;
           const caret = el.selectionStart ?? el.value.length;
           const previousCaret = Math.max(0, caret - (el.value.length - text.length));
           const inserted = (e.nativeEvent as InputEvent).data;
-          if (
-            typeof inserted === 'string' &&
-            inserted.length > 1 &&
-            !PASTE_ALLOWED.test(inserted)
-          ) {
+          if (typeof inserted === 'string' && inserted.length > 1 && !pastableMoney(inserted)) {
             pendingCaret.current = previousCaret;
             rerender();
             return;
           }
-          apply(el.value, caret, previousCaret);
+          apply(el.value, caret, previousCaret, text);
         }}
         onBlur={() => {
           setDraft(null);

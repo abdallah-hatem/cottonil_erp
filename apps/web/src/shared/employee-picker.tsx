@@ -250,7 +250,10 @@ export function EmployeePicker({
                     className="epOption"
                     onMouseMove={() => setActive(index)}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(option)}
+                    onClick={() => {
+                      // Like Enter: a row from the previous search can't be picked mid-search.
+                      if (!loading) pick(option);
+                    }}
                   >
                     <span className="epText">
                       <OptionText option={option} />

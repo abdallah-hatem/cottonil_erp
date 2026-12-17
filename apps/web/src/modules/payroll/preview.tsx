@@ -192,12 +192,19 @@ function Calculator() {
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
       if (status === 401) return; // The session ended; the workspace shows sign-in.
+      // An answer about inputs that have since changed is ignored like a late success: the
+      // figures stay, marked stale by the edit, with no message about inputs that are gone.
+      if (version.current !== sent) {
+        setStale(true);
+        return;
+      }
       if (status === 400 || status === 404 || status === 403) {
         setShown(null);
         setFailure(status === 400 ? 'invalid' : status === 404 ? 'notFound' : 'forbidden');
       } else {
+        // 429, 5xx (and anything else the server answers) vs. no answer at all (status 0).
         setStale(true);
-        setFailure('network');
+        setFailure(status === 0 ? 'network' : 'server');
       }
     } finally {
       busyRef.current = false;
@@ -402,7 +409,8 @@ function Calculator() {
         </section>
 
         <div className="ppBar">
-          <div className="ppBarNet">
+          {/* The summary card above carries the same net for screen readers at every width. */}
+          <div className="ppBarNet" aria-hidden="true">
             <span className="ppBarLabel">{L.net}</span>
             <span
               className="ppNet"

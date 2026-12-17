@@ -2,7 +2,7 @@ import { useText } from '@/shared/locale';
 
 export type ListKind = 'additions' | 'deductions';
 export type RowProblem = 'blank' | 'long' | 'amount';
-export type Failure = 'invalid' | 'notFound' | 'forbidden' | 'network';
+export type Failure = 'invalid' | 'notFound' | 'forbidden' | 'server' | 'network';
 
 /** Every string on the pay preview screen, English and Arabic side by side. */
 export function usePayrollLabels() {
@@ -56,6 +56,11 @@ export function usePayrollLabels() {
         return t(
           'Payroll access is required to preview pay.',
           'تتطلب معاينة الراتب صلاحيات الرواتب.',
+        );
+      case 'server':
+        return t(
+          "The server couldn't preview this right now. Try again.",
+          'تعذرت المعاينة على الخادم الآن. حاول مرة أخرى.',
         );
       default:
         return t(

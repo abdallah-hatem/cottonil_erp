@@ -48,6 +48,12 @@ const EN = {
   nextYear: 'Next year',
   stale: 'Inputs changed — preview again to update.',
   invalid: "These amounts can't be previewed. Check the figures and try again.",
+  notFound: 'This employee no longer exists.',
+  forbidden: 'Payroll access is required to preview pay.',
+  server: "The server couldn't preview this right now. Try again.",
+  network: "Couldn't reach the server. Check your connection and preview again.",
+  chooseEmployee: 'Choose an employee',
+  chooseMonth: 'Choose a month',
 };
 const AR: typeof EN = {
   preview: 'معاينة صافي الراتب',
@@ -64,6 +70,12 @@ const AR: typeof EN = {
   nextYear: 'السنة التالية',
   stale: 'تغيرت المدخلات — أعد المعاينة للتحديث.',
   invalid: 'لا يمكن معاينة هذه المبالغ. راجع الأرقام وحاول مرة أخرى.',
+  notFound: 'هذا الموظف لم يعد موجودًا.',
+  forbidden: 'تتطلب معاينة الراتب صلاحيات الرواتب.',
+  server: 'تعذرت المعاينة على الخادم الآن. حاول مرة أخرى.',
+  network: 'تعذر الاتصال بالخادم. تحقق من الاتصال وأعد المعاينة.',
+  chooseEmployee: 'اختر موظفًا',
+  chooseMonth: 'اختر الشهر',
 };
 
 async function signIn(page: Page, email: string, path: string) {
@@ -218,6 +230,19 @@ async function expectWorkedResult(page: Page) {
 async function expectNoFigures(page: Page) {
   await expect(page.locator('.ppSummary .ppFigures .moneyNone')).toHaveCount(4);
   await expect(page.locator('.ppSummary .ppFigures .moneyFigure')).toHaveCount(0);
+  // On a phone the sticky bar repeats the net: it must show no figure either.
+  const bar = page.locator('.ppBar');
+  if (await bar.isVisible()) {
+    await expect(bar.locator('.ppNet .moneyNone')).toHaveCount(1);
+    await expect(bar.locator('.ppNet .moneyFigure')).toHaveCount(0);
+  }
+}
+
+/** The last figures stay on screen, dimmed, under the stale notice. */
+async function expectWorkedResultStale(page: Page) {
+  await expectWorkedResult(page);
+  await expect(page.locator('.ppSummary .ppFigures')).toHaveAttribute('data-stale', 'true');
+  await expect(stale(page)).toHaveText(EN.stale);
 }
 
 /**
@@ -346,6 +371,48 @@ test('P4 the picker searches the server as you type and ships no employee list',
   await expect(option).toContainText('Sewing');
   await page.getByRole('combobox').fill(`No such person ${randomUUID()}`);
   await expect(page.getByText('No employees found')).toBeVisible();
+});
+
+test('Picker clicking a row from the previous search while a new search is loading does nothing, like Enter', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const who = await hire(page, `Picker Click ${randomUUID().slice(0, 6)}`);
+  const digits = who.code.replace(/\D/g, '');
+  await employeeField(page).click();
+  const first = page.waitForRequest(
+    (r) =>
+      r.url().includes('/api/v1/hr/payroll/employees') &&
+      new URL(r.url()).searchParams.get('q') === digits,
+  );
+  await page.getByRole('combobox').fill(digits);
+  await first;
+  const option = page.getByRole('option', { name: new RegExp(who.code + '\\b') });
+  await expect(option).toBeVisible();
+  await expect(page.getByRole('listbox')).not.toHaveAttribute('aria-busy', 'true');
+
+  // Hold the next search so the old rows stay on screen, dimmed, while it loads.
+  const release = gate();
+  const next = `No such person ${randomUUID().slice(0, 8)}`;
+  await page.route(
+    (url) =>
+      url.pathname.endsWith('/api/v1/hr/payroll/employees') && url.searchParams.get('q') === next,
+    async (route) => {
+      await release.wait;
+      await route.continue();
+    },
+  );
+  const pending = page.waitForRequest((r) => new URL(r.url()).searchParams.get('q') === next);
+  await page.getByRole('combobox').fill(next);
+  await pending;
+  await expect(page.getByRole('listbox')).toHaveAttribute('aria-busy', 'true');
+  await option.click();
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await expect(employeeField(page)).toContainText(EN.chooseEmployee);
+  await expect(employeeField(page)).not.toContainText(who.fullName);
+  release.open();
+  await expect(page.getByText('No employees found')).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('S6 preview twice gives the same figures; removing every adjustment shows EGP 8,000.00 after Preview', async ({
@@ -492,9 +559,27 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
     for (const value of ['800000', '837450', 'Overtime', 'Uniform']) {
       expect(cookies).not.toContain(value);
     }
-    for (const url of urls.filter((u) => !u.includes('/_next/static/'))) {
-      for (const value of ['800000', '837450', '8000', '30000', '12550', 'Overtime', 'Uniform']) {
-        expect(url).not.toContain(value);
+    // Requests to the API and the page's own address; `_rsc` and static assets carry no input.
+    const inspected = [...urls.filter((u) => new URL(u).pathname.startsWith('/api/')), page.url()];
+    const amounts = [
+      '800000',
+      '837450',
+      '30000',
+      '20000',
+      '12550',
+      '8,000.00',
+      '8,374.50',
+      '300.00',
+      '200.00',
+      '125.50',
+      'Overtime',
+      'Uniform',
+    ];
+    for (const url of inspected) {
+      // Whole tokens, so a UUID or a lookup's code digits never match by accident.
+      const tokens = decodeURIComponent(url).split(/[^\w.,]+/);
+      for (const value of amounts) {
+        expect(tokens, url).not.toContain(value);
       }
     }
   };
@@ -513,10 +598,15 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
   await expectEmpty();
 
   await enterWorkedExample(page, e1);
+  await pressPreview(page);
+  await expectWorkedResult(page);
   await page.getByRole('button', { name: 'ع', exact: true }).click();
   await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await expect(employeeField(page)).toContainText(AR.chooseEmployee);
+  await expect(monthField(page)).toContainText(AR.chooseMonth);
   await expect(baseField(page)).toHaveValue('');
   await expect(page.locator('.ppRow')).toHaveCount(0);
+  await expectNoFigures(page);
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page).toHaveURL(/\/en\/payroll\/preview$/);
 
@@ -679,6 +769,35 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
   expect(sent[0]!.additions).toHaveLength(100);
 });
 
+test('P12 100 deductions are accepted and a 101st cannot be added', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const e1 = await hire(page, `P12 Deductions ${randomUUID().slice(0, 6)}`);
+  const sent = trackPreviews(page);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'December');
+  await baseField(page).fill('8,000.00');
+  const add = page.getByRole('button', { name: EN.addDeduction });
+  for (let n = 1; n <= 100; n++) {
+    await add.click();
+    await page.getByLabel(EN.deductionLabel(n), { exact: true }).fill(`Late ${n}`);
+    await page.getByLabel(EN.deductionAmount(n), { exact: true }).fill('1');
+  }
+  await expect(page.locator('[data-row="deductions"]')).toHaveCount(100);
+  await expect(add).toBeDisabled();
+  await expect(page.getByText('Up to 100 rows.')).toBeVisible();
+  await expect(page.locator('.ppDeductions .ppCountAll')).toHaveText('100/100');
+  await add.click({ force: true });
+  await expect(page.locator('[data-row="deductions"]')).toHaveCount(100);
+  await expect(page.getByRole('button', { name: EN.addAddition })).toBeEnabled();
+
+  await pressPreview(page);
+  await expect(figure(page, 'deductions')).toHaveText('EGP 100.00');
+  await expect(figure(page, 'net')).toHaveText('EGP 7,900.00');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.deductions).toHaveLength(100);
+});
+
 test('P13 the largest safe base previews exactly; +0.01 gives one form message and no figures; …409.92 is refused in the browser', async ({
   page,
 }) => {
@@ -719,6 +838,19 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
   await base.fill('');
   await pressPreview(page);
   await expect(page.locator('#pp-base-error')).toBeVisible();
+  await settle(page);
+  expect(sent).toHaveLength(before);
+
+  // The same piastre over the limit in a deduction row: the field doesn't take it, nothing is sent.
+  await base.fill('8,000.00');
+  await addRow(page, 'deduction', 1, 'Too large', '');
+  const amount = page.getByLabel(EN.deductionAmount(1), { exact: true });
+  await amount.fill('90,071,992,547,409.92');
+  await expect(amount).toHaveValue('');
+  await pressPreview(page);
+  await expect(page.locator('.ppRow').first().locator('.ppErr')).toHaveText(
+    'Enter an amount, like 300.00.',
+  );
   await settle(page);
   expect(sent).toHaveLength(before);
 });
@@ -784,6 +916,125 @@ test('S1 a 403 from Preview shows the access message and no figures; HR-only is 
   await expectNoFigures(page);
 });
 
+test('Default 6 a comma typed as a decimal mark is refused, never regrouped: 125,5 sends exactly what is shown', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const e1 = await hire(page, `D6 Comma ${randomUUID().slice(0, 6)}`);
+  const sent = trackPreviews(page);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'December');
+  await baseField(page).fill('8,000.00');
+  await addRow(page, 'deduction', 1, 'Uniform', '');
+  const amount = page.getByLabel(EN.deductionAmount(1), { exact: true });
+  // The comma is refused as typed; the 5 that follows is just the next digit, grouped as usual.
+  await amount.pressSequentially('125,5');
+  await expect(amount).toHaveValue('1,255');
+  await amount.blur();
+  await expect(amount).toHaveValue('1,255.00');
+  // Pasted whole, a decimal comma is refused and the field keeps what it had.
+  await amount.fill('8.000,00');
+  await expect(amount).toHaveValue('1,255.00');
+  await amount.fill('1,50');
+  await expect(amount).toHaveValue('1,255.00');
+  await pressPreview(page);
+  await expect(figure(page, 'deductions')).toHaveText('EGP 1,255.00');
+  await expect(figure(page, 'net')).toHaveText('EGP 6,745.00');
+  await settle(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.deductions).toEqual([{ label: 'Uniform', amount: 125500 }]);
+});
+
+test('Default 14 an error that returns after the inputs changed shows no message and keeps the old figures stale', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const e1 = await hire(page, `D14 Late ${randomUUID().slice(0, 6)}`);
+  const other = await hire(page, `D14 Other ${randomUUID().slice(0, 6)}`);
+  await enterWorkedExample(page, e1);
+  await pressPreview(page);
+  await expectWorkedResult(page);
+
+  // The 404 is delayed until the employee has been switched while the request is out.
+  const release = gate();
+  await page.route(PREVIEW_API, async (route) => {
+    await release.wait;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await route.fulfill({
+      status: 404,
+      json: { success: false, statusCode: 404, error: 'NOT_FOUND' },
+    });
+  });
+  const answered = page.waitForResponse((r) => r.url().endsWith('/api/v1/hr/payroll/preview'));
+  await pressPreview(page);
+  await expect(page.locator('section.pp')).toHaveAttribute('aria-busy', 'true');
+  await pickEmployee(page, other);
+  release.open();
+  expect((await answered).status()).toBe(404);
+  await expect(page.locator('section.pp')).toHaveAttribute('aria-busy', 'false');
+  await settle(page);
+  await expect(page.getByText(EN.notFound)).toHaveCount(0);
+  await expect(formAlert(page)).toHaveCount(0);
+  await expectWorkedResultStale(page);
+});
+
+test('Default 14 a 500 or 429 shows the server message and a dropped connection the network message; both keep the old figures stale', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const e1 = await hire(page, `D14 Server ${randomUUID().slice(0, 6)}`);
+  await enterWorkedExample(page, e1);
+  await pressPreview(page);
+  await expectWorkedResult(page);
+
+  for (const status of [500, 429]) {
+    await page.route(PREVIEW_API, (route) =>
+      route.fulfill({ status, json: { success: false, statusCode: status, error: 'UNAVAILABLE' } }),
+    );
+    await pressPreview(page);
+    await expect(formAlert(page), `status ${status}`).toHaveText(EN.server);
+    await expectWorkedResultStale(page);
+    await page.unroute(PREVIEW_API);
+  }
+
+  await page.route(PREVIEW_API, (route) => route.abort('internetdisconnected'));
+  await pressPreview(page);
+  await expect(formAlert(page)).toHaveText(EN.network);
+  await expectWorkedResultStale(page);
+  await page.unroute(PREVIEW_API);
+
+  // Once the server answers again, Preview clears the message and the stale notice.
+  await pressPreview(page);
+  await expectWorkedResult(page);
+  await expect(formAlert(page)).toHaveCount(0);
+  await expect(stale(page)).toHaveCount(0);
+});
+
+test('Default 9 Default 14 Arabic wording: a 404 and a 403 from Preview show their Arabic messages with no figures', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/ar/payroll/preview');
+  const e1 = await hire(page, `D9 Arabic ${randomUUID().slice(0, 6)}`);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'ديسمبر', AR);
+  await baseField(page).fill('8,000.00');
+  await pressPreview(page, AR);
+  await expect(figure(page, 'net')).toHaveText('8,000.00 ج.م');
+
+  for (const [status, error, text] of [
+    [404, 'NOT_FOUND', AR.notFound],
+    [403, 'FORBIDDEN', AR.forbidden],
+  ] as const) {
+    await page.route(PREVIEW_API, (route) =>
+      route.fulfill({ status, json: { success: false, statusCode: status, error } }),
+    );
+    await pressPreview(page, AR);
+    await expect(formAlert(page), `status ${status}`).toHaveText(text);
+    await expectNoFigures(page);
+    await page.unroute(PREVIEW_API);
+  }
+});
+
 test('Double-clicking Preview sends exactly one request and shows the busy state', async ({
   page,
 }) => {
@@ -819,6 +1070,10 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
   const e1 = await hire(page, `Refresh ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1);
 
+  let refreshes = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/v1/auth/refresh')) refreshes += 1;
+  });
   let expired = true;
   await page.route(PREVIEW_API, async (route) => {
     if (expired) {
@@ -834,6 +1089,8 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
   await expectWorkedResult(page);
   await expect(baseField(page)).toHaveValue('8,000.00');
   await expect(page.getByLabel(EN.deductionLabel(1), { exact: true })).toHaveValue('Uniform');
+  await settle(page);
+  expect(refreshes, 'one refresh for the one 401').toBe(1);
   await page.unroute(PREVIEW_API);
 
   await page.route(PREVIEW_API, (route) =>
@@ -996,6 +1253,33 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   await expect(bar.locator('.moneyNone')).toHaveCount(1);
 });
 
+test('P13 Arabic phone: the largest safe base previews exactly in ج.م, the bar matches and nothing overflows', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/ar/payroll/preview');
+  const e1 = await hire(page, `P13 Arabic ${randomUUID().slice(0, 6)}`);
+  const sent = trackPreviews(page);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'ديسمبر', AR);
+  await baseField(page).fill('90,071,992,547,409.91');
+  await pressPreview(page, AR);
+  const largest = '90,071,992,547,409.91 ج.م';
+  await expect(figure(page, 'base')).toHaveText(largest);
+  await expect(figure(page, 'net')).toHaveText(largest);
+  await expect(page.locator('.ppBar .ppNet .money')).toHaveText(largest);
+  expect(sent.at(-1)!.base).toBe(9007199254740991);
+  const overflow = await page.evaluate(() => {
+    const summary = document.querySelector('.ppSummary')!;
+    const bar = document.querySelector('.ppBar')!;
+    return {
+      page: document.documentElement.scrollWidth > window.innerWidth,
+      summary: summary.scrollWidth > summary.clientWidth,
+      bar: bar.scrollWidth > bar.clientWidth,
+    };
+  });
+  expect(overflow).toEqual({ page: false, summary: false, bar: false });
+});
+
 test('Month picker steps are disabled at 1940-01 and 2100-12; with no month a step starts from this month', async ({
   page,
 }) => {
@@ -1043,5 +1327,10 @@ test('Money input refuses dropped text holding a minus or letters, like a paste'
   expect(await drop('-5')).toBe(true);
   expect(await drop('12abc')).toBe(true);
   expect(await drop('1,250.00')).toBe(false);
+  // A comma out of place, a decimal comma or the Arabic comma refuses the whole text, like a paste.
+  expect(await drop('125,5')).toBe(true);
+  expect(await drop('1,50')).toBe(true);
+  expect(await drop('8.000,00')).toBe(true);
+  expect(await drop('١٢٥،٥')).toBe(true);
   await expect(base).toHaveValue('');
 });
