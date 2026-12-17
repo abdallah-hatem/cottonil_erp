@@ -1590,3 +1590,332 @@ aside .avatar {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Shared Money, MoneyInput, MonthPicker & EmployeePicker
+   ========================================================================== */
+.money {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  max-width: 100%;
+  flex-wrap: wrap;
+  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.moneyFigure {
+  white-space: nowrap;
+}
+
+.moneyLabel {
+  font-family: var(--font-sans), var(--font-arabic), sans-serif;
+  font-size: 0.85em;
+  font-weight: 700;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.moneyNeg {
+  color: var(--danger);
+}
+
+.moneyNone {
+  color: var(--muted);
+}
+
+.moneyField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+.moneyInput {
+  width: 100%;
+  min-width: 0;
+  direction: ltr;
+  text-align: start;
+  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+[dir='rtl'] .moneyInput {
+  text-align: end;
+}
+
+.moneyInput[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.moneyInput:focus,
+.mpTrigger:focus-visible,
+.epTrigger:focus-visible {
+  border-color: var(--primary);
+}
+
+.moneyFieldLabel {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.moneyFieldStart .moneyFieldLabel {
+  inset-inline-start: 12px;
+}
+
+.moneyFieldStart .moneyInput {
+  padding-inline-start: 50px;
+}
+
+.moneyFieldEnd .moneyFieldLabel {
+  inset-inline-end: 12px;
+}
+
+.moneyFieldEnd .moneyInput {
+  padding-inline-end: 50px;
+}
+
+.mpWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mpStep {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.mpTrigger,
+.epTrigger {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.mpEmpty,
+.epEmpty {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.mpPop,
+.epPop {
+  z-index: 60;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+
+.mpPop {
+  width: 300px;
+  padding: 12px;
+}
+
+.mpHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mpYear {
+  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+.mpGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mpCell {
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: normal;
+}
+
+.mpCell:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.mpSelected,
+.mpSelected:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+
+.epPop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max(var(--radix-popover-trigger-width), 300px);
+  padding: 6px;
+  overflow: hidden;
+}
+
+.epSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.epSearch svg {
+  position: absolute;
+  inset-inline-start: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.epSearch input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline-start: 36px;
+  background: var(--surface-2);
+  appearance: none;
+}
+
+.epSearch input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.epList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: opacity 150ms ease-out;
+}
+
+.epDim {
+  opacity: 0.55;
+}
+
+.epOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.epOption[data-active] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.epText,
+.epValue {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.epCode {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.epName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.epDept {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.epSkeleton {
+  height: 36px;
+  margin: 4px 0;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.epState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.epState p {
+  margin: 0;
+}
+
+.epMore {
+  margin: 0;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 620px) {
+  .epOption .epText {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .epOption .epDept {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .epSkeleton {
+    animation: none;
+  }
+  .epList {
+    transition: none;
+  }
+}
