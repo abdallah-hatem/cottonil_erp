@@ -1637,6 +1637,22 @@ aside .avatar {
   width: 100%;
 }
 
+.moneyHint {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 5;
+  max-inline-size: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: var(--shadow-pop);
+}
+
 .moneyInput {
   width: 100%;
   min-width: 0;

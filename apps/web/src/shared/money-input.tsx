@@ -61,6 +61,8 @@ export function MoneyInput({
   const pendingCaret = useRef<number | null>(null);
   const keepSelectionOnMouseUp = useRef(false);
   const [draft, setDraft] = useState<string | null>(null);
+  // A refused comma stays explained until the field loses focus, so `125,5` read as `1,255` is never silent.
+  const [commaHint, setCommaHint] = useState(false);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   const display = value === null || !Number.isFinite(value) ? '' : formatAmount(value);
@@ -76,7 +78,13 @@ export function MoneyInput({
     pendingCaret.current = null;
   });
 
-  function apply(next: string, caret: number, previousCaret: number, previous: string) {
+  function apply(
+    next: string,
+    caret: number,
+    previousCaret: number,
+    previous: string,
+    inserted?: string | null,
+  ) {
     const edit = groupedEdit(next, caret, previous);
     if (edit && accepted(edit.text)) {
       pendingCaret.current = edit.caret;
@@ -85,11 +93,15 @@ export function MoneyInput({
       if (parsed !== value) onChange(parsed);
     } else {
       pendingCaret.current = previousCaret;
+      if (inserted && /[,٬،]/.test(inserted)) setCommaHint(true);
     }
     rerender();
   }
 
   const label = ar ? 'ج.م' : 'EGP';
+  const hintId = (id ?? name ?? ariaLabel ?? 'money') + '-comma-hint';
+  const describedBy =
+    [ariaDescribedBy, commaHint ? hintId : null].filter(Boolean).join(' ') || undefined;
 
   return (
     <div
@@ -122,7 +134,7 @@ export function MoneyInput({
         disabled={disabled}
         aria-label={ariaLabel}
         aria-invalid={ariaInvalid || undefined}
-        aria-describedby={ariaDescribedBy}
+        aria-describedby={describedBy}
         value={text}
         onFocus={(e) => e.currentTarget.select()}
         onMouseDown={(e) => {
@@ -136,7 +148,11 @@ export function MoneyInput({
           e.currentTarget.select();
         }}
         onPaste={(e) => {
-          if (!pastableMoney(e.clipboardData.getData('text'))) e.preventDefault();
+          const pasted = e.clipboardData.getData('text');
+          if (!pastableMoney(pasted)) {
+            e.preventDefault();
+            if (/[,٬،]/.test(pasted)) setCommaHint(true);
+          }
         }}
         onDrop={(e) => {
           if (!pastableMoney(e.dataTransfer.getData('text'))) e.preventDefault();
@@ -164,13 +180,21 @@ export function MoneyInput({
             rerender();
             return;
           }
-          apply(el.value, caret, previousCaret, text);
+          apply(el.value, caret, previousCaret, text, inserted);
         }}
         onBlur={() => {
           setDraft(null);
+          setCommaHint(false);
           onBlur?.();
         }}
       />
+      {commaHint ? (
+        <span id={hintId} className="moneyHint" role="status">
+          {ar
+            ? 'الفاصلة لتجميع الآلاف فقط — استخدم النقطة للكسور: 125.50'
+            : 'Commas only group thousands — use a dot for decimals: 125.50'}
+        </span>
+      ) : null}
     </div>
   );
 }

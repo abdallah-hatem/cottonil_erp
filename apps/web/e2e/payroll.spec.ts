@@ -930,7 +930,14 @@ test('Default 6 a comma typed as a decimal mark is refused, never regrouped: 125
   // The comma is refused as typed; the 5 that follows is just the next digit, grouped as usual.
   await amount.pressSequentially('125,5');
   await expect(amount).toHaveValue('1,255');
+  // The refused comma is explained, so 1,255 is never a silent surprise.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'use a dot for decimals' }),
+  ).toBeVisible();
   await amount.blur();
+  await expect(page.getByRole('status').filter({ hasText: 'use a dot for decimals' })).toHaveCount(
+    0,
+  );
   await expect(amount).toHaveValue('1,255.00');
   // Pasted whole, a decimal comma is refused and the field keeps what it had.
   await amount.fill('8.000,00');
