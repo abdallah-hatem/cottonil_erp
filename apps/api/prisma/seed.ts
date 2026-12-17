@@ -17,6 +17,7 @@ async function seed() {
     { email: 'hr@cottonil.example', displayName: 'HR Demo', permissions: ['hr', 'payroll'] },
     { email: 'payroll@cottonil.example', displayName: 'Payroll Demo', permissions: ['payroll'] },
     { email: 'hronly@cottonil.example', displayName: 'HR Only Demo', permissions: ['hr'] },
+    { email: 'nogrant@cottonil.example', displayName: 'No Access Demo', permissions: [] },
   ];
   for (const { email, displayName, permissions } of accounts)
     await db.$transaction(async (tx) => {

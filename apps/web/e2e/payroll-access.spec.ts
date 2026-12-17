@@ -3,7 +3,8 @@ import { test, expect, type Page } from '@playwright/test';
 // Seeded by apps/api/prisma/seed.ts with the same DEMO_PASSWORD (set by `pnpm smoke`).
 const DEMO = 'hr@cottonil.example',
   PAYROLL_ONLY = 'payroll@cottonil.example',
-  HR_ONLY = 'hronly@cottonil.example';
+  HR_ONLY = 'hronly@cottonil.example',
+  NO_GRANT = 'nogrant@cottonil.example';
 
 async function signIn(page: Page, email: string, path: string) {
   const ar = path.startsWith('/ar/');
@@ -49,6 +50,23 @@ test('HR-only operator on /ar/payroll/preview sees "Payroll access required." in
   await expect(sidebar.getByRole('link', { name: 'معاينة الراتب' })).toHaveCount(0);
   await expect(sidebar).not.toContainText('الرواتب');
   await expect(sidebar.getByRole('link', { name: 'الموظفون' })).toBeVisible();
+  await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await expect(page.locator('main .crumb')).toHaveCount(0);
+});
+
+test('Operator with neither grant sees both gates, an empty sidebar and no screen', async ({
+  page,
+}) => {
+  await signIn(page, NO_GRANT, '/en/payroll/preview');
+  await expect(page.locator('main [role="alert"]')).toHaveText('Payroll access required.');
+  await expect(page.locator('aside a')).toHaveCount(0);
+  await expect(page.locator('main section')).toHaveCount(0);
+  await page.goto('/en/hr/employees');
+  await expect(page.locator('main [role="alert"]')).toHaveText('HR access required.');
+  await expect(page.locator('aside a')).toHaveCount(0);
+  await expect(page.locator('main section')).toHaveCount(0);
 });
 
 test('Demo operator (both) sees both groups and ع on /en/payroll/preview lands on /ar/payroll/preview', async ({

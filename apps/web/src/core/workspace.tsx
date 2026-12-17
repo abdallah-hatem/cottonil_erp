@@ -275,21 +275,23 @@ export function Workspace({
       <main>
         <div className="flex top">
           <div className="mobile">{logo}</div>
-          <div className="flex crumb">
-            {current.label}
-            <Icon name="caretRight" className="arrow" />
-            {section === 'hr' && isNewHire ? (
-              <>
-                <Link className="crumbLink" href={employeesHref}>
-                  {employees}
-                </Link>
-                <Icon name="caretRight" className="arrow" />
-                <span>{t('New hire', 'تعيين موظف جديد')}</span>
-              </>
-            ) : (
-              current.link.label
-            )}
-          </div>
+          {actor.permissions.includes(section) ? (
+            <div className="flex crumb">
+              {current.label}
+              <Icon name="caretRight" className="arrow" />
+              {section === 'hr' && isNewHire ? (
+                <>
+                  <Link className="crumbLink" href={employeesHref}>
+                    {employees}
+                  </Link>
+                  <Icon name="caretRight" className="arrow" />
+                  <span>{t('New hire', 'تعيين موظف جديد')}</span>
+                </>
+              ) : (
+                current.link.label
+              )}
+            </div>
+          ) : null}
           <div className="grow" />
           {themeBtn}
           {toggle}
