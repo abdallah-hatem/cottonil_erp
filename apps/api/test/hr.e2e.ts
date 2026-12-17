@@ -670,11 +670,17 @@ describe('payroll employee lookup', () => {
     expect(await ids(arabic.code.toLowerCase())).toEqual([arabic.id]);
   });
 
-  test('a name holding Arabic-Indic digits is found by typing them', async () => {
+  test('a name holding Arabic-Indic digits is found by typing them in either digit set, and by no other number', async () => {
     const reem = await fixture('ريم ٠٠٧', '29606061111111');
     const found = async (q: string) =>
       (await find('?q=' + encodeURIComponent(q)).expect(200)).body.data.map((o: Option) => o.id);
     expect(await found('ريم ٠٠٧')).toEqual([reem.id]);
+    expect(await found('ريم 007')).toEqual([reem.id]);
+    expect(await found('ريم ٠٠٨')).toEqual([]);
+    // A code typed in Arabic-Indic digits finds that one employee, never every code.
+    expect(
+      await found('emp-' + mona.code.slice(4).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)])),
+    ).toEqual([mona.id]);
     await db.employee.delete({ where: { id: reem.id } });
   });
 

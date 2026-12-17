@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { submitSignIn } from './support/sign-in';
 
 // Seeded by apps/api/prisma/seed.ts with the same DEMO_PASSWORD (set by `pnpm smoke`).
 const DEMO = 'hr@cottonil.example',
@@ -11,7 +12,7 @@ async function signIn(page: Page, email: string, path: string) {
   await page.goto(path);
   await page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email').fill(email);
   await page.getByLabel(ar ? 'كلمة المرور' : 'Password').fill(process.env.DEMO_PASSWORD!);
-  await page.getByRole('button', { name: ar ? 'تسجيل الدخول' : 'Sign in' }).click();
+  await submitSignIn(page, page.getByRole('button', { name: ar ? 'تسجيل الدخول' : 'Sign in' }));
   await expect(page.locator('aside')).toBeVisible();
 }
 

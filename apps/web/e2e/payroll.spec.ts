@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
+import { submitSignIn } from './support/sign-in';
 
 /*
  * Pay preview screen (Option B · Split Calculator). Scenarios: docs/specs/2026-12-17-payroll-
@@ -83,7 +84,7 @@ async function signIn(page: Page, email: string, path: string) {
   await page.goto(path);
   await page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email').fill(email);
   await page.getByLabel(ar ? 'كلمة المرور' : 'Password').fill(process.env.DEMO_PASSWORD!);
-  await page.getByRole('button', { name: ar ? 'تسجيل الدخول' : 'Sign in' }).click();
+  await submitSignIn(page, page.getByRole('button', { name: ar ? 'تسجيل الدخول' : 'Sign in' }));
   await expect(page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email')).toHaveCount(0);
   await expect(page.locator('main')).toBeVisible();
 }
@@ -1153,7 +1154,7 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
   await page.unrouteAll({ behavior: 'wait' });
   await page.getByLabel('Email').fill(DEMO);
   await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await submitSignIn(page, page.getByRole('button', { name: 'Sign in' }));
   await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
   await expect(baseField(page)).toHaveValue('');
   await expect(page.locator('.ppRow')).toHaveCount(0);
@@ -1236,7 +1237,8 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   await typeRow('addition', 1, 'عمل إضافي', '٣٠٠');
   await typeRow('addition', 2, 'وردية ليلية', '٢٠٠');
   await typeRow('deduction', 1, 'زي العمل', '١٢٥.٥٠');
-  await expect(page.getByLabel(AR.additionAmount(1), { exact: true })).toHaveValue('300');
+  // Moving on to the next row completes the amount to two decimals.
+  await expect(page.getByLabel(AR.additionAmount(1), { exact: true })).toHaveValue('300.00');
   await expect(page.getByLabel(AR.deductionAmount(1), { exact: true })).toHaveValue('125.50');
 
   const bar = page.locator('.ppBar');

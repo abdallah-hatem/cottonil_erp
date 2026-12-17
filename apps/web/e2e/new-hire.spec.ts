@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { submitSignIn } from './support/sign-in';
 
 async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await page.goto('/' + locale + '/hr/employees');
@@ -9,7 +10,10 @@ async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await page
     .getByLabel(locale === 'ar' ? 'كلمة المرور' : 'Password')
     .fill(process.env.DEMO_PASSWORD!);
-  await page.getByRole('button', { name: locale === 'ar' ? 'تسجيل الدخول' : 'Sign in' }).click();
+  await submitSignIn(
+    page,
+    page.getByRole('button', { name: locale === 'ar' ? 'تسجيل الدخول' : 'Sign in' }),
+  );
   await expect(page.locator('section[aria-busy=false]')).toBeVisible();
 }
 

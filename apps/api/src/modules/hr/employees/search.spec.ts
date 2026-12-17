@@ -50,17 +50,10 @@ describe('textSearch', () => {
     });
   });
 
-  test('Arabic-Indic digits are tried as typed and as Western digits', () => {
-    expect(textSearch('emp-١٠٠١')).toEqual({
-      OR: [
-        { searchCompact: { contains: 'emp-١٠٠١' } },
-        { searchCompact: { contains: 'emp-1001' } },
-      ],
-    });
-  });
-
-  test('text with no Arabic-Indic digits is searched once', () => {
-    expect(textSearch('emp-1001')).toEqual({ searchCompact: { contains: 'emp-1001' } });
+  test('Arabic-Indic and Persian digits fold to Western digits, never away', () => {
+    expect(textSearch('emp-١٠٠١')).toEqual({ searchCompact: { contains: 'emp-1001' } });
+    expect(textSearch('۱۰۰۱')).toEqual({ searchCompact: { contains: '1001' } });
+    expect(searchKey('ريم ٠٠٧')).toBe('ريم 007');
   });
 
   test('%, _ and backslash stay literal', () => {

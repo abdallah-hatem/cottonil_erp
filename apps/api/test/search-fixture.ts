@@ -21,6 +21,10 @@ export const SEARCH_FIXTURE = {
     ['  Mona \u00A0\t Ali\n', 'mona ali'],
     ['Mo\u200Bna\uFEFF', 'mona'],
     ['أحمد\u200F علي', 'احمد علي'],
+    // Cottonil: digits in either Arabic set fold to Western (the school fold deletes ٠-٩).
+    ['ريم ٠٠٧', 'ريم 007'],
+    ['EMP-١٠٠١', 'emp-1001'],
+    ['۱۲۳', '123'],
   ],
   strings: [
     'أحمد',
@@ -86,5 +90,6 @@ export const SEARCH_FIXTURE = {
     ['axb team', 'a_b'],
     ['أحمد علي', 'احمد سالم'],
     ['Mona Hassan', 'monb'],
+    ['EMP-1001 Mona', 'emp-١٠٠٢'],
   ],
 } as const;

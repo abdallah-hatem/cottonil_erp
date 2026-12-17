@@ -23,7 +23,7 @@ export class EmployeesService {
     return this.employees.list(query);
   }
 
-  /** Payroll picker: `1001` and `١٠٠١` both find `EMP-1001`; a name's own digits match as typed too. */
+  /** Payroll picker: `1001` and `١٠٠١` both find `EMP-1001`; digits match in either digit set. */
   lookup({ q, page, limit }: LookupQuery) {
     return this.employees.lookup({ q, page, limit });
   }

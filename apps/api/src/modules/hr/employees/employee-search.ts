@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { normalizeDigits, searchTerms } from '@cottonil/shared';
+import { searchTerms } from '@cottonil/shared';
 import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared';
 
 export function cairoDay(now = new Date()) {
@@ -25,28 +25,20 @@ export const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
  * The free-text employee search, ported from the school ERP's `searchWhere` (school 11c5a92b,
  * apps/api/src/common/repositories/search.ts). The database keeps `search_text` (search_fold of
  * code and full name) and `search_compact` (the same without spaces). The typed text is folded with
- * `searchKey`. A row matches when every word is in `search_text`, or the text without spaces is in
- * `search_compact`. Case is folded on both sides, so it is a plain trigram-indexed LIKE.
- * The text is tried as typed and with Arabic-Indic digits made Western: `١٠٠١` finds `EMP-1001`,
- * and a name that holds Arabic-Indic digits is still found by typing them. Undefined when nothing
- * is left of the query.
+ * `searchKey`, which also makes Arabic-Indic and Persian digits Western on both sides, so `١٠٠١`
+ * finds `EMP-1001` and `ريم 007` finds `ريم ٠٠٧`. A row matches when every word is in
+ * `search_text`, or the text without spaces is in `search_compact`. Case is folded on both sides,
+ * so it is a plain trigram-indexed LIKE. Undefined when nothing is left of the query.
  */
 export function textSearch(query: string | undefined): Where | undefined {
-  const variants = [...new Set([query ?? '', normalizeDigits(query ?? '')])];
-  const where = variants.flatMap((text) => {
-    const terms = searchTerms(text);
-    if (!terms) return [];
-    const compact: Where = { searchCompact: { contains: literal(terms.compact) } };
-    // One word: "in search_text" implies "in search_compact", so the compact check alone is the rule.
-    if (terms.words.length === 1) return [compact];
-    return [
-      {
-        OR: [{ AND: terms.words.map((w) => ({ searchText: { contains: literal(w) } })) }, compact],
-      },
-    ];
-  });
-  if (!where.length) return undefined;
-  return where.length === 1 ? where[0] : { OR: where };
+  const terms = searchTerms(query);
+  if (!terms) return undefined;
+  const compact: Where = { searchCompact: { contains: literal(terms.compact) } };
+  // One word: "in search_text" implies "in search_compact", so the compact check alone is the rule.
+  if (terms.words.length === 1) return compact;
+  return {
+    OR: [{ AND: terms.words.map((w) => ({ searchText: { contains: literal(w) } })) }, compact],
+  };
 }
 function clause({ field, condition, values }: EmployeeRule, today: Date): Where {
   const [first, last] = values;

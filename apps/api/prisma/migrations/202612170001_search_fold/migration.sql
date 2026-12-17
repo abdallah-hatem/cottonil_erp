@@ -9,6 +9,8 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 
 -- search_fold(text): exactly what searchKey() in packages/shared/src/search.ts does; the API e2e
 -- checks the two agree on apps/api/test/search-fixture.ts.
+--   0. Arabic-Indic (U+0660-U+0669) and Persian (U+06F0-U+06F9) digits become Western. Cottonil's
+--      change: the school fold has no such step, and its mark range below also deletes ٠-٩.
 --   1. NFD, then drop Latin combining accents (U+0300-U+036F), Arabic marks (U+064B-U+0670), the
 --      tatweel (U+0640) and zero-width characters (U+200B-U+200F, U+FEFF).
 --   2. Fold the Arabic letter variants: أ إ آ ٱ -> ا, ى -> ي, ة -> ه, ؤ -> و, ئ -> ي.
@@ -19,7 +21,7 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
 AS $$
   SELECT btrim(regexp_replace(
     lower(translate(
-      regexp_replace(normalize(input, NFD), '[\u0300-\u036F\u064B-\u0670\u0640\u200B-\u200F\uFEFF]', '', 'g'),
+      regexp_replace(normalize(translate(input, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), NFD), '[\u0300-\u036F\u064B-\u0670\u0640\u200B-\u200F\uFEFF]', '', 'g'),
       'أإآٱىةؤئ', 'اااايهوي')),
     '[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+', ' ', 'g'), ' ')
 $$;

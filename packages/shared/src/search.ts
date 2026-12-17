@@ -21,20 +21,27 @@ const ZERO_WIDTH = /[\u200B-\u200F\uFEFF]/g;
  */
 const SPACES = /[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+/g;
 
-/** A search key for `text`: lower-cased, marks removed, Arabic letter variants folded, spaces tidied. */
+/** A search key for `text`: digits Western, lower-cased, marks removed, Arabic letter variants folded, spaces tidied. */
 export function searchKey(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(MARKS, '')
-    .replace(ZERO_WIDTH, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/ؤ/g, 'و')
-    .replace(/ئ/g, 'ي')
-    .toLowerCase()
-    .replace(SPACES, ' ')
-    .trim();
+  return (
+    text
+      // Arabic-Indic (U+0660–U+0669) and Persian (U+06F0–U+06F9) digits become Western first: the
+      // Arabic-Indic ones sit inside the mark range below and would otherwise be deleted. Cottonil's
+      // change to the school ERP's fold, which drops them.
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .normalize('NFD')
+      .replace(MARKS, '')
+      .replace(ZERO_WIDTH, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .toLowerCase()
+      .replace(SPACES, ' ')
+      .trim()
+  );
 }
 
 /** A folded query: its words, and the whole of it with no spaces. */
