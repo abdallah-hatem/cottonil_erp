@@ -1213,6 +1213,9 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   await pickEmployee(page, e1, arabicDigits);
   await chooseMonth(page, 2026, 'ديسمبر', AR);
   const base = baseField(page);
+  // The month picker hands focus back to its button as it closes; type only once the field has it.
+  await base.click();
+  await expect(base).toBeFocused();
   await base.pressSequentially('٨٠٠٠');
   await expect(base).toHaveValue('8,000');
 
