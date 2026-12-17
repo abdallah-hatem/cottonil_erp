@@ -6,6 +6,7 @@ export function AllowedInputs({ code }: { code: boolean }) {
       <input type="text" placeholder="EMP-1001" />
       <input inputMode={code ? 'numeric' : undefined} placeholder="42" />
       <input type="search" placeholder="Name or code" />
+      <input inputMode={'NUMERIC' as const} placeholder="1001" />
     </form>
   );
 }

@@ -38,7 +38,24 @@ function hasAriaHiddenAsterisk(node) {
 
 /** Tags the money-input rule inspects: the raw input element and any `Input` primitive. */
 const RAW_INPUT_TAGS = new Set(['input', 'Input']);
-const NUMBER_ATTR_VALUES = { inputMode: new Set(['decimal']), type: new Set(['number']) };
+/** Banned values by lower-cased attribute name; values compare case-insensitively. */
+const NUMBER_ATTR_VALUES = { inputmode: new Set(['decimal']), type: new Set(['number']) };
+
+/** `input`, `Input`, and `ui.Input` → `Input` (a member expression resolves by its last name). */
+function jsxTagName(name) {
+  if (!name) return '';
+  if (name.type === 'JSXIdentifier') return name.name;
+  if (name.type === 'JSXMemberExpression') return jsxTagName(name.property);
+  if (name.type === 'JSXNamespacedName') return name.name?.name ?? '';
+  return '';
+}
+
+/** `inputMode` and a namespaced `x:inputMode` both read as their local name. */
+function jsxAttrName(name) {
+  if (!name) return '';
+  if (name.type === 'JSXNamespacedName') return name.name?.name ?? '';
+  return name.name ?? '';
+}
 
 /** The literal values a JSX attribute can take, or `null` when it is worked out at run time. */
 function literalValues(value) {
@@ -46,6 +63,14 @@ function literalValues(value) {
   if (!value || typeof value !== 'object') return [String(value)];
   const read = (e) => {
     if (!e) return [];
+    // `'decimal' as const`, `x satisfies T` and `x!` carry the same value as `x`.
+    if (
+      e.type === 'TSAsExpression' ||
+      e.type === 'TSSatisfiesExpression' ||
+      e.type === 'TSNonNullExpression'
+    ) {
+      return read(e.expression);
+    }
     if (e.type === 'Literal') return e.value === null ? [] : [String(e.value)];
     if (e.type === 'TemplateLiteral' && e.expressions.length === 0) {
       return [e.quasis.map((q) => q.value.cooked).join('')];
@@ -204,26 +229,35 @@ const cottonilForms = {
         if (context.filename.replace(/\\/g, '/').endsWith('/src/shared/money-input.tsx')) return {};
         return {
           JSXOpeningElement(node) {
-            const tag = node.name?.name;
+            const tag = jsxTagName(node.name);
             if (!RAW_INPUT_TAGS.has(tag)) return;
             for (const attr of node.attributes ?? []) {
+              // Fails closed: a spread could carry `inputMode="decimal"` or `type="number"` unseen.
+              if (attr.type === 'JSXSpreadAttribute') {
+                context.report({
+                  node: attr,
+                  message: `Spread attributes on <${tag}> hide its inputMode/type from the money-input guard. Pass them by name, or use <MoneyInput> for money.`,
+                });
+                continue;
+              }
               if (attr.type !== 'JSXAttribute') continue;
-              const name = attr.name?.name;
-              if (name !== 'inputMode' && name !== 'type') continue;
+              const written = jsxAttrName(attr.name);
+              const name = written.toLowerCase();
+              if (!(name in NUMBER_ATTR_VALUES)) continue;
               const values = literalValues(attr.value ?? true);
               const banned = NUMBER_ATTR_VALUES[name];
               if (values === null) {
                 context.report({
                   node: attr,
-                  message: `<${tag} ${name}={…}> must be a literal (or a choice between literals) so the money-input guard can read it.`,
+                  message: `<${tag} ${written}={…}> must be a literal (or a choice between literals) so the money-input guard can read it.`,
                 });
                 continue;
               }
               for (const value of values) {
-                if (!banned.has(value)) continue;
+                if (!banned.has(value.trim().toLowerCase())) continue;
                 context.report({
                   node: attr,
-                  message: `Raw <${tag} ${name}="${value}"> does not group thousands or keep piastres. Use <MoneyInput> from @/shared/money-input.`,
+                  message: `Raw <${tag} ${written}="${value}"> does not group thousands or keep piastres. Use <MoneyInput> from @/shared/money-input.`,
                 });
               }
             }

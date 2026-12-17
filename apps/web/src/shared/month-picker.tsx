@@ -6,8 +6,9 @@ import { useText } from './locale';
 
 /*
  * One full calendar month as `YYYY-MM`. The trigger opens a 12-month grid with a year step; the
- * buttons beside it step one month at a time across year ends (2026-12 → 2027-01). Month names
- * follow the language, digits are always Western.
+ * buttons beside it step one month at a time across year ends (2026-12 → 2027-01) and are disabled
+ * at the range ends (1940-01, 2100-12); with no month chosen a step starts from this month. Month
+ * names follow the language, digits are always Western.
  */
 
 const EN_MONTHS = [
@@ -122,9 +123,17 @@ export function MonthPicker({
     setOpen(false);
   }
 
+  // With no month chosen a step starts from this month; at 1940-01 / 2100-12 it is disabled.
+  const atStart = selected !== null && !inRange(selected - 1);
+  const atEnd = selected !== null && !inRange(selected + 1);
+
   function step(delta: number) {
-    const next = stepMonth(value, delta) ?? fromIndex(thisMonthIndex());
-    onChange(next);
+    if (selected === null) {
+      onChange(fromIndex(thisMonthIndex()));
+      return;
+    }
+    const next = stepMonth(value, delta);
+    if (next !== null) onChange(next);
   }
 
   function onGridKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -156,7 +165,7 @@ export function MonthPicker({
       <button
         type="button"
         className="mpStep"
-        disabled={disabled}
+        disabled={disabled || atStart}
         aria-label={t('Previous month', 'الشهر السابق')}
         onClick={() => step(-1)}
       >
@@ -248,7 +257,7 @@ export function MonthPicker({
       <button
         type="button"
         className="mpStep"
-        disabled={disabled}
+        disabled={disabled || atEnd}
         aria-label={t('Next month', 'الشهر التالي')}
         onClick={() => step(1)}
       >

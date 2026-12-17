@@ -8,8 +8,8 @@ import { useText } from './locale';
  * piastres or `null`; the field holds text. Thousands group live while typing with the caret kept
  * by digit count; two decimals are completed on blur (`8,000` → `8,000.00`). Arabic-Indic and
  * Persian digits read as Western, `٫` as the dot and `٬` as grouping. An edit that can never be
- * valid — a second dot, a third decimal, a figure above `Number.MAX_SAFE_INTEGER` piastres, or a
- * paste holding a minus or letters — is refused and the field stays as it was.
+ * valid — a second dot, a third decimal, a figure above `Number.MAX_SAFE_INTEGER` piastres, or
+ * pasted or dropped text holding a minus or letters — is refused and the field stays as it was.
  */
 
 const PASTE_ALLOWED = /^[\d٠-٩۰-۹.,٫٬\s]*$/;
@@ -131,6 +131,9 @@ export function MoneyInput({
         }}
         onPaste={(e) => {
           if (!PASTE_ALLOWED.test(e.clipboardData.getData('text'))) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (!PASTE_ALLOWED.test(e.dataTransfer.getData('text'))) e.preventDefault();
         }}
         onKeyDown={(e) => {
           pendingCaret.current = null;

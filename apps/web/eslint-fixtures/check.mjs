@@ -3,7 +3,7 @@
 import { ESLint } from 'eslint';
 
 const EXPECTATIONS = [
-  { file: 'eslint-fixtures/money-input.bad.tsx', rule: 'cottonil-forms/money-input', count: 5 },
+  { file: 'eslint-fixtures/money-input.bad.tsx', rule: 'cottonil-forms/money-input', count: 11 },
   { file: 'eslint-fixtures/money-input.good.tsx', rule: 'cottonil-forms/money-input', count: 0 },
 ];
 
