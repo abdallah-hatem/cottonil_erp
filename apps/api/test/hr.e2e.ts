@@ -652,6 +652,8 @@ describe('payroll employee lookup', () => {
     expect(codes).toEqual([...codes].sort((a, b) => a - b));
     const first = await db.employee.findMany({ select: { code: true } });
     expect(codes[0]).toBe(Math.min(...first.map((e) => number(e.code))));
+    const blank = await find('?q=%20%20').expect(200);
+    expect(blank.body.data).toEqual(body.data);
   });
 
   test('lookup finds and preview accepts an employee who starts after the chosen month', async () => {
