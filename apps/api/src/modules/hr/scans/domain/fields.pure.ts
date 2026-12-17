@@ -1,60 +1,13 @@
 import type { ScanResult, Suggestion } from '@cottonil/shared';
-
-const EGYPT_GOV_CODES = new Set([
-  '01',
-  '02',
-  '03',
-  '04',
-  '11',
-  '12',
-  '13',
-  '14',
-  '15',
-  '16',
-  '17',
-  '18',
-  '19',
-  '21',
-  '22',
-  '23',
-  '24',
-  '25',
-  '26',
-  '27',
-  '28',
-  '29',
-  '31',
-  '32',
-  '33',
-  '34',
-  '35',
-  '88',
-]);
+import { decodeEgyptianIdBirthDate, isoDate, isValidEgyptianId } from './egyptian-id.pure';
 
 function dateValue(line: string): string | null {
   const match = /\b(\d{4}|\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{1,2})\b/.exec(line);
   if (!match) return null;
   const [, a, month, b] = match;
   const [year, day] = a.length === 4 ? [a, b] : [b, a];
-  const iso = [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
-  const parsed = new Date(iso);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === iso
-    ? iso
-    : null;
-}
-
-export function decodeEgyptianIdBirthDate(digits: string): string | null {
-  if (!/^[23]\d{13}$/.test(digits)) return null;
-  if (!EGYPT_GOV_CODES.has(digits.slice(7, 9))) return null;
-  const century = digits[0] === '2' ? 1900 : 2000;
-  const year = century + Number(digits.slice(1, 3));
-  const month = digits.slice(3, 5);
-  const day = digits.slice(5, 7);
-  const iso = `${year}-${month}-${day}`;
-  const parsed = new Date(iso);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === iso
-    ? iso
-    : null;
+  if (year.length !== 4) return null;
+  return isoDate(Number(year), month.padStart(2, '0'), day.padStart(2, '0'));
 }
 
 // Certificates may list parents, so only an explicit child label can identify the hire.
@@ -73,7 +26,8 @@ function labeledIdentityNumber(
     if (!label.test(line)) continue;
     matchedLabel = true;
     const digits = line.replace(label, '').replace(/[ -]/g, '');
-    if (!/^\d{14}$/.test(digits)) return { matchedLabel: true, value: null };
+    // A labeled number that is not a valid national ID is never suggested.
+    if (!isValidEgyptianId(digits)) return { matchedLabel: true, value: null };
     candidates.add(digits);
   }
   return { matchedLabel, value: candidates.size === 1 ? [...candidates][0] : null };
@@ -85,7 +39,7 @@ function standaloneEgyptianId(lines: string[]): string | null {
     const compact = line.replace(/(?<=\d)[ -]+(?=\d)/g, '');
     for (const match of compact.matchAll(/(?<!\d)(\d{14})(?!\d)/g)) {
       const digits = match[1];
-      if (decodeEgyptianIdBirthDate(digits)) candidates.add(digits);
+      if (isValidEgyptianId(digits)) candidates.add(digits);
     }
   }
   return candidates.size === 1 ? [...candidates][0] : null;
@@ -154,6 +108,29 @@ export function suggest(text: string, kind: ScanResult['kind'] = 'nationalId'): 
 
   return [
     { field: 'fullName', value: fullName, needsReview: true },
+    { field: 'nationalId', value: nationalId, needsReview: true },
+    { field: 'birthDate', value: birthDate, needsReview: true },
+  ];
+}
+
+export interface CardDigits {
+  nationalId: string | null;
+  printedBirthDate: string | null;
+}
+
+// Front of an ID card: the glyph reader's values win; text-found values only fill
+// a field it left empty, and only when valid. The ID's check digit is the stronger
+// evidence, so a printed birth date that disagrees with the ID is left for HR.
+export function frontCardFields(textFields: Suggestion[], glyphs: CardDigits): Suggestion[] {
+  const text = (field: Suggestion['field']) =>
+    textFields.find((f) => f.field === field)?.value ?? null;
+  const textId = text('nationalId');
+  const nationalId = glyphs.nationalId ?? (textId && isValidEgyptianId(textId) ? textId : null);
+  const printed = glyphs.printedBirthDate ?? text('birthDate');
+  const encoded = nationalId ? decodeEgyptianIdBirthDate(nationalId) : null;
+  const birthDate = !nationalId ? printed : !printed || printed === encoded ? encoded : null;
+  return [
+    { field: 'fullName', value: text('fullName'), needsReview: true },
     { field: 'nationalId', value: nationalId, needsReview: true },
     { field: 'birthDate', value: birthDate, needsReview: true },
   ];
