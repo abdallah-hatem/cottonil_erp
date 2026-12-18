@@ -1048,9 +1048,14 @@ aside .avatar {
 
 .nhDocTabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 14px;
+}
+
+/* The card's two sides share a row; the birth certificate takes the next one. */
+.nhDocTab:nth-child(3) {
+  grid-column: 1 / -1;
 }
 
 .nhDocTab {
@@ -1058,6 +1063,8 @@ aside .avatar {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
+  min-height: 44px;
+  min-width: 0;
   padding: 10px 12px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
@@ -1134,6 +1141,7 @@ aside .avatar {
 }
 
 .nhSmallBtn {
+  min-height: 44px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
@@ -1216,7 +1224,9 @@ aside .avatar {
 }
 
 .nhPick {
-  padding: 5px 10px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px;
   border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--warning-border);
@@ -1224,6 +1234,22 @@ aside .avatar {
   font-size: 12px;
   font-weight: 700;
   white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.nhPick bdi[dir='ltr'] {
+  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.nhPickSource {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.nhPick.selected .nhPickSource {
+  color: inherit;
 }
 
 .nhPick.selected {

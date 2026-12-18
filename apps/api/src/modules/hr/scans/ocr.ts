@@ -4,8 +4,9 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { Worker } from 'node:worker_threads';
-import type { ScanResult } from '@cottonil/shared';
-import { suggest, unlabeledArabicCardName } from './domain/fields.pure';
+import type { ScanResult, Suggestion } from '@cottonil/shared';
+import { frontCardFields, suggest, unlabeledArabicCardName } from './domain/fields.pure';
+import { readDateBand, readIdBand, type GrayBand } from './domain/glyphs.pure';
 
 export const maxBytes = 8 * 1024 * 1024;
 const maxPixels = 20_000_000;
@@ -61,15 +62,52 @@ export async function readWorker(worker: Worker): Promise<string> {
   }
 }
 
+// Landscape photos of a whole card, roughly straight.
+function isCardShaped(width: number, height: number): boolean {
+  const ratio = width / height;
+  return width >= 400 && height >= 250 && ratio >= 1.3 && ratio <= 1.95;
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+// Where the printed numbers sit, as fractions of the card photo, with a margin for
+// framing: the reader searches for the digit row inside the band.
+const FRONT_ID_BAND: Box = { left: 0.4, right: 0.97, top: 0.72, bottom: 0.88 };
+const FRONT_DATE_BAND: Box = { left: 0.05, right: 0.42, top: 0.72, bottom: 0.86 };
+const BACK_ID_BAND: Box = { left: 0.42, right: 0.86, top: 0.05, bottom: 0.21 };
+
+async function grayBand(input: Buffer, width: number, height: number, box: Box) {
+  const { data, info } = await sharp(input)
+    .extract({
+      left: Math.round(width * box.left),
+      top: Math.round(height * box.top),
+      width: Math.round(width * (box.right - box.left)),
+      height: Math.round(height * (box.bottom - box.top)),
+    })
+    .resize({ height: 160 })
+    .grayscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const band: GrayBand = {
+    data: new Uint8Array(data.buffer, data.byteOffset, data.length),
+    width: info.width,
+    height: info.height,
+  };
+  return band;
+}
+
 async function readCardNameCrop(
   langPath: string,
   input: Buffer,
   width: number,
   height: number,
 ): Promise<string | null> {
-  if (width < 400 || height < 250) return null;
-  const ratio = width / height;
-  if (ratio < 1.3 || ratio > 1.95) return null;
+  if (!isCardShaped(width, height)) return null;
   const crop = await sharp(input)
     .extract({
       left: Math.round(width * 0.38),
@@ -92,12 +130,29 @@ async function readCardNameCrop(
   return unlabeledArabicCardName(lines);
 }
 
+function fieldsOf(nationalId: string | null): Suggestion[] {
+  return [
+    { field: 'fullName', value: null, needsReview: true },
+    { field: 'nationalId', value: nationalId, needsReview: true },
+    { field: 'birthDate', value: null, needsReview: true },
+  ];
+}
+
 export async function recognizeImage(
   image: Buffer,
   mime: string,
   kind: ScanResult['kind'] = 'nationalId',
 ) {
   const { buffer: input, width, height } = await normalizeImage(image, mime);
+  const cardShaped = isCardShaped(width, height);
+  if (kind === 'nationalIdBack') {
+    // The back carries no name and no birth date: only the ID band is read.
+    const nationalId = cardShaped
+      ? readIdBand(await grayBand(input, width, height, BACK_ID_BAND))
+      : null;
+    if (!nationalId) throw new HttpException('UNREADABLE_IMAGE', 422);
+    return fieldsOf(nationalId);
+  }
   const langPath = await mkdtemp(join(tmpdir(), 'cottonil-ocr-'));
   try {
     for (const code of ['eng', 'ara']) {
@@ -108,11 +163,22 @@ export async function recognizeImage(
     const worker = new Worker(join(__dirname, 'ocr.worker.js'), {
       workerData: { langPath, input },
     });
-    const fields = suggest(await readWorker(worker), kind);
-    const nameField = fields.find((f) => f.field === 'fullName');
-    if (kind === 'nationalId' && nameField && !nameField.value) {
-      const cardName = await readCardNameCrop(langPath, input, width, height);
-      if (cardName) nameField.value = cardName;
+    let fields = suggest(await readWorker(worker), kind);
+    if (kind === 'nationalId') {
+      const nameField = fields.find((f) => f.field === 'fullName');
+      if (nameField && !nameField.value) {
+        const cardName = await readCardNameCrop(langPath, input, width, height);
+        if (cardName) nameField.value = cardName;
+      }
+      fields = frontCardFields(
+        fields,
+        cardShaped
+          ? {
+              nationalId: readIdBand(await grayBand(input, width, height, FRONT_ID_BAND)),
+              printedBirthDate: readDateBand(await grayBand(input, width, height, FRONT_DATE_BAND)),
+            }
+          : { nationalId: null, printedBirthDate: null },
+      );
     }
     if (!fields.some((field) => field.value)) throw new HttpException('UNREADABLE_IMAGE', 422);
     return fields;

@@ -3,6 +3,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  chooseConflictValue,
+  conflictChoices,
+  documentKinds,
+  documentsInConflict,
+  editField,
   emptyHireDraft,
   hirePayloadSignature,
   nextIdempotencyKey,
@@ -11,9 +16,11 @@ import {
   validateHireDraft,
   type DocumentKind,
   type Employee,
+  type FieldConflict,
   type Hire,
   type HireDraft,
   type IdentityField,
+  type ReconcileState,
   type ScanResult,
 } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
@@ -45,16 +52,17 @@ function generateUuid(): string {
 
 export function NewHire() {
   const router = useRouter();
-  const { ar, t, fields } = useNewHireLabels();
+  const { ar, t, docs, fields } = useNewHireLabels();
   const [activeDoc, setActiveDoc] = useState<DocumentKind>('nationalId');
   const [mobileTab, setMobileTab] = useState<'docs' | 'form'>('docs');
   const [slots, setSlots] = useState<Record<DocumentKind, SlotState>>({
     nationalId: emptySlot,
+    nationalIdBack: emptySlot,
     birthCertificate: emptySlot,
   });
   const [values, setValues] = useState<HireDraft>(emptyHireDraft);
   const [touched, setTouched] = useState<Partial<Record<keyof HireDraft, boolean>>>({});
-  const [resolved, setResolved] = useState<Partial<Record<IdentityField, boolean>>>({});
+  const [resolved, setResolved] = useState<ReconcileState['resolved']>({});
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -66,6 +74,7 @@ export function NewHire() {
   });
   const previewUrlsRef = useRef<Record<DocumentKind, string | null>>({
     nationalId: null,
+    nationalIdBack: null,
     birthCertificate: null,
   });
   const slotsRef = useRef(slots);
@@ -83,17 +92,20 @@ export function NewHire() {
   useEffect(() => {
     const urls = previewUrlsRef.current;
     return () => {
-      if (urls.nationalId) URL.revokeObjectURL(urls.nationalId);
-      if (urls.birthCertificate) URL.revokeObjectURL(urls.birthCertificate);
+      for (const kind of documentKinds) {
+        const url = urls[kind];
+        if (url) URL.revokeObjectURL(url);
+      }
     };
   }, []);
 
   const scansMap = useMemo(
     () => ({
       nationalId: slots.nationalId.scan ?? undefined,
+      nationalIdBack: slots.nationalIdBack.scan ?? undefined,
       birthCertificate: slots.birthCertificate.scan ?? undefined,
     }),
-    [slots.nationalId.scan, slots.birthCertificate.scan],
+    [slots.nationalId.scan, slots.nationalIdBack.scan, slots.birthCertificate.scan],
   );
 
   const reconciled = useMemo(
@@ -102,19 +114,13 @@ export function NewHire() {
   );
 
   const activeScanIds = useMemo(
-    () =>
-      (['nationalId', 'birthCertificate'] as const)
-        .map((k) => slots[k].scan?.scanId)
-        .filter((id): id is string => Boolean(id)),
+    () => documentKinds.map((k) => slots[k].scan?.scanId).filter((id): id is string => Boolean(id)),
     [slots],
   );
 
-  const uploadingCount =
-    (slots.nationalId.status === 'uploading' ? 1 : 0) +
-    (slots.birthCertificate.status === 'uploading' ? 1 : 0);
-  const uploadedCount =
-    (slots.nationalId.previewUrl || slots.nationalId.scan ? 1 : 0) +
-    (slots.birthCertificate.previewUrl || slots.birthCertificate.scan ? 1 : 0);
+  const uploadingCount = documentKinds.filter((k) => slots[k].status === 'uploading').length;
+  const uploadedCount = documentKinds.filter((k) => slots[k].previewUrl || slots[k].scan).length;
+  const inConflict = documentsInConflict(reconciled.conflicts);
   const unresolvedCount = Object.values(reconciled.conflicts).filter(
     (c) => c && !c.resolved,
   ).length;
@@ -129,8 +135,7 @@ export function NewHire() {
   }
 
   function revokeAllPreviews() {
-    revokePreview('nationalId');
-    revokePreview('birthCertificate');
+    documentKinds.forEach(revokePreview);
   }
 
   async function discardScan(scanId: string | undefined) {
@@ -140,6 +145,12 @@ export function NewHire() {
     } catch {
       // Best-effort cleanup; abandoned scans also expire server-side
     }
+  }
+
+  // Scans can finish in the same tick: keep the ref current so the next one builds on this one.
+  function commitSlots(next: Record<DocumentKind, SlotState>) {
+    slotsRef.current = next;
+    setSlots(next);
   }
 
   async function runScan(kind: DocumentKind, file: File, keepPreview: boolean) {
@@ -152,8 +163,8 @@ export function NewHire() {
       previewUrlsRef.current[kind] = previewUrl;
     }
 
-    setSlots((prev) => ({
-      ...prev,
+    commitSlots({
+      ...slotsRef.current,
       [kind]: {
         file,
         previewUrl,
@@ -161,7 +172,7 @@ export function NewHire() {
         scan: null,
         error: null,
       },
-    }));
+    });
 
     if (priorScanId) {
       void discardScan(priorScanId);
@@ -185,7 +196,7 @@ export function NewHire() {
           error: null,
         },
       };
-      setSlots(nextSlots);
+      commitSlots(nextSlots);
       const nextReconciled = reconcileSuggestions(
         {
           values: valuesRef.current,
@@ -194,21 +205,23 @@ export function NewHire() {
         },
         {
           nationalId: nextSlots.nationalId.scan ?? undefined,
+          nationalIdBack: nextSlots.nationalIdBack.scan ?? undefined,
           birthCertificate: nextSlots.birthCertificate.scan ?? undefined,
         },
       );
+      valuesRef.current = nextReconciled.values;
       setValues(nextReconciled.values);
     } catch (err) {
       const errorKind = mapScanError(err);
-      setSlots((prev) => ({
-        ...prev,
+      commitSlots({
+        ...slotsRef.current,
         [kind]: {
-          ...prev[kind],
+          ...slotsRef.current[kind],
           status: 'error',
           scan: null,
           error: errorKind,
         },
-      }));
+      });
     }
   }
 
@@ -230,28 +243,31 @@ export function NewHire() {
 
   function updateField(field: keyof HireDraft, raw: string) {
     setSubmitError('');
-    const nextValues = { ...valuesRef.current, [field]: raw };
-    const nextTouched = { ...touchedRef.current, [field]: true };
-    valuesRef.current = nextValues;
-    touchedRef.current = nextTouched;
-    setValues(nextValues);
-    setTouched(nextTouched);
-    if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
-      const nextResolved = { ...resolvedRef.current, [field]: true };
-      resolvedRef.current = nextResolved;
-      setResolved(nextResolved);
-    }
+    const next = editField(
+      { values: valuesRef.current, touched: touchedRef.current, resolved: resolvedRef.current },
+      field,
+      raw,
+      reconciled.conflicts[field as IdentityField],
+    );
+    valuesRef.current = next.values;
+    touchedRef.current = next.touched;
+    resolvedRef.current = next.resolved;
+    setValues(next.values);
+    setTouched(next.touched);
+    setResolved(next.resolved);
   }
 
-  function resolveConflict(field: IdentityField, value: string) {
+  function resolveConflict(conflict: FieldConflict, value: string) {
     setSubmitError('');
-    const nextVal = field === 'nationalId' ? normalizeDigits(value) : value;
-    const nextValues = { ...valuesRef.current, [field]: nextVal };
-    const nextResolved = { ...resolvedRef.current, [field]: true };
-    valuesRef.current = nextValues;
-    resolvedRef.current = nextResolved;
-    setValues(nextValues);
-    setResolved(nextResolved);
+    const next = chooseConflictValue(
+      { values: valuesRef.current, resolved: resolvedRef.current },
+      conflict,
+      value,
+    );
+    valuesRef.current = next.values;
+    resolvedRef.current = next.resolved;
+    setValues(next.values);
+    setResolved(next.resolved);
   }
 
   async function handleCancel() {
@@ -323,6 +339,9 @@ export function NewHire() {
           nationalId: prev.nationalId.scan
             ? { ...prev.nationalId, status: 'expired', scan: null, error: 'expired' }
             : prev.nationalId,
+          nationalIdBack: prev.nationalIdBack.scan
+            ? { ...prev.nationalIdBack, status: 'expired', scan: null, error: 'expired' }
+            : prev.nationalIdBack,
           birthCertificate: prev.birthCertificate.scan
             ? { ...prev.birthCertificate, status: 'expired', scan: null, error: 'expired' }
             : prev.birthCertificate,
@@ -361,7 +380,7 @@ export function NewHire() {
       );
     }
     if (reconciled.matched[field]) {
-      return <span className="nhBadge ok">{t('Matches both', 'متطابق')}</span>;
+      return <span className="nhBadge ok">{t('Sources agree', 'المصادر متطابقة')}</span>;
     }
     return null;
   }
@@ -369,42 +388,29 @@ export function NewHire() {
   function renderConflictBox(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (!conflict) return null;
-    const currentNorm =
-      field === 'nationalId' ? normalizeDigits(values[field].trim()) : values[field].trim();
-    const idNorm =
-      field === 'nationalId'
-        ? normalizeDigits(conflict.nationalIdValue.trim())
-        : conflict.nationalIdValue.trim();
-    const certNorm =
-      field === 'nationalId'
-        ? normalizeDigits(conflict.birthCertificateValue.trim())
-        : conflict.birthCertificateValue.trim();
+    const ltr = field !== 'fullName';
 
     return (
       <div className="nhConflictBox" role="status">
         <span>
           {t(
-            'National ID and Birth certificate disagree. Choose a source or edit manually:',
-            'يوجد تعارض بين البطاقة وشهادة الميلاد. اختر القيمة الصحيحة أو عدّلها يدوياً:',
+            'The scanned documents disagree. Choose a source or edit manually:',
+            'المستندات الممسوحة غير متطابقة. اختر القيمة الصحيحة أو عدّلها يدوياً:',
           )}
         </span>
         <div className="nhPickRow">
-          <button
-            type="button"
-            className={'nhPick' + (conflict.resolved && currentNorm === idNorm ? ' selected' : '')}
-            onClick={() => resolveConflict(field, conflict.nationalIdValue)}
-          >
-            {t('ID:', 'البطاقة:')} <bdi>{conflict.nationalIdValue}</bdi>
-          </button>
-          <button
-            type="button"
-            className={
-              'nhPick' + (conflict.resolved && currentNorm === certNorm ? ' selected' : '')
-            }
-            onClick={() => resolveConflict(field, conflict.birthCertificateValue)}
-          >
-            {t('Cert:', 'الشهادة:')} <bdi>{conflict.birthCertificateValue}</bdi>
-          </button>
+          {conflictChoices(conflict, values[field]).map(({ kind, value, selected }) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={selected}
+              className={'nhPick' + (selected ? ' selected' : '')}
+              onClick={() => resolveConflict(conflict, value)}
+            >
+              <span className="nhPickSource">{docs[kind]}:</span>{' '}
+              <bdi dir={ltr ? 'ltr' : undefined}>{value}</bdi>
+            </button>
+          ))}
         </div>
       </div>
     );
@@ -417,7 +423,7 @@ export function NewHire() {
           <h1>{t('Register new hire', 'تسجيل موظف جديد')}</h1>
           <p>
             {t(
-              'Scan synthetic identity documents locally, resolve any discrepancy, and confirm the employee record.',
+              'Scan identity documents locally, resolve any discrepancy, and confirm the employee record.',
               'امسح مستندات الهوية محلياً، وراجع أي تعارض بين القيم، ثم أكّد حفظ سجل الموظف.',
             )}
           </p>
@@ -455,7 +461,7 @@ export function NewHire() {
           activeDoc={activeDoc}
           onSelectDoc={setActiveDoc}
           slots={slots}
-          hasConflict={unresolvedCount > 0}
+          inConflict={inConflict}
           onUpload={handleUpload}
           onRetry={handleRetry}
           onRemove={handleRemove}

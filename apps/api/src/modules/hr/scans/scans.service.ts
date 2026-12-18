@@ -1,4 +1,4 @@
-import type { ScanResult } from '@cottonil/shared';
+import { maxScansPerHire, type ScanResult } from '@cottonil/shared';
 import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ScansRepository } from './scans.repository';
 import { recognizeImage } from './ocr';
@@ -7,7 +7,8 @@ import { recognizeImage } from './ocr';
 export class ScansService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly scans: ScansRepository) {}
 
-  // Accept the two demo documents together and bound memory across all operators.
+  // Accept the three documents of one hire together (ID front, ID back, certificate) and
+  // bound memory across all operators.
   private activeScans = 0;
   private timer?: NodeJS.Timeout;
 
@@ -30,7 +31,7 @@ export class ScansService implements OnModuleInit, OnModuleDestroy {
     image?: Express.Multer.File,
   ): Promise<ScanResult> {
     if (!image?.buffer?.length) throw new HttpException('INVALID_INPUT', 400);
-    if (this.activeScans >= 2) throw new HttpException('SCAN_BUSY', 429);
+    if (this.activeScans >= maxScansPerHire) throw new HttpException('SCAN_BUSY', 429);
     this.activeScans++;
     try {
       const fields = await recognizeImage(image.buffer, image.mimetype, kind);

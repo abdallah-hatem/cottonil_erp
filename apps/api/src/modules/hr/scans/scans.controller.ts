@@ -16,8 +16,8 @@ import { ScansService } from './scans.service';
 import { maxBytes } from './ocr';
 
 class ScanDto {
-  @IsIn(['nationalId', 'birthCertificate'])
-  kind!: 'nationalId' | 'birthCertificate';
+  @IsIn(['nationalId', 'nationalIdBack', 'birthCertificate'])
+  kind!: 'nationalId' | 'nationalIdBack' | 'birthCertificate';
 }
 
 @Controller('hr/scans')
