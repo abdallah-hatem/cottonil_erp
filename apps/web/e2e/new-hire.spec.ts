@@ -255,8 +255,8 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
     buffer: sample,
   });
   await expect(page.getByLabel('Full name')).toHaveValue('Karim Adel Manual Edit');
-  // The new image reads a name HR has not seen: the resolved conflict reopens.
-  await expect(page.getByText('1 conflict to resolve')).toBeVisible();
+  // The new image reads a name and a birth date HR has not seen: both resolved conflicts reopen.
+  await expect(page.getByText('2 conflicts to resolve')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeDisabled();
 });
 
