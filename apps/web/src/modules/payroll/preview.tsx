@@ -280,6 +280,11 @@ function Calculator() {
           <h1>{L.title}</h1>
           <p>{L.intro}</p>
         </div>
+        {/* Phones have no sidebar: the preview links to the types its lines choose from. */}
+        <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/payroll/item-types'}>
+          <Icon name="filters" />
+          {L.typesScreen}
+        </Link>
       </div>
 
       <form className="ppSplit" onSubmit={preview} noValidate>

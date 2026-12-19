@@ -2327,6 +2327,14 @@ aside .avatar {
   .ppSplit {
     grid-template-columns: minmax(0, 1fr);
   }
+  .pp .head .nhBackLink,
+  .ppNoTypes a {
+    min-height: 44px;
+  }
+  .ppNoTypes a {
+    display: inline-flex;
+    align-items: center;
+  }
   .ppTwo {
     grid-template-columns: minmax(0, 1fr);
   }
