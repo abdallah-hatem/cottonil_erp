@@ -9,7 +9,7 @@ import { useText } from './locale';
 /*
  * Picks one employee for payroll. The server searches (`GET /hr/payroll/employees?q=&limit=20`)
  * as the person types, after a short pause; no employee list ships with the page. Each row shows
- * the code, the name and the department. The list says when nothing matches, and offers a retry
+ * the name and the department (the code is searchable but not shown). The list says when nothing matches, and offers a retry
  * when the lookup fails.
  */
 
@@ -24,7 +24,6 @@ type Lookup =
 function OptionText({ option }: { option: PayrollEmployeeOption }) {
   return (
     <>
-      <bdi className="epCode">{option.code}</bdi>
       <span className="epName">
         <bdi className="words">{option.fullName}</bdi>
       </span>
@@ -162,9 +161,7 @@ export function EmployeePicker({
           className={value ? 'choice epTrigger' : 'choice epTrigger epEmpty'}
           disabled={disabled}
           aria-label={
-            ariaLabel
-              ? `${ariaLabel}: ${value ? `${value.code} ${value.fullName}` : placeholder}`
-              : undefined
+            ariaLabel ? `${ariaLabel}: ${value ? value.fullName : placeholder}` : undefined
           }
           aria-haspopup="listbox"
           aria-expanded={open}
