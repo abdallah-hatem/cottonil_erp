@@ -1,8 +1,26 @@
+import type { PayItemKind } from '@cottonil/shared';
 import { useText } from '@/shared/locale';
 
 export type ListKind = 'additions' | 'deductions';
-export type RowProblem = 'blank' | 'long' | 'amount';
-export type Failure = 'invalid' | 'notFound' | 'forbidden' | 'server' | 'network';
+export type RowProblem = 'type' | 'amount';
+export type Failure = 'invalid' | 'type' | 'notFound' | 'forbidden' | 'server' | 'network';
+
+/** The list kind a pay item type belongs to (§4). */
+export const kindOf = (list: ListKind): PayItemKind =>
+  list === 'additions' ? 'ADDITION' : 'DEDUCTION';
+
+/** How a pay item kind reads (§4), on the types screen and the preview. */
+export function useKindText() {
+  const { t } = useText();
+  return {
+    name: (kind: PayItemKind) =>
+      kind === 'ADDITION' ? t('Addition', 'استحقاق') : t('Deduction', 'استقطاع'),
+    hint: (kind: PayItemKind) =>
+      kind === 'ADDITION'
+        ? t('Adds to net pay', 'يضاف إلى صافي الراتب')
+        : t('Taken from net pay', 'يخصم من صافي الراتب'),
+  };
+}
 
 /** Every string on the pay preview screen, English and Arabic side by side. */
 export function usePayrollLabels() {
@@ -14,8 +32,16 @@ export function usePayrollLabels() {
           title: t('Additions', 'الاستحقاقات'),
           add: t('Add addition', 'إضافة استحقاق'),
           none: t('No additions yet.', 'لا توجد استحقاقات بعد.'),
-          labelPlaceholder: t('Night shift allowance', 'بدل وردية ليلية'),
-          rowLabel: (n: number) => t(`Addition ${n} label`, `بند الاستحقاق ${n}`),
+          typePlaceholder: t('Choose an addition', 'اختر استحقاقًا'),
+          typeSearch: t('Search additions, like Overtime', 'ابحث في الاستحقاقات، مثل عمل إضافي'),
+          noTypes: t('No addition types yet.', 'لا توجد أنواع استحقاقات بعد.'),
+          noTypesNote: t(
+            'Payroll adds addition types first, on',
+            'يضيف قسم الرواتب أنواع الاستحقاقات أولًا من شاشة',
+          ),
+          noMatch: t('No addition types found', 'لا توجد أنواع استحقاقات مطابقة'),
+          failed: t('Could not load addition types.', 'تعذر تحميل أنواع الاستحقاقات.'),
+          rowType: (n: number) => t(`Addition ${n} type`, `نوع الاستحقاق ${n}`),
           rowAmount: (n: number) => t(`Addition ${n} amount`, `مبلغ الاستحقاق ${n}`),
           remove: (n: number) => t(`Remove addition ${n}`, `حذف الاستحقاق ${n}`),
         }
@@ -23,21 +49,24 @@ export function usePayrollLabels() {
           title: t('Deductions', 'الاستقطاعات'),
           add: t('Add deduction', 'إضافة استقطاع'),
           none: t('No deductions yet.', 'لا توجد استقطاعات بعد.'),
-          labelPlaceholder: t('Late arrival', 'تأخير'),
-          rowLabel: (n: number) => t(`Deduction ${n} label`, `بند الاستقطاع ${n}`),
+          typePlaceholder: t('Choose a deduction', 'اختر استقطاعًا'),
+          typeSearch: t('Search deductions, like Lateness', 'ابحث في الاستقطاعات، مثل تأخير'),
+          noTypes: t('No deduction types yet.', 'لا توجد أنواع استقطاعات بعد.'),
+          noTypesNote: t(
+            'Payroll adds deduction types first, on',
+            'يضيف قسم الرواتب أنواع الاستقطاعات أولًا من شاشة',
+          ),
+          noMatch: t('No deduction types found', 'لا توجد أنواع استقطاعات مطابقة'),
+          failed: t('Could not load deduction types.', 'تعذر تحميل أنواع الاستقطاعات.'),
+          rowType: (n: number) => t(`Deduction ${n} type`, `نوع الاستقطاع ${n}`),
           rowAmount: (n: number) => t(`Deduction ${n} amount`, `مبلغ الاستقطاع ${n}`),
           remove: (n: number) => t(`Remove deduction ${n}`, `حذف الاستقطاع ${n}`),
         };
 
   const rowProblem = (problem: RowProblem) => {
     switch (problem) {
-      case 'blank':
-        return t(
-          'Enter a label, like Night shift allowance.',
-          'أدخل اسم البند، مثل بدل وردية ليلية.',
-        );
-      case 'long':
-        return t('Use 100 characters or fewer.', 'استخدم 100 حرف أو أقل.');
+      case 'type':
+        return t('Choose a type, like Overtime.', 'اختر النوع، مثل عمل إضافي.');
       default:
         return t('Enter an amount, like 300.00.', 'أدخل مبلغًا، مثل 300.00.');
     }
@@ -49,6 +78,11 @@ export function usePayrollLabels() {
         return t(
           "These amounts can't be previewed. Check the figures and try again.",
           'لا يمكن معاينة هذه المبالغ. راجع الأرقام وحاول مرة أخرى.',
+        );
+      case 'type':
+        return t(
+          'A chosen type was hidden or changed. Choose another type and preview again.',
+          'تم إخفاء أو تغيير أحد الأنواع المختارة. اختر نوعًا آخر وأعد المعاينة.',
         );
       case 'notFound':
         return t('This employee no longer exists.', 'هذا الموظف لم يعد موجودًا.');
@@ -97,7 +131,8 @@ export function usePayrollLabels() {
     basePlaceholder: '8,000.00',
     baseMissing: t('Enter the base salary, like 8,000.00.', 'أدخل الراتب الأساسي، مثل 8,000.00.'),
     amountPlaceholder: '300.00',
-    columnLabel: t('Label', 'البند'),
+    columnType: t('Type', 'النوع'),
+    typesScreen: t('Additions & deductions', 'الإضافات والخصومات'),
     columnAmount: t('Amount (EGP)', 'المبلغ (ج.م)'),
     rowLimit: t('Up to 100 rows.', 'حتى 100 بند.'),
     summary: t('Pay summary', 'ملخص الراتب'),

@@ -67,7 +67,13 @@ export function Workspace({
       grant: 'payroll',
       icon: 'money',
       label: payroll,
-      links: [{ href: prefix + '/payroll/preview', label: payPreview }],
+      links: [
+        { href: prefix + '/payroll/preview', label: payPreview },
+        {
+          href: prefix + '/payroll/item-types',
+          label: t('Additions & deductions', 'الإضافات والخصومات'),
+        },
+      ],
     },
   ];
   const current = groups.find((g) => g.grant === section)!;
