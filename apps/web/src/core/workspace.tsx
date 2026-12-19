@@ -52,17 +52,28 @@ export function Workspace({
     grant: Permission;
     icon: IconName;
     label: string;
-    link: { href: string; label: string };
+    links: { href: string; label: string }[];
   }[] = [
-    { grant: 'hr', icon: 'users', label: hr, link: { href: employeesHref, label: employees } },
+    {
+      grant: 'hr',
+      icon: 'users',
+      label: hr,
+      links: [
+        { href: employeesHref, label: employees },
+        { href: prefix + '/hr/departments', label: t('Departments', 'الأقسام') },
+      ],
+    },
     {
       grant: 'payroll',
       icon: 'money',
       label: payroll,
-      link: { href: prefix + '/payroll/preview', label: payPreview },
+      links: [{ href: prefix + '/payroll/preview', label: payPreview }],
     },
   ];
   const current = groups.find((g) => g.grant === section)!;
+  // The page's own link: the one whose path the address starts with (`/hr/employees/new` → Employees).
+  const here = (href: string) => pathname.replace(/^\/(en|ar)(?=\/|$)/, prefix).startsWith(href);
+  const currentLink = current.links.find((link) => here(link.href)) ?? current.links[0];
   useEffect(() => {
     const controller = new AbortController();
     function expire() {
@@ -255,14 +266,20 @@ export function Workspace({
                   <div className="grow">{g.label}</div>
                   <Icon name="caretUp" />
                 </nav>
-                <Link
-                  className={'navLink sub' + (active ? ' active' : '')}
-                  href={g.link.href}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  {g.link.label}
-                  {active && <i className="dot" />}
-                </Link>
+                {g.links.map((link) => {
+                  const on = active && link === currentLink;
+                  return (
+                    <Link
+                      key={link.href}
+                      className={'navLink sub' + (on ? ' active' : '')}
+                      href={link.href}
+                      aria-current={on ? 'page' : undefined}
+                    >
+                      {link.label}
+                      {on && <i className="dot" />}
+                    </Link>
+                  );
+                })}
               </div>
             );
           })}
@@ -288,7 +305,7 @@ export function Workspace({
                   <span>{t('New hire', 'تعيين موظف جديد')}</span>
                 </>
               ) : (
-                current.link.label
+                currentLink.label
               )}
             </div>
           ) : null}

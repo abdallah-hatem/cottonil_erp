@@ -20,6 +20,7 @@ import {
   type Hire,
   type HireDraft,
   type IdentityField,
+  type ListItemRef,
   type ReconcileState,
   type ScanResult,
 } from '@cottonil/shared';
@@ -27,6 +28,7 @@ import { api, ApiError } from '@/lib/api';
 import { Checkbox } from '@/shared/checkbox';
 import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
+import { ListPicker } from '@/shared/list-picker';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
 import { useNewHireLabels, type ScanErrorKind } from './labels';
 
@@ -64,6 +66,8 @@ export function NewHire() {
   const [touched, setTouched] = useState<Partial<Record<keyof HireDraft, boolean>>>({});
   const [resolved, setResolved] = useState<ReconcileState['resolved']>({});
   const [confirmed, setConfirmed] = useState(false);
+  // The chosen department as the picker shows it; the draft holds its id (§4).
+  const [department, setDepartment] = useState<ListItemRef | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
@@ -298,7 +302,7 @@ export function NewHire() {
       fullName: values.fullName.trim(),
       nationalId: normalizeDigits(values.nationalId.trim()),
       birthDate: values.birthDate.trim(),
-      department: values.department.trim(),
+      departmentId: values.departmentId,
       jobTitle: values.jobTitle.trim(),
       startDate: values.startDate.trim(),
     };
@@ -325,6 +329,19 @@ export function NewHire() {
           t(
             'This submission key was already used with different details. Please click Confirm hire again.',
             'تم استخدام مفتاح الإرسال مع بيانات مختلفة. يرجى الضغط على تأكيد التعيين مرة أخرى.',
+          ),
+        );
+      } else if (
+        err instanceof ApiError &&
+        (err.code === 'DEPARTMENT_HIDDEN' || err.code === 'DEPARTMENT_NOT_FOUND')
+      ) {
+        // Hidden (or gone) since it was chosen: HR picks another shown department.
+        setDepartment(null);
+        updateField('departmentId', '');
+        setSubmitError(
+          t(
+            'This department is no longer available. Choose another department.',
+            'هذا القسم لم يعد متاحاً. اختر قسماً آخر.',
           ),
         );
       } else if (err instanceof ApiError && (err.code === 'DUPLICATE_ID' || err.status === 409)) {
@@ -586,14 +603,34 @@ export function NewHire() {
                   </span>
                 </span>
               </label>
-              <input
+              <ListPicker
                 id="nh-department"
-                name="department"
-                maxLength={100}
-                placeholder={t('Production', 'الإنتاج')}
+                path="hr/departments"
                 required
-                value={values.department}
-                onChange={(e) => updateField('department', e.target.value)}
+                value={department}
+                onChange={(next) => {
+                  setDepartment(next);
+                  updateField('departmentId', next.id);
+                }}
+                ariaLabel={fields.department}
+                placeholder={t('Choose a department', 'اختر القسم')}
+                searchPlaceholder={t('Search departments, like Sewing', 'ابحث عن قسم، مثل الخياطة')}
+                copy={{
+                  failed: t('Could not load departments.', 'تعذر تحميل الأقسام.'),
+                  noMatch: t('No departments found', 'لم يتم العثور على أقسام'),
+                  emptyTitle: t('No departments yet', 'لا توجد أقسام بعد'),
+                  emptyBody: (
+                    <>
+                      {t(
+                        'HR adds departments on the Departments screen. ',
+                        'تضيف الموارد البشرية الأقسام من شاشة الأقسام. ',
+                      )}
+                      <Link href={'/' + (ar ? 'ar' : 'en') + '/hr/departments'}>
+                        {t('Open Departments', 'فتح الأقسام')}
+                      </Link>
+                    </>
+                  ),
+                }}
               />
             </div>
 

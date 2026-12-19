@@ -2,6 +2,9 @@
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import {
   ArrowDown01Icon,
+  ArrowLeftDoubleIcon,
+  ArrowRightDoubleIcon,
+  Building03Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
@@ -11,6 +14,8 @@ import {
   FilterHorizontalIcon,
   IdentityCardIcon,
   Logout01Icon,
+  MoreHorizontalIcon,
+  PencilEdit02Icon,
   Money03Icon,
   Moon02Icon,
   PlusSignIcon,
@@ -20,6 +25,8 @@ import {
   Tick02Icon,
   Upload04Icon,
   UserGroupIcon,
+  ViewIcon,
+  ViewOffSlashIcon,
 } from '@hugeicons/core-free-icons';
 
 const ICONS = {
@@ -42,6 +49,13 @@ const ICONS = {
   trash: Delete02Icon,
   sun: Sun03Icon,
   moon: Moon02Icon,
+  first: ArrowLeftDoubleIcon,
+  last: ArrowRightDoubleIcon,
+  building: Building03Icon,
+  more: MoreHorizontalIcon,
+  edit: PencilEdit02Icon,
+  show: ViewIcon,
+  hide: ViewOffSlashIcon,
 } as const satisfies Record<string, IconSvgElement>;
 
 export type IconName = keyof typeof ICONS;
