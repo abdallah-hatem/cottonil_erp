@@ -46,18 +46,19 @@ model Scan {
 
 // ── hr ──
 model Employee {
-  code        String   @unique @default(dbgenerated("('EMP-'::text || nextval('\"Employee_code_seq\"'::regclass))"))
-  id          String   @id @default(uuid()) @db.Uuid
-  fullName    String
-  nationalId  String   @unique @db.VarChar(14)
-  birthDate   DateTime @db.Date
-  department  String
-  jobTitle    String
-  startDate   DateTime @db.Date
-  createdBy   String   @db.Uuid
-  creator     User     @relation(fields: [createdBy], references: [id])
-  requestKey  String   @db.Uuid
-  fingerprint String
+  code         String     @unique @default(dbgenerated("('EMP-'::text || nextval('\"Employee_code_seq\"'::regclass))"))
+  id           String     @id @default(uuid()) @db.Uuid
+  fullName     String
+  nationalId   String     @unique @db.VarChar(14)
+  birthDate    DateTime   @db.Date
+  departmentId String     @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobTitle     String
+  startDate    DateTime   @db.Date
+  createdBy    String     @db.Uuid
+  creator      User       @relation(fields: [createdBy], references: [id])
+  requestKey   String     @db.Uuid
+  fingerprint  String
 
   /// Search text the database keeps up to date (search_fold of code and full name):
   /// read-only, never written or returned by the app (§3 payroll lookup).
@@ -66,8 +67,29 @@ model Employee {
   searchCompact String? @default(dbgenerated()) @map("search_compact")
 
   @@unique([createdBy, requestKey])
+  @@index([departmentId])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
+}
+
+// ── hr ──
+/// A department HR maintains (§4). Never deleted: `isActive: false` hides it from new hires.
+model Department {
+  id        String     @id @default(uuid()) @db.Uuid
+  nameEn    String
+  nameAr    String
+  sortOrder Int
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  employees Employee[]
+
+  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language (§4)
+  /// and the directory's department filter. Read-only, never written or returned by the app.
+  foldEn String? @unique(map: "Department_fold_en_key") @default(dbgenerated()) @map("fold_en")
+  foldAr String? @unique(map: "Department_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
+
+  @@index([sortOrder, nameEn])
 }
 
 // ── core ──

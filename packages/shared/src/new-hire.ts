@@ -9,7 +9,8 @@ export interface HireDraft {
   fullName: string;
   nationalId: string;
   birthDate: string;
-  department: string;
+  /** The chosen department's id (§4), '' until one is chosen. */
+  departmentId: string;
   jobTitle: string;
   startDate: string;
 }
@@ -54,7 +55,7 @@ export const emptyHireDraft: HireDraft = {
   fullName: '',
   nationalId: '',
   birthDate: '',
-  department: '',
+  departmentId: '',
   jobTitle: '',
   startDate: '',
 };
@@ -235,13 +236,12 @@ export function validateHireDraft(
   const issues: ValidationIssue[] = [];
   const fullName = draft.fullName.trim();
   const nationalId = normalizeDigits(draft.nationalId.trim());
-  const department = draft.department.trim();
   const jobTitle = draft.jobTitle.trim();
 
   if (!fullName || fullName.length > 150) issues.push('fullName');
   if (!/^[0-9]{14}$/.test(nationalId)) issues.push('nationalId');
   if (!isValidIsoDate(draft.birthDate.trim())) issues.push('birthDate');
-  if (!department || department.length > 100) issues.push('department');
+  if (!draft.departmentId) issues.push('departmentId');
   if (!jobTitle || jobTitle.length > 100) issues.push('jobTitle');
   if (!isValidIsoDate(draft.startDate.trim())) issues.push('startDate');
 
@@ -257,7 +257,7 @@ export function hirePayloadSignature(draft: HireDraft, scanIds: readonly string[
     draft.fullName.trim(),
     normalizeDigits(draft.nationalId.trim()),
     draft.birthDate.trim(),
-    draft.department.trim(),
+    draft.departmentId,
     draft.jobTitle.trim(),
     draft.startDate.trim(),
     [...scanIds].sort(),
