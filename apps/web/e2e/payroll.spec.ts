@@ -3,12 +3,14 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
 import { departmentId } from './support/departments';
+import { chooseType, payType, payTypes, type PayTypes } from './support/pay-types';
 
 /*
  * Pay preview screen (Option B · Split Calculator). Scenarios: docs/specs/2026-12-17-payroll-
  * preview-scenarios.md (P5–P14 here, P1–P4 and the server halves of P11–P14 in
  * apps/api/test/hr.e2e.ts) and the Task 5 edge cases in docs/plans/2026-12-17-payroll-preview.md.
- * Employees are created through the API inside each test with synthetic data. Runs in GitHub
+ * Employees and the additions / deductions types their lines choose (§4) are created through the
+ * API inside each test with synthetic, uniquely tagged names. Runs in GitHub
  * Actions only (`pnpm smoke`); names with "Arabic phone" run in the phone-ar project.
  */
 
@@ -20,7 +22,7 @@ const DEMO = 'hr@cottonil.example',
 const PREVIEW_API = '**/api/v1/hr/payroll/preview';
 
 interface Adjustment {
-  label: string;
+  typeId: string;
   amount: number;
 }
 interface PreviewBody {
@@ -40,9 +42,9 @@ const EN = {
   preview: 'Preview net pay',
   addAddition: 'Add addition',
   addDeduction: 'Add deduction',
-  additionLabel: (n: number) => `Addition ${n} label`,
+  additionType: (n: number) => `Addition ${n} type`,
   additionAmount: (n: number) => `Addition ${n} amount`,
-  deductionLabel: (n: number) => `Deduction ${n} label`,
+  deductionType: (n: number) => `Deduction ${n} type`,
   deductionAmount: (n: number) => `Deduction ${n} amount`,
   removeAddition: (n: number) => `Remove addition ${n}`,
   removeDeduction: (n: number) => `Remove deduction ${n}`,
@@ -62,9 +64,9 @@ const AR: typeof EN = {
   preview: 'معاينة صافي الراتب',
   addAddition: 'إضافة استحقاق',
   addDeduction: 'إضافة استقطاع',
-  additionLabel: (n) => `بند الاستحقاق ${n}`,
+  additionType: (n) => `نوع الاستحقاق ${n}`,
   additionAmount: (n) => `مبلغ الاستحقاق ${n}`,
-  deductionLabel: (n) => `بند الاستقطاع ${n}`,
+  deductionType: (n) => `نوع الاستقطاع ${n}`,
   deductionAmount: (n) => `مبلغ الاستقطاع ${n}`,
   removeAddition: (n) => `حذف الاستحقاق ${n}`,
   removeDeduction: (n) => `حذف الاستقطاع ${n}`,
@@ -191,36 +193,42 @@ async function chooseMonth(page: Page, year: number, name: string, L = EN) {
   await expect(pop).toHaveCount(0);
 }
 
+/** The type picker of row `n` (its button reads "Addition 1 type: …"). */
+const typeField = (page: Page, label: string) =>
+  page.getByRole('button', { name: new RegExp('^' + label + ':') });
+
+/** Adds a row, chooses its type (by the name in the screen's language) and types its amount. */
 async function addRow(
   page: Page,
   kind: 'addition' | 'deduction',
   n: number,
-  label: string,
+  type: { nameEn: string; nameAr: string },
   amount: string,
   L = EN,
 ) {
   await page
     .getByRole('button', { name: kind === 'addition' ? L.addAddition : L.addDeduction })
     .click();
-  const labelField = page.getByLabel(
-    kind === 'addition' ? L.additionLabel(n) : L.deductionLabel(n),
-    { exact: true },
-  );
-  await expect(labelField).toBeFocused();
-  await labelField.fill(label);
-  await page
-    .getByLabel(kind === 'addition' ? L.additionAmount(n) : L.deductionAmount(n), { exact: true })
-    .fill(amount);
+  const label = kind === 'addition' ? L.additionType(n) : L.deductionType(n);
+  // A new row hands the keyboard to its type picker.
+  await expect(typeField(page, label)).toBeFocused();
+  await chooseType(page, label, L === AR ? type.nameAr : type.nameEn);
+  if (amount)
+    await page
+      .getByLabel(kind === 'addition' ? L.additionAmount(n) : L.deductionAmount(n), {
+        exact: true,
+      })
+      .fill(amount);
 }
 
 /** P5 inputs: E1, December 2026, base 8,000.00, +300.00 +200.00, −125.50. */
-async function enterWorkedExample(page: Page, who: Hire) {
+async function enterWorkedExample(page: Page, who: Hire, T: PayTypes) {
   await pickEmployee(page, who);
   await chooseMonth(page, 2026, 'December');
   await baseField(page).fill('8,000.00');
-  await addRow(page, 'addition', 1, 'Overtime', '300.00');
-  await addRow(page, 'addition', 2, 'Night shift', '200.00');
-  await addRow(page, 'deduction', 1, 'Uniform', '125.50');
+  await addRow(page, 'addition', 1, T.overtime, '300.00');
+  await addRow(page, 'addition', 2, T.night, '200.00');
+  await addRow(page, 'deduction', 1, T.uniform, '125.50');
 }
 
 async function pressPreview(page: Page, L = EN) {
@@ -309,11 +317,12 @@ test('P5 worked example end to end in English: one request in piastres, server f
   page,
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `Mona Adel Farouk ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await expect(page.locator('.crumb')).toContainText('Payroll');
   await expect(page.locator('.crumb')).toContainText('Pay preview');
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
 
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/hr/payroll/preview') && r.request().method() === 'POST',
@@ -338,10 +347,10 @@ test('P5 worked example end to end in English: one request in piastres, server f
       month: '2026-12',
       base: 800000,
       additions: [
-        { label: 'Overtime', amount: 30000 },
-        { label: 'Night shift', amount: 20000 },
+        { typeId: T.overtime.id, amount: 30000 },
+        { typeId: T.night.id, amount: 20000 },
       ],
-      deductions: [{ label: 'Uniform', amount: 12550 }],
+      deductions: [{ typeId: T.uniform.id, amount: 12550 }],
     },
   ]);
   await expect(page.locator('.ppSummary .ppSumFor')).toContainText(e1.fullName);
@@ -468,9 +477,10 @@ test('S6 preview twice gives the same figures; removing every adjustment shows E
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `S6 Twice ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
   await pressPreview(page);
@@ -497,10 +507,11 @@ test('P6 any edit marks the result stale until Preview — base, row, add, remov
   page,
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P6 Stale ${randomUUID().slice(0, 6)}`);
   const other = await hire(page, `P6 Other ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
   await expect.poll(() => sent.length).toBe(1);
@@ -516,11 +527,11 @@ test('P6 any edit marks the result stale until Preview — base, row, add, remov
   await expect(figure(page, 'deductions')).toHaveText('EGP 125.00');
   await expect(figure(page, 'net')).toHaveText('EGP 8,375.00');
   await expect(stale(page)).toHaveCount(0);
-  expect(sent.at(-1)!.deductions).toEqual([{ label: 'Uniform', amount: 12500 }]);
+  expect(sent.at(-1)!.deductions).toEqual([{ typeId: T.uniform.id, amount: 12500 }]);
 
   const edits: [string, () => Promise<void>][] = [
     ['base', () => baseField(page).fill('8,100.00')],
-    ['row label', () => page.getByLabel(EN.additionLabel(1), { exact: true }).fill('Overtime x')],
+    ['row type', () => chooseType(page, EN.additionType(1), T.bonus.nameEn)],
     ['row amount', () => page.getByLabel(EN.additionAmount(2), { exact: true }).fill('201')],
     ['add row', () => page.getByRole('button', { name: EN.addDeduction }).click()],
     ['remove row', () => page.getByRole('button', { name: EN.removeDeduction(2) }).click()],
@@ -537,7 +548,7 @@ test('P6 any edit marks the result stale until Preview — base, row, add, remov
     expect(sent, `no request after editing ${what}`).toHaveLength(before);
     if (what === 'add row') {
       // Complete the new row so the next Preview is valid; the following edit removes it.
-      await page.getByLabel(EN.deductionLabel(2), { exact: true }).fill('Meal');
+      await chooseType(page, EN.deductionType(2), T.meal.nameEn);
       await page.getByLabel(EN.deductionAmount(2), { exact: true }).fill('10');
     }
   }
@@ -555,17 +566,18 @@ test('Default 7 dashes before the first Preview, and an invalid row keeps the la
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `D7 Dashes ${randomUUID().slice(0, 6)}`);
   await expectNoFigures(page);
   await expect(stale(page)).toHaveCount(0);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await expectNoFigures(page);
   await pressPreview(page);
   await expectWorkedResult(page);
-  await page.getByLabel(EN.additionLabel(1), { exact: true }).fill('');
+  await page.getByLabel(EN.additionAmount(1), { exact: true }).fill('');
   await pressPreview(page);
   await expect(page.locator('.ppRow').first().locator('.ppErr')).toHaveText(
-    'Enter a label, like Night shift allowance.',
+    'Enter an amount, like 300.00.',
   );
   await expect(stale(page)).toHaveText(EN.stale);
   await expect(figure(page, 'net')).toHaveText('EGP 8,374.50');
@@ -577,10 +589,11 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
   context,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P7 Reload ${randomUUID().slice(0, 6)}`);
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
 
@@ -621,9 +634,9 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
       '300.00',
       '200.00',
       '125.50',
-      'Overtime',
-      'Uniform',
     ];
+    // Type names may be searched (the picker's lookup, like the employee picker's); the lines'
+    // amounts never travel in a URL.
     for (const url of inspected) {
       // Whole tokens, so a UUID or a lookup's code digits never match by accident.
       const tokens = decodeURIComponent(url).split(/[^\w.,]+/);
@@ -639,14 +652,14 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
   await expectEmpty();
   await expectNoLeak();
 
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await page.locator('aside').getByRole('link', { name: 'Employees' }).click();
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
   await page.locator('aside').getByRole('link', { name: 'Pay preview' }).click();
   await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
   await expectEmpty();
 
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
   await page.getByRole('button', { name: 'ع', exact: true }).click();
@@ -660,7 +673,7 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
   await expect(page).toHaveURL(/\/en\/payroll\/preview$/);
 
   // Re-entering the same inputs gives the same net — nothing is counted twice.
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expect(figure(page, 'net')).toHaveText('EGP 8,374.50');
   await expect(figure(page, 'net')).not.toHaveText('EGP 16,749.00');
@@ -671,13 +684,14 @@ test('P8 S7 negative net shows EGP -0.01 in the danger tone, unrounded and uncla
   page,
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P8 Negative ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'December');
   await baseField(page).fill('100.00');
-  await addRow(page, 'deduction', 1, 'Advance', '100.00');
-  await addRow(page, 'deduction', 2, 'Rounding', '0.01');
+  await addRow(page, 'deduction', 1, T.advance, '100.00');
+  await addRow(page, 'deduction', 2, T.rounding, '0.01');
   await pressPreview(page);
   await expect(figure(page, 'deductions')).toHaveText('EGP 100.01');
   await expect(figure(page, 'net')).toHaveText('EGP -0.01');
@@ -686,55 +700,56 @@ test('P8 S7 negative net shows EGP -0.01 in the danger tone, unrounded and uncla
   expect(sent.at(-1)).toMatchObject({
     base: 10000,
     deductions: [
-      { label: 'Advance', amount: 10000 },
-      { label: 'Rounding', amount: 1 },
+      { typeId: T.advance.id, amount: 10000 },
+      { typeId: T.rounding.id, amount: 1 },
     ],
   });
   await page.screenshot({ path: info.outputPath('pay-preview-negative.jpg'), fullPage: true });
 });
 
-test('P11 blank, whitespace-only and 101-character labels show inline errors and send nothing; 100 characters is sent', async ({
+test('P11 a row without a type shows an inline error, focuses its picker and sends nothing; a chosen type is sent by id', async ({
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
-  const e1 = await hire(page, `P11 Labels ${randomUUID().slice(0, 6)}`);
+  const T = await payTypes(page.request);
+  const e1 = await hire(page, `P11 Types ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'December');
   await baseField(page).fill('8,000.00');
-  await addRow(page, 'addition', 1, '', '50.00');
+  await page.getByRole('button', { name: EN.addAddition }).click();
+  await page.getByLabel(EN.additionAmount(1), { exact: true }).fill('50.00');
   await pressPreview(page);
   const row = page.locator('.ppRow').first();
-  await expect(row.locator('.ppErr')).toHaveText('Enter a label, like Night shift allowance.');
-  await expect(page.getByLabel(EN.additionLabel(1), { exact: true })).toBeFocused();
-  await expect(page.getByLabel(EN.additionLabel(1), { exact: true })).toHaveAttribute(
-    'aria-invalid',
-    'true',
-  );
+  await expect(row.locator('.ppErr')).toHaveText('Choose a type, like Overtime.');
+  await expect(typeField(page, EN.additionType(1))).toBeFocused();
+  await expect(row.locator('.ppRowType')).toHaveAttribute('data-invalid', 'true');
   // A row problem is shown on the row, never as the form-level message.
   await expect(formAlert(page)).toHaveCount(0);
-
-  await page.getByLabel(EN.additionLabel(1), { exact: true }).fill('   ');
-  await expect(row.locator('.ppErr')).toHaveText('Enter a label, like Night shift allowance.');
-  await page.getByLabel(EN.additionLabel(1), { exact: true }).fill('L'.repeat(101));
-  await expect(row.locator('.ppErr')).toHaveText('Use 100 characters or fewer.');
-  await pressPreview(page);
   await settle(page);
   expect(sent).toHaveLength(0);
 
-  const hundred = 'L'.repeat(100);
-  await page.getByLabel(EN.additionLabel(1), { exact: true }).fill(hundred);
+  // The picker offers additions only: a deduction type is not found there.
+  await typeField(page, EN.additionType(1)).click();
+  const list = page.getByRole('listbox', { name: EN.additionType(1) });
+  await page.getByRole('combobox', { name: EN.additionType(1) }).fill(T.uniform.nameEn);
+  await expect(list).not.toHaveAttribute('aria-busy', 'true');
+  await expect(list).toContainText('No addition types found');
+  await page.keyboard.press('Escape');
+
+  await chooseType(page, EN.additionType(1), T.overtime.nameEn);
   await expect(row.locator('.ppErr')).toHaveCount(0);
   await pressPreview(page);
   await expect(figure(page, 'net')).toHaveText('EGP 8,050.00');
   expect(sent).toHaveLength(1);
-  expect(sent[0]!.additions).toEqual([{ label: hundred, amount: 5000 }]);
+  expect(sent[0]!.additions).toEqual([{ typeId: T.overtime.id, amount: 5000 }]);
 });
 
 test('P12 empty, negative and three-decimal amounts never reach the server; 0 and 0.00 are accepted', async ({
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P12 Amounts ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -757,7 +772,7 @@ test('P12 empty, negative and three-decimal amounts never reach the server; 0 an
   await expect(base).toHaveValue('');
   await base.fill('8,000.00');
 
-  await addRow(page, 'deduction', 1, 'Fine', '');
+  await addRow(page, 'deduction', 1, T.fine, '');
   const amount = page.getByLabel(EN.deductionAmount(1), { exact: true });
   await amount.pressSequentially('12.345');
   await expect(amount).toHaveValue('12.34');
@@ -775,14 +790,14 @@ test('P12 empty, negative and three-decimal amounts never reach the server; 0 an
   expect(sent).toHaveLength(0);
 
   await amount.fill('0');
-  await addRow(page, 'addition', 1, 'Bonus', '0.00');
+  await addRow(page, 'addition', 1, T.bonus, '0.00');
   await pressPreview(page);
   await expect(figure(page, 'net')).toHaveText('EGP 8,000.00');
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     base: 800000,
-    additions: [{ label: 'Bonus', amount: 0 }],
-    deductions: [{ label: 'Fine', amount: 0 }],
+    additions: [{ typeId: T.bonus.id, amount: 0 }],
+    deductions: [{ typeId: T.fine.id, amount: 0 }],
   });
 });
 
@@ -791,6 +806,7 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
 }) => {
   test.setTimeout(180_000);
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P12 Rows ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -799,7 +815,8 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
   const add = page.getByRole('button', { name: EN.addAddition });
   for (let n = 1; n <= 100; n++) {
     await add.click();
-    await page.getByLabel(EN.additionLabel(n), { exact: true }).fill(`Shift ${n}`);
+    // One type on every line: a type may be used more than once (§4).
+    await chooseType(page, EN.additionType(n), T.overtime.nameEn);
     await page.getByLabel(EN.additionAmount(n), { exact: true }).fill('1');
   }
   await expect(page.locator('[data-row="additions"]')).toHaveCount(100);
@@ -821,6 +838,7 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
 test('P12 100 deductions are accepted and a 101st cannot be added', async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P12 Deductions ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -829,7 +847,7 @@ test('P12 100 deductions are accepted and a 101st cannot be added', async ({ pag
   const add = page.getByRole('button', { name: EN.addDeduction });
   for (let n = 1; n <= 100; n++) {
     await add.click();
-    await page.getByLabel(EN.deductionLabel(n), { exact: true }).fill(`Late ${n}`);
+    await chooseType(page, EN.deductionType(n), T.uniform.nameEn);
     await page.getByLabel(EN.deductionAmount(n), { exact: true }).fill('1');
   }
   await expect(page.locator('[data-row="deductions"]')).toHaveCount(100);
@@ -851,6 +869,7 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P13 Largest ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -867,7 +886,7 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
   });
   expect(overflow).toBe(false);
 
-  await addRow(page, 'addition', 1, 'Rounding', '0.01');
+  await addRow(page, 'addition', 1, T.bonus, '0.01');
   const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/hr/payroll/preview'));
   await pressPreview(page);
   expect((await response).status()).toBe(400);
@@ -892,7 +911,7 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
 
   // The same piastre over the limit in a deduction row: the field doesn't take it, nothing is sent.
   await base.fill('8,000.00');
-  await addRow(page, 'deduction', 1, 'Too large', '');
+  await addRow(page, 'deduction', 1, T.fine, '');
   const amount = page.getByLabel(EN.deductionAmount(1), { exact: true });
   await amount.fill('90,071,992,547,409.92');
   await expect(amount).toHaveValue('');
@@ -908,8 +927,9 @@ test('P14 an employee who no longer exists shows "This employee no longer exists
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P14 Gone ${randomUUID().slice(0, 6)}`);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
   // The chosen employee disappears between picking and previewing: the real API answers 404.
@@ -930,9 +950,10 @@ test('P14 payroll-only operator completes the worked example through the picker'
 }) => {
   const e1 = await hireAsDemo(browser, `P14 Payroll ${randomUUID().slice(0, 6)}`);
   await signIn(page, PAYROLL_ONLY, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   await expect(page.locator('aside').getByRole('link', { name: 'Pay preview' })).toBeVisible();
   await expect(page.locator('aside').getByRole('link', { name: 'Employees' })).toHaveCount(0);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
 });
@@ -954,7 +975,8 @@ test('S1 a 403 from Preview shows the access message and no figures; HR-only is 
 
   // The grant is withdrawn while the screen is open: the server's 403 hides every figure.
   await signIn(page, DEMO, '/en/payroll/preview');
-  await enterWorkedExample(page, e1);
+  const T = await payTypes(page.request);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
   await page.route(PREVIEW_API, (route) =>
@@ -969,12 +991,13 @@ test('Default 6 a comma typed as a decimal mark is refused, never regrouped: 125
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `D6 Comma ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'December');
   await baseField(page).fill('8,000.00');
-  await addRow(page, 'deduction', 1, 'Uniform', '');
+  await addRow(page, 'deduction', 1, T.uniform, '');
   const amount = page.getByLabel(EN.deductionAmount(1), { exact: true });
   // The comma is refused as typed; the 5 that follows is just the next digit, grouped as usual.
   await amount.pressSequentially('125,5');
@@ -998,16 +1021,17 @@ test('Default 6 a comma typed as a decimal mark is refused, never regrouped: 125
   await expect(figure(page, 'net')).toHaveText('EGP 6,745.00');
   await settle(page);
   expect(sent).toHaveLength(1);
-  expect(sent[0]!.deductions).toEqual([{ label: 'Uniform', amount: 125500 }]);
+  expect(sent[0]!.deductions).toEqual([{ typeId: T.uniform.id, amount: 125500 }]);
 });
 
 test('Default 14 an error that returns after the inputs changed shows no message and keeps the old figures stale', async ({
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `D14 Late ${randomUUID().slice(0, 6)}`);
   const other = await hire(page, `D14 Other ${randomUUID().slice(0, 6)}`);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
 
@@ -1038,8 +1062,9 @@ test('Default 14 a 500 or 429 shows the server message and a dropped connection 
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `D14 Server ${randomUUID().slice(0, 6)}`);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
 
@@ -1095,8 +1120,9 @@ test('Double-clicking Preview sends exactly one request and shows the busy state
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `Double ${randomUUID().slice(0, 6)}`);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
   const release = gate();
   let calls = 0;
   await page.route(PREVIEW_API, async (route) => {
@@ -1123,8 +1149,9 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `Refresh ${randomUUID().slice(0, 6)}`);
-  await enterWorkedExample(page, e1);
+  await enterWorkedExample(page, e1, T);
 
   let refreshes = 0;
   page.on('request', (r) => {
@@ -1144,7 +1171,7 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
   expect((await refresh).status()).toBe(200);
   await expectWorkedResult(page);
   await expect(baseField(page)).toHaveValue('8,000.00');
-  await expect(page.getByLabel(EN.deductionLabel(1), { exact: true })).toHaveValue('Uniform');
+  await expect(typeField(page, EN.deductionType(1))).toContainText(T.uniform.nameEn);
   await settle(page);
   expect(refreshes, 'one refresh for the one 401').toBe(1);
   await page.unroute(PREVIEW_API);
@@ -1190,15 +1217,16 @@ test('P10 typed Arabic-Indic digits group live, and Backspace after the second c
 
 test('P9 Arabic desktop in dark mode shows figures with Western digits only', async ({ page }) => {
   await signIn(page, DEMO, '/ar/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `P9 Dark ${randomUUID().slice(0, 6)}`);
   await page.getByRole('button', { name: 'التبديل إلى الوضع الداكن' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'ديسمبر', AR);
   await baseField(page).fill('8,000.00');
-  await addRow(page, 'addition', 1, 'عمل إضافي', '300.00', AR);
-  await addRow(page, 'addition', 2, 'وردية ليلية', '200.00', AR);
-  await addRow(page, 'deduction', 1, 'زي العمل', '125.50', AR);
+  await addRow(page, 'addition', 1, T.overtime, '300.00', AR);
+  await addRow(page, 'addition', 2, T.night, '200.00', AR);
+  await addRow(page, 'deduction', 1, T.uniform, '125.50', AR);
   await pressPreview(page, AR);
   await expect(figure(page, 'net')).toHaveText('8,374.50 ج.م');
   const text = await page.locator('.ppSummary').innerText();
@@ -1211,6 +1239,7 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   page,
 }, info) => {
   await signIn(page, DEMO, '/ar/payroll/preview');
+  const T = await payTypes(page.request);
   const e1 = await hire(page, `مريم عادل حسن ${randomUUID().slice(0, 4)}`);
   const sent = trackPreviews(page);
   const arabicDigits = e1.code
@@ -1228,24 +1257,26 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   const typeRow = async (
     kind: 'addition' | 'deduction',
     n: number,
-    label: string,
+    type: { nameAr: string },
     digits: string,
   ) => {
     await page
       .getByRole('button', { name: kind === 'addition' ? AR.addAddition : AR.addDeduction })
       .click();
-    await page
-      .getByLabel(kind === 'addition' ? AR.additionLabel(n) : AR.deductionLabel(n), { exact: true })
-      .fill(label);
+    await chooseType(
+      page,
+      kind === 'addition' ? AR.additionType(n) : AR.deductionType(n),
+      type.nameAr,
+    );
     await page
       .getByLabel(kind === 'addition' ? AR.additionAmount(n) : AR.deductionAmount(n), {
         exact: true,
       })
       .pressSequentially(digits);
   };
-  await typeRow('addition', 1, 'عمل إضافي', '٣٠٠');
-  await typeRow('addition', 2, 'وردية ليلية', '٢٠٠');
-  await typeRow('deduction', 1, 'زي العمل', '١٢٥.٥٠');
+  await typeRow('addition', 1, T.overtime, '٣٠٠');
+  await typeRow('addition', 2, T.night, '٢٠٠');
+  await typeRow('deduction', 1, T.uniform, '١٢٥.٥٠');
   // Moving on to the next row completes the amount to two decimals.
   await expect(page.getByLabel(AR.additionAmount(1), { exact: true })).toHaveValue('300.00');
   await expect(page.getByLabel(AR.deductionAmount(1), { exact: true })).toHaveValue('125.50');
@@ -1265,10 +1296,10 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
     month: '2026-12',
     base: 800000,
     additions: [
-      { label: 'عمل إضافي', amount: 30000 },
-      { label: 'وردية ليلية', amount: 20000 },
+      { typeId: T.overtime.id, amount: 30000 },
+      { typeId: T.night.id, amount: 20000 },
     ],
-    deductions: [{ label: 'زي العمل', amount: 12550 }],
+    deductions: [{ typeId: T.uniform.id, amount: 12550 }],
   });
   expect(await page.locator('.ppSummary').innerText()).not.toMatch(/[٠-٩۰-۹٫٬]/);
   expect(await bar.innerText()).not.toMatch(/[٠-٩۰-۹٫٬]/);
@@ -1290,7 +1321,7 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   await page.getByRole('button', { name: AR.removeAddition(2) }).click();
   await page.getByRole('button', { name: AR.removeAddition(1) }).click();
   await page.getByLabel(AR.deductionAmount(1), { exact: true }).fill('100.00');
-  await typeRow('deduction', 2, 'تقريب', '٠.٠١');
+  await typeRow('deduction', 2, T.rounding, '٠.٠١');
   await pressPreview(page, AR);
   await expect(figure(page, 'deductions')).toHaveText('100.01 ج.م');
   await expect(figure(page, 'net')).toHaveText('-0.01 ج.م');
@@ -1393,4 +1424,100 @@ test('Money input refuses dropped text holding a minus or letters, like a paste'
   expect(await drop('8.000,00')).toBe(true);
   expect(await drop('١٢٥،٥')).toBe(true);
   await expect(base).toHaveValue('');
+});
+
+test('§4 choosing a type fills its default when the amount is empty or still the previous default; a typed amount is kept', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const transport = await payType(page.request, 'ADDITION', 'Transport', 'انتقال', 30000);
+  const meal = await payType(page.request, 'ADDITION', 'Meal allowance', 'بدل وجبة', 4550);
+  const overtime = await payType(page.request, 'ADDITION', 'Overtime', 'عمل إضافي');
+  const amount = page.getByLabel(EN.additionAmount(1), { exact: true });
+  const label = EN.additionType(1);
+
+  await page.getByRole('button', { name: EN.addAddition }).click();
+  await expect(amount).toHaveValue('');
+  await chooseType(page, label, transport.nameEn);
+  await expect(amount).toHaveValue('300.00');
+  // Still the previous type's default: the next type's default replaces it.
+  await chooseType(page, label, meal.nameEn);
+  await expect(amount).toHaveValue('45.50');
+  // No default: the amount empties rather than keeping the other type's figure.
+  await chooseType(page, label, overtime.nameEn);
+  await expect(amount).toHaveValue('');
+  await chooseType(page, label, transport.nameEn);
+  await expect(amount).toHaveValue('300.00');
+  // An amount the person typed is theirs: choosing another type keeps it.
+  await amount.fill('275.00');
+  await chooseType(page, label, meal.nameEn);
+  await expect(amount).toHaveValue('275.00');
+  await chooseType(page, label, overtime.nameEn);
+  await expect(amount).toHaveValue('275.00');
+});
+
+test('§4 with no shown deduction types, Add deduction is disabled and points to Additions & deductions', async ({
+  page,
+}) => {
+  await page.route(
+    (url) =>
+      url.pathname.endsWith('/api/v1/hr/payroll/item-types') &&
+      url.searchParams.get('kind') === 'DEDUCTION',
+    (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          statusCode: 200,
+          message: 'OK',
+          timestamp: new Date().toISOString(),
+          data: [],
+          meta: { total: 0, page: 1, limit: 1, hasNextPage: false, hasPreviousPage: false },
+        },
+      }),
+  );
+  await signIn(page, DEMO, '/en/payroll/preview');
+  await apiQuiet(page);
+  await expect(page.getByRole('button', { name: EN.addDeduction })).toBeDisabled();
+  await expect(page.getByRole('button', { name: EN.addAddition })).toBeEnabled();
+  const note = page.locator('#pp-deductions-none');
+  await expect(note).toHaveText(
+    'No deduction types yet. Payroll adds deduction types first, on Additions & deductions.',
+  );
+  await expect(page.getByRole('button', { name: EN.addDeduction })).toHaveAttribute(
+    'aria-describedby',
+    'pp-deductions-none',
+  );
+  await expectCursors(page);
+  await note.getByRole('link', { name: 'Additions & deductions' }).click();
+  await expect(page).toHaveURL(/\/en\/payroll\/item-types$/);
+  await expect(
+    page.getByRole('heading', { name: 'Additions & deductions', level: 1 }),
+  ).toBeVisible();
+});
+
+test('§4 a type hidden after it was chosen: Preview explains it and shows no figures', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const T = await payTypes(page.request);
+  const e1 = await hire(page, `Hidden Type ${randomUUID().slice(0, 6)}`);
+  await enterWorkedExample(page, e1, T);
+  await pressPreview(page);
+  await expectWorkedResult(page);
+  const hidden = await page.request.patch('/api/v1/hr/payroll/item-types/' + T.night.id, {
+    data: { isActive: false },
+  });
+  expect(hidden.status()).toBe(200);
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/hr/payroll/preview'));
+  await pressPreview(page);
+  const res = await response;
+  expect(res.status()).toBe(400);
+  expect((await res.json()).error).toBe('PAY_ITEM_TYPE_HIDDEN');
+  await expect(formAlert(page)).toHaveText(
+    'A chosen type was hidden or changed. Choose another type and preview again.',
+  );
+  await expectNoFigures(page);
+  await chooseType(page, EN.additionType(2), T.bonus.nameEn);
+  await pressPreview(page);
+  await expectWorkedResult(page);
 });
