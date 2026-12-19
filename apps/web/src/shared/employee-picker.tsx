@@ -4,14 +4,13 @@ import { localName, useText } from './locale';
 import { SearchPicker } from './search-picker';
 
 /*
- * Picks one employee for payroll (`GET /hr/payroll/employees`). Each row shows the code, the name
- * and the department in the current language.
+ * Picks one employee for payroll (`GET /hr/payroll/employees`). Each row shows the name and the
+ * department in the current language; the code is searchable but not shown (owner, 2026-12-19).
  */
 
 function OptionText({ option, ar }: { option: PayrollEmployeeOption; ar: boolean }) {
   return (
     <>
-      <bdi className="epCode">{option.code}</bdi>
       <span className="epName">
         <bdi className="words">{option.fullName}</bdi>
       </span>
@@ -40,7 +39,7 @@ export function EmployeePicker(props: {
       {...props}
       path="hr/payroll/employees"
       render={(option) => <OptionText option={option} ar={ar} />}
-      describe={(option) => `${option.code} ${option.fullName}`}
+      describe={(option) => option.fullName}
       copy={{
         failed: t('Could not load employees.', 'تعذر تحميل الموظفين.'),
         noMatch: t('No employees found', 'لم يتم العثور على موظفين'),

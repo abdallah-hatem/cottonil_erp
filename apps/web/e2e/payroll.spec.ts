@@ -156,6 +156,10 @@ const figure = (page: Page, line: 'base' | 'additions' | 'deductions' | 'net') =
 const stale = (page: Page) => page.locator('.ppSummary .ppStale');
 const formAlert = (page: Page) => page.locator('.ppSummary [role="alert"]');
 
+/** The picker shows name and department, not the code; test names are unique. */
+const optionFor = (page: Page, who: Hire) =>
+  page.getByRole('option').filter({ hasText: who.fullName });
+
 async function pickEmployee(page: Page, who: Hire, typed?: string) {
   const digits = who.code.replace(/\D/g, '');
   await employeeField(page).click();
@@ -166,7 +170,7 @@ async function pickEmployee(page: Page, who: Hire, typed?: string) {
   );
   await page.getByRole('combobox').fill(typed ?? digits);
   await lookup;
-  await page.getByRole('option', { name: new RegExp(who.code + '\\b') }).click();
+  await optionFor(page, who).click();
   await expect(employeeField(page)).toContainText(who.fullName);
 }
 
@@ -369,7 +373,7 @@ test('P4 the picker searches the server as you type and ships no employee list',
   );
   await page.getByRole('combobox').fill(fragment);
   await lookup;
-  const option = page.getByRole('option', { name: new RegExp(who.code) });
+  const option = optionFor(page, who);
   await expect(option).toContainText(name);
   await expect(option).toContainText('Sewing');
   await page.getByRole('combobox').fill(`No such person ${randomUUID()}`);
@@ -387,7 +391,7 @@ test('P4 the picker finds a name typed with Arabic letter variants, marks or wit
   await employeeField(page).click();
   for (const typed of [`فاطمه ${tag}`, `فَاطِمَة ${tag}`, `عبدالرحمن ${tag}`, `${tag} فاطمة`]) {
     await page.getByRole('combobox').fill(typed);
-    await expect(page.getByRole('option', { name: new RegExp(who.code) })).toBeVisible();
+    await expect(optionFor(page, who)).toBeVisible();
   }
 });
 
@@ -432,7 +436,7 @@ test('Picker clicking a row from the previous search while a new search is loadi
   );
   await page.getByRole('combobox').fill(digits);
   await first;
-  const option = page.getByRole('option', { name: new RegExp(who.code + '\\b') });
+  const option = optionFor(page, who);
   await expect(option).toBeVisible();
   await expect(page.getByRole('listbox')).not.toHaveAttribute('aria-busy', 'true');
 
