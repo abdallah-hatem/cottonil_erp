@@ -51,5 +51,39 @@ async function seed() {
       });
       await audit(tx, hr.id, 'hr.department.created', id);
     });
+  // Payroll's pay addition and deduction types (§4), in this order across both kinds. Kept like the
+  // departments: a type whose English or Arabic name (folded) its kind already has is left as it
+  // is. Transport allowance and Lateness reproduce the §3 worked example (300.00 + 200.00 of
+  // overtime − 125.50 on 8,000.00 = 8,374.50).
+  const payItemTypes = [
+    ['ADDITION', 'Transport allowance', 'بدل انتقال', 30000],
+    ['ADDITION', 'Overtime', 'عمل إضافي', null],
+    ['ADDITION', 'Bonus', 'مكافأة', null],
+    ['DEDUCTION', 'Lateness', 'تأخير', 12550],
+    ['DEDUCTION', 'Absence', 'غياب', null],
+    ['DEDUCTION', 'Advance repayment', 'سداد سلفة', null],
+  ] as const;
+  const payroll = await db.user.findUniqueOrThrow({
+    where: { email: 'payroll@cottonil.example' },
+  });
+  for (const [index, [kind, nameEn, nameAr, amount]] of payItemTypes.entries())
+    await db.$transaction(async (tx) => {
+      const taken = await tx.payItemType.findFirst({
+        where: { kind, OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }] },
+        select: { id: true },
+      });
+      if (taken) return;
+      const { id } = await tx.payItemType.create({
+        data: {
+          kind,
+          nameEn,
+          nameAr,
+          defaultAmount: amount === null ? null : BigInt(amount),
+          sortOrder: index + 1,
+        },
+        select: { id: true },
+      });
+      await audit(tx, payroll.id, 'payroll.item_type.created', id);
+    });
 }
 seed().finally(() => db.$disconnect());

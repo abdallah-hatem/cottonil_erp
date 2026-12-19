@@ -9,9 +9,18 @@ import { ScansRepository } from './scans/scans.repository';
 import { DepartmentsController } from './lists/departments.controller';
 import { DepartmentsRepository } from './lists/departments.repository';
 import { DepartmentsService } from './lists/departments.service';
+import { PayItemTypesController } from './lists/pay-item-types.controller';
+import { PayItemTypesRepository } from './lists/pay-item-types.repository';
+import { PayItemTypesService } from './lists/pay-item-types.service';
 @Module({
   imports: [DatabaseModule],
-  controllers: [EmployeesController, ScansController, PayrollController, DepartmentsController],
+  controllers: [
+    EmployeesController,
+    ScansController,
+    PayrollController,
+    DepartmentsController,
+    PayItemTypesController,
+  ],
   providers: [
     EmployeesService,
     EmployeesRepository,
@@ -19,6 +28,8 @@ import { DepartmentsService } from './lists/departments.service';
     ScansRepository,
     DepartmentsService,
     DepartmentsRepository,
+    PayItemTypesService,
+    PayItemTypesRepository,
   ],
   exports: [EmployeesService],
 })

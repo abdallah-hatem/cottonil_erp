@@ -6,34 +6,40 @@ import {
   IsUUID,
   Matches,
   Max,
-  MaxLength,
   Min,
   ValidateNested,
   IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { PreviewInput } from '@cottonil/shared';
+import {
+  payLineAmountMax,
+  payLinesMax,
+  type Adjustment,
+  type PreviewInput,
+} from '@cottonil/shared';
 import { RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { EmployeesService } from '../employees/employees.service';
 import { preview } from './domain/preview';
 import { LookupQuery } from './lookup.dto';
-class AdjustmentDto {
-  @Matches(/\S/) @MaxLength(100) label: string;
-  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) amount: number;
+import { PayItemTypesService } from '../lists/pay-item-types.service';
+/** One line: a shown type of the line's kind (§4, checked by the service) and an amount. */
+class AdjustmentDto implements Adjustment {
+  @IsUUID() typeId: string;
+  @IsInt() @Min(0) @Max(payLineAmountMax) amount: number;
 }
 class PayrollDto implements PreviewInput {
   @IsUUID('4') employeeId: string;
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month: string;
-  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) base: number;
+  @IsInt() @Min(0) @Max(payLineAmountMax) base: number;
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(payLinesMax)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => AdjustmentDto)
   additions: AdjustmentDto[];
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(payLinesMax)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => AdjustmentDto)
@@ -42,13 +48,17 @@ class PayrollDto implements PreviewInput {
 @Controller('hr/payroll')
 @RequirePermission('payroll')
 export class PayrollController {
-  constructor(private employees: EmployeesService) {}
+  constructor(
+    private employees: EmployeesService,
+    private types: PayItemTypesService,
+  ) {}
   /** Employee picker for payroll: code, name and department only (§3). */
   @Get('employees') async lookup(@Query() query: LookupQuery) {
     return ResponseUtil.paginated(await this.employees.lookup(query));
   }
   @Post('preview') @HttpCode(200) async calculate(@Body() input: PayrollDto) {
-    const result = preview(input);
+    // Each line's type must exist, be shown and match its kind (§4) — 400 with its own code.
+    const result = preview({ ...input, ...(await this.types.lines(input)) });
     if (!result) throw new HttpException('INVALID_INPUT', 400);
     await this.employees.requireEmployee(input.employeeId);
     return result;
