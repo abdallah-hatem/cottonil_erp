@@ -33,3 +33,48 @@ test('age and start state change at Cairo midnight before the UTC day changes', 
   expect(startState(start, before)).toBe('upcoming');
   expect(startState(start, midnight)).toBe('started');
 });
+
+test('§4 the department filter matches either name, folded, with wildcards kept literal', () => {
+  const where = (condition: 'equals' | 'contains' | 'startsWith', value: string) =>
+    searchWhere(
+      {
+        match: 'all',
+        page: 1,
+        limit: 12,
+        rules: [{ field: 'department', condition, values: [value] }],
+      },
+      today,
+    );
+  expect(where('equals', '  SEWING ')).toEqual({
+    AND: [{ department: { OR: [{ foldEn: 'sewing' }, { foldAr: 'sewing' }] } }],
+  });
+  expect(where('contains', 'الجودة')).toEqual({
+    AND: [
+      {
+        department: {
+          OR: [{ foldEn: { contains: 'الجوده' } }, { foldAr: { contains: 'الجوده' } }],
+        },
+      },
+    ],
+  });
+  expect(where('startsWith', '50%_')).toEqual({
+    AND: [
+      {
+        department: {
+          OR: [{ foldEn: { startsWith: '50\\%\\_' } }, { foldAr: { startsWith: '50\\%\\_' } }],
+        },
+      },
+    ],
+  });
+  expect(
+    searchWhere(
+      {
+        match: 'any',
+        page: 1,
+        limit: 12,
+        rules: [{ field: 'department', condition: 'notEquals', values: ['QA'] }],
+      },
+      today,
+    ),
+  ).toEqual({ OR: [{ NOT: { department: { OR: [{ foldEn: 'qa' }, { foldAr: 'qa' }] } } }] });
+});

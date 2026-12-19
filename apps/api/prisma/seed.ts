@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import type { Permission } from '@cottonil/shared';
+import { searchKey, type Permission } from '@cottonil/shared';
 import { hash } from 'bcryptjs';
 import { audit } from '../src/core/audit';
 const db = new PrismaClient();
@@ -26,6 +26,30 @@ async function seed() {
         data: { email, passwordHash, displayName, permissions },
       });
       await audit(tx, user.id, 'demo.user.created', user.id);
+    });
+  // HR's departments (§4), in this order. A department whose English name (folded) is already
+  // there is left as it is, so a rerun or a rename made in the app is kept.
+  const departments = [
+    ['Sewing', 'الخياطة'],
+    ['Cutting', 'القص'],
+    ['Quality', 'الجودة'],
+    ['Embroidery', 'التطريز'],
+    ['Packing', 'التعبئة'],
+    ['Warehouse', 'المخزن'],
+  ] as const;
+  const hr = await db.user.findUniqueOrThrow({ where: { email: 'hr@cottonil.example' } });
+  for (const [index, [nameEn, nameAr]] of departments.entries())
+    await db.$transaction(async (tx) => {
+      const taken = await tx.department.findFirst({
+        where: { OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }] },
+        select: { id: true },
+      });
+      if (taken) return;
+      const { id } = await tx.department.create({
+        data: { nameEn, nameAr, sortOrder: index + 1 },
+        select: { id: true },
+      });
+      await audit(tx, hr.id, 'hr.department.created', id);
     });
 }
 seed().finally(() => db.$disconnect());
