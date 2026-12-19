@@ -24,7 +24,8 @@ const hire = {
   confirmed: true,
   fullName: 'مريم علي',
   birthDate: '1998-06-17',
-  department: 'QA',
+  // Set in beforeAll to the "QA" department (§4: a hire points at a shown department).
+  departmentId: '',
   jobTitle: 'Inspector',
   startDate: '2026-12-01',
   nationalId: '00000000000001',
@@ -38,6 +39,13 @@ const pay = () => ({
   additions: [line(30000), line(20000)],
   deductions: [line(12550)],
 });
+// Synthetic departments written straight to the table (§4), by English name.
+const departments: Record<string, { id: string; nameEn: string; nameAr: string }> = {};
+const department = async (nameEn: string, nameAr: string = nameEn) =>
+  (departments[nameEn] = await db.department.create({
+    data: { nameEn, nameAr, sortOrder: Object.keys(departments).length + 1 },
+    select: { id: true, nameEn: true, nameAr: true },
+  }));
 const post = (data: object, key: string = randomUUID()) =>
   api.post(people).set('Idempotency-Key', key).send(data);
 beforeAll(async () => {
@@ -75,6 +83,11 @@ beforeAll(async () => {
       hr = agent;
     } else payroll = agent;
   }
+  await department('QA', 'الجودة');
+  await department('Embroidery', 'التطريز');
+  await department('Sewing', 'الخياطة');
+  await department('خط ٢');
+  hire.departmentId = departments.QA.id;
   const initial = await post({ ...hire, nationalId: '00000000000000' }).expect(201);
   employeeId = initial.body.data.id;
 });
@@ -411,7 +424,7 @@ describe('ID card back scans', () => {
         fullName: 'Hana Duplicate Fixture',
         nationalId: '29806170104564',
         birthDate: new Date('1998-06-17'),
-        department: 'Embroidery',
+        departmentId: departments.Embroidery.id,
         jobTitle: 'Supervisor',
         startDate: new Date('2025-03-01'),
         createdBy: other,
@@ -609,7 +622,13 @@ test('HR directory preserves literal Arabic digits in employee names, department
   const created = await hr
     .post(people)
     .set('Idempotency-Key', randomUUID())
-    .send({ ...hire, ...fields, nationalId: '00000000009013' })
+    .send({
+      ...hire,
+      fullName: fields.fullName,
+      jobTitle: fields.jobTitle,
+      departmentId: departments['خط ٢'].id,
+      nationalId: '00000000009013',
+    })
     .expect(201);
   const rules = Object.entries(fields).map(([field, value]) => ({
     field,
@@ -706,7 +725,12 @@ test('HR search accepts twelve full lists of long Arabic names together', async 
 
 describe('payroll employee lookup', () => {
   const lookup = route + '/hr/payroll/employees';
-  type Option = { id: string; code: string; fullName: string; department: string };
+  type Option = {
+    id: string;
+    code: string;
+    fullName: string;
+    department: { id: string; nameEn: string; nameAr: string };
+  };
   let none: typeof api, mona: Option, arabic: Option, future: Option;
   const ahmeds: Option[] = [];
   // Synthetic fixtures written straight to the table so each one's code is the next in sequence.
@@ -720,14 +744,19 @@ describe('payroll employee lookup', () => {
         fullName,
         nationalId,
         birthDate: new Date('1990-01-01'),
-        department: extra.department ?? 'Sewing',
+        departmentId: departments[extra.department ?? 'Sewing'].id,
         jobTitle: extra.jobTitle ?? 'Machinist',
         startDate: new Date(extra.startDate ?? '2026-11-01'),
         createdBy: operator,
         requestKey: randomUUID(),
         fingerprint: 'fixture',
       },
-      select: { id: true, code: true, fullName: true, department: true },
+      select: {
+        id: true,
+        code: true,
+        fullName: true,
+        department: { select: { id: true, nameEn: true, nameAr: true } },
+      },
     });
   const find = (query: string) => payroll.get(lookup + query);
   const number = (code: string) => Number(code.slice(4));
@@ -740,7 +769,7 @@ describe('payroll employee lookup', () => {
   };
   beforeAll(async () => {
     mona = await fixture('Mona Adel Farouk', '29001011234567');
-    arabic = await fixture('منى عادل فاروق', '29105051111111', { department: 'التطريز' });
+    arabic = await fixture('منى عادل فاروق', '29105051111111', { department: 'Embroidery' });
     future = await fixture('Future Starter Lookup', '29202021111111', { startDate: '2027-03-01' });
     for (let i = 1; i <= 23; i++)
       ahmeds.push(await fixture(`Ahmed Lookup ${i}`, '300000000000' + String(i).padStart(2, '0')));
@@ -775,7 +804,11 @@ describe('payroll employee lookup', () => {
       });
       expect(body.data).toHaveLength(1);
       expect(Object.keys(body.data[0]).sort()).toEqual(['code', 'department', 'fullName', 'id']);
-      expect(body.data[0]).toEqual({ ...mona, fullName: 'Mona Adel Farouk', department: 'Sewing' });
+      expect(body.data[0]).toEqual({
+        ...mona,
+        fullName: 'Mona Adel Farouk',
+        department: { id: departments.Sewing.id, nameEn: 'Sewing', nameAr: 'الخياطة' },
+      });
       const text = JSON.stringify(body);
       for (const leak of [
         '29001011234567',
@@ -1005,7 +1038,7 @@ describe('search_fold (SQL) equals searchKey (JS)', () => {
         fullName: '  Abdel  Rahman عَبْد الرَّحمٰن ',
         nationalId: '29505051111119',
         birthDate: new Date('1995-05-05'),
-        department: 'Sewing',
+        departmentId: departments.Sewing.id,
         jobTitle: 'Machinist',
         startDate: new Date('2026-11-01'),
         createdBy: operator,
@@ -1034,5 +1067,241 @@ describe('search_fold (SQL) equals searchKey (JS)', () => {
     const [row] = await db.$queryRaw<{ volatility: string }[]>`
       SELECT provolatile AS volatility FROM pg_proc WHERE proname = 'search_fold'`;
     expect(row.volatility).toBe('i');
+  });
+});
+
+// §4 Departments: HR's list. Synthetic names only.
+describe('departments list', () => {
+  const list = route + '/hr/departments';
+  const audits = (recordId: string, action: string) =>
+    db.audit.count({ where: { recordId, action } });
+  const hireInto = (departmentId: string, nationalId: string, key: string = randomUUID()) =>
+    hr
+      .post(people)
+      .set('Idempotency-Key', key)
+      .send({ ...hire, fullName: 'Department Fixture ' + nationalId, departmentId, nationalId });
+
+  test('D1 HR adds a department: both names trimmed, shown, last in order, audited', async () => {
+    const before = (await hr.get(list).expect(200)).body.data as { sortOrder: number }[];
+    const res = await hr.post(list).send({ nameEn: '  Cutting ', nameAr: ' القص ' }).expect(201);
+    const item = res.body.data;
+    expect(Object.keys(item).sort()).toEqual(['id', 'isActive', 'nameAr', 'nameEn', 'sortOrder']);
+    expect(item).toMatchObject({ nameEn: 'Cutting', nameAr: 'القص', isActive: true });
+    expect(item.sortOrder).toBe(Math.max(0, ...before.map((d) => d.sortOrder)) + 1);
+    expect(await audits(item.id, 'hr.department.created')).toBe(1);
+    const all = (await hr.get(list).expect(200)).body;
+    expect(all.meta).toBeUndefined();
+    expect(all.data.at(-1)).toEqual(item);
+    const page = (await hr.get(list + '?q=' + encodeURIComponent('cutt')).expect(200)).body;
+    expect(page.meta).toMatchObject({ total: 1, page: 1, limit: 20 });
+    expect(page.data).toEqual([item]);
+    const arabicPage = await hr.get(list + '?q=' + encodeURIComponent('الْقَص') + '&limit=5');
+    expect(arabicPage.body.data).toEqual([item]);
+  });
+
+  test('D2 names are unique per language after the fold, across shown and hidden departments', async () => {
+    const taken = (await hr.post(list).send({ nameEn: 'Finishing', nameAr: 'التشطيب' }).expect(201))
+      .body.data;
+    const clash = async (body: object, code: string) =>
+      expect((await hr.post(list).send(body).expect(409)).body.error).toBe(code);
+    await clash({ nameEn: '  FINISHING ', nameAr: 'جديد' }, 'DEPARTMENT_NAME_EN_TAKEN');
+    await clash({ nameEn: 'Brand new', nameAr: 'التَّشْطِيب' }, 'DEPARTMENT_NAME_AR_TAKEN');
+    // Same text in the other language is no clash: each language is compared on its own.
+    await hr.post(list).send({ nameEn: 'التشطيب', nameAr: 'Finishing' }).expect(201);
+    await hr
+      .patch(list + '/' + taken.id)
+      .send({ isActive: false })
+      .expect(200);
+    await clash({ nameEn: 'finishing', nameAr: 'جديد ٢' }, 'DEPARTMENT_NAME_EN_TAKEN');
+    const other = (await hr.post(list).send({ nameEn: 'Dyeing', nameAr: 'الصباغة' }).expect(201))
+      .body.data;
+    const rename = await hr
+      .patch(list + '/' + other.id)
+      .send({ nameAr: 'التشطيب' })
+      .expect(409);
+    expect(rename.body.error).toBe('DEPARTMENT_NAME_AR_TAKEN');
+    // Renaming to its own name in another case is no clash.
+    await hr
+      .patch(list + '/' + other.id)
+      .send({ nameEn: 'DYEING' })
+      .expect(200);
+    expect(
+      await db.department.count({
+        where: { nameEn: { equals: 'finishing', mode: 'insensitive' } },
+      }),
+    ).toBe(1);
+  });
+
+  test('D2 names are required, trimmed and at most 100 characters', async () => {
+    for (const body of [
+      { nameEn: '   ', nameAr: 'اسم' },
+      { nameEn: 'Name' },
+      { nameEn: 'Name', nameAr: '' },
+      { nameEn: 'a'.repeat(101), nameAr: 'اسم' },
+      { nameEn: 'Name', nameAr: null },
+      { nameEn: '\u200b', nameAr: 'اسم صفري' },
+      { nameEn: 'Name', nameAr: 'اسم', isActive: false },
+      { nameEn: 'Name', nameAr: 'اسم', sortOrder: -1 },
+    ])
+      expect((await hr.post(list).send(body).expect(400)).body.error).toBe('INVALID_INPUT');
+    const longest = await hr
+      .post(list)
+      .send({ nameEn: 'L'.repeat(100), nameAr: 'ل'.repeat(100) })
+      .expect(201);
+    for (const body of [{ nameEn: '' }, { nameAr: null }, { isActive: 'no' }, { id: randomUUID() }])
+      await hr
+        .patch(list + '/' + longest.body.data.id)
+        .send(body)
+        .expect(400);
+  });
+
+  test('D3 a rename shows on every employee at once; a save that changes nothing is not audited', async () => {
+    const dept = (await hr.post(list).send({ nameEn: 'Ironing', nameAr: 'الكي' }).expect(201)).body
+      .data;
+    const created = (await hireInto(dept.id, '00000000007001').expect(201)).body.data;
+    expect(created.department).toEqual({ id: dept.id, nameEn: 'Ironing', nameAr: 'الكي' });
+    await hr
+      .patch(list + '/' + dept.id)
+      .send({ nameEn: 'Pressing', nameAr: 'الكَيّ والتغليف' })
+      .expect(200);
+    const renamed = { id: dept.id, nameEn: 'Pressing', nameAr: 'الكَيّ والتغليف' };
+    expect((await hr.get(people + '/' + created.id).expect(200)).body.data.department).toEqual(
+      renamed,
+    );
+    const card = await hr
+      .post(people + '/search')
+      .send({
+        match: 'all',
+        rules: [{ field: 'nationalId', condition: 'equals', values: ['00000000007001'] }],
+      })
+      .expect(200);
+    expect(card.body.data[0].department).toEqual(renamed);
+    const option = await payroll
+      .get(route + '/hr/payroll/employees?q=' + encodeURIComponent(created.code))
+      .expect(200);
+    expect(option.body.data).toEqual([
+      { id: created.id, code: created.code, fullName: created.fullName, department: renamed },
+    ]);
+    expect(await audits(dept.id, 'hr.department.updated')).toBe(1);
+    await hr
+      .patch(list + '/' + dept.id)
+      .send({ nameEn: 'Pressing', isActive: true })
+      .expect(200);
+    expect(await audits(dept.id, 'hr.department.updated')).toBe(1);
+    // The directory's department filter matches either name, folded.
+    for (const value of ['pressing', 'الكي والتغليف'])
+      expect(
+        (
+          await hr
+            .post(people + '/search')
+            .send({
+              match: 'all',
+              rules: [
+                { field: 'department', condition: 'equals', values: [value] },
+                { field: 'nationalId', condition: 'equals', values: ['00000000007001'] },
+              ],
+            })
+            .expect(200)
+        ).body.meta.total,
+      ).toBe(1);
+  });
+
+  test('D4 a hidden department cannot be chosen for a hire; employees who have it keep it', async () => {
+    const dept = (await hr.post(list).send({ nameEn: 'Knitting', nameAr: 'التريكو' }).expect(201))
+      .body.data;
+    const key = randomUUID();
+    const kept = (await hireInto(dept.id, '00000000007002', key).expect(201)).body.data;
+    const hidden = await hr
+      .patch(list + '/' + dept.id)
+      .send({ isActive: false })
+      .expect(200);
+    expect(hidden.body.data).toMatchObject({ id: dept.id, isActive: false });
+    const refused = await hireInto(dept.id, '00000000007003').expect(400);
+    expect(refused.body.error).toBe('DEPARTMENT_HIDDEN');
+    expect(await db.employee.count({ where: { nationalId: '00000000007003' } })).toBe(0);
+    // A retry of the hire made before the department was hidden still replays.
+    expect((await hireInto(dept.id, '00000000007002', key).expect(201)).body.data.id).toBe(kept.id);
+    expect((await hr.get(people + '/' + kept.id).expect(200)).body.data.department).toEqual({
+      id: dept.id,
+      nameEn: 'Knitting',
+      nameAr: 'التريكو',
+    });
+    const shown = (await hr.get(list).expect(200)).body.data as { id: string }[];
+    expect(shown.map((d) => d.id)).not.toContain(dept.id);
+    const all = (await hr.get(list + '?includeHidden=true').expect(200)).body.data as {
+      id: string;
+    }[];
+    expect(all.map((d) => d.id)).toContain(dept.id);
+    const missing = await hireInto(randomUUID(), '00000000007004').expect(400);
+    expect(missing.body.error).toBe('DEPARTMENT_NOT_FOUND');
+    await hireInto('not-a-uuid', '00000000007004').expect(400);
+    await hr
+      .patch(list + '/' + dept.id)
+      .send({ isActive: true })
+      .expect(200);
+    await hireInto(dept.id, '00000000007003').expect(201);
+  });
+
+  test('D5 a department is never deleted, and an unknown one is 404', async () => {
+    const dept = (await hr.post(list).send({ nameEn: 'Laundry', nameAr: 'الغسيل' }).expect(201))
+      .body.data;
+    await hr.delete(list + '/' + dept.id).expect(404);
+    await api.delete(list + '/' + dept.id).expect(404);
+    expect(await db.department.count({ where: { id: dept.id } })).toBe(1);
+    await hr
+      .patch(list + '/' + randomUUID())
+      .send({ nameEn: 'Ghost' })
+      .expect(404);
+    await hr
+      .patch(list + '/not-a-uuid')
+      .send({ nameEn: 'Ghost' })
+      .expect(400);
+    // An employee holds its department: the database refuses deleting one in use.
+    await expect(db.department.delete({ where: { id: departments.QA.id } })).rejects.toThrow();
+  });
+
+  test('D6 only HR access manages departments; payroll-only and anonymous are refused', async () => {
+    const dept = (await hr.post(list).send({ nameEn: 'Printing', nameAr: 'الطباعة' }).expect(201))
+      .body.data;
+    const anon = request(app.getHttpServer());
+    for (const res of [
+      await anon.get(list).expect(401),
+      await anon.post(list).send({ nameEn: 'X', nameAr: 'س' }).expect(401),
+    ])
+      expect(res.body.error).toBe('SESSION_REQUIRED');
+    for (const res of [
+      await payroll.get(list).expect(403),
+      await payroll.get(list + '?includeHidden=true&page=1').expect(403),
+      await payroll.post(list).send({ nameEn: 'Payroll dept', nameAr: 'قسم الرواتب' }).expect(403),
+      await payroll
+        .patch(list + '/' + dept.id)
+        .send({ isActive: false })
+        .expect(403),
+    ]) {
+      expect(res.body.error).toBe('FORBIDDEN');
+      expect(JSON.stringify(res.body)).not.toContain('Printing');
+    }
+    expect(await db.department.count({ where: { nameEn: 'Payroll dept' } })).toBe(0);
+    expect((await db.department.findUnique({ where: { id: dept.id } }))?.isActive).toBe(true);
+  });
+
+  test('D7 page mode pages in order and refuses out-of-range values', async () => {
+    const first = (await hr.get(list + '?includeHidden=true&page=1&limit=2').expect(200)).body;
+    const second = (await hr.get(list + '?includeHidden=true&page=2&limit=2').expect(200)).body;
+    expect(first.meta).toMatchObject({ page: 1, limit: 2, hasNextPage: true });
+    expect(second.meta.total).toBe(first.meta.total);
+    const whole = (await hr.get(list + '?includeHidden=true').expect(200)).body.data;
+    // The pages are the whole list's first four, in its order (position, then English name).
+    expect([...first.data, ...second.data]).toEqual(whole.slice(0, 4));
+    const positions = whole.map((d: { sortOrder: number }) => d.sortOrder);
+    expect(positions).toEqual([...positions].sort((a: number, b: number) => a - b));
+    for (const query of [
+      '?page=0',
+      '?limit=101',
+      '?limit=abc',
+      '?includeHidden=yes',
+      '?q=' + 'q'.repeat(101),
+    ])
+      await hr.get(list + query).expect(400);
   });
 });
