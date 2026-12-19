@@ -1,6 +1,11 @@
 import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
 import sharp from 'sharp';
 import request from 'supertest';
@@ -1341,5 +1346,113 @@ describe('departments list', () => {
       '?q=' + 'q'.repeat(101),
     ])
       await hr.get(list + query).expect(400);
+  });
+});
+
+describe('departments list: ordering and the migration', () => {
+  test('D8 departments at the same position are ordered by English name', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const names = [`Zeta ${tag}`, `Alpha ${tag}`, `Mid ${tag}`];
+    for (const nameEn of names)
+      await hr
+        .post(route + '/hr/departments')
+        .send({ nameEn, nameAr: `${nameEn} ع`, sortOrder: 9000 })
+        .expect(201);
+    const whole = (await hr.get(route + '/hr/departments?includeHidden=true').expect(200)).body
+      .data as { nameEn: string; sortOrder: number }[];
+    const mine = whole.filter((d) => d.nameEn.endsWith(tag)).map((d) => d.nameEn);
+    expect(mine).toEqual([`Alpha ${tag}`, `Mid ${tag}`, `Zeta ${tag}`]);
+  });
+
+  test('D9 the migration turns typed departments into one department per fold, trimmed, first spelling wins, every employee linked', async () => {
+    // A fresh schema at the migration before departments, with typed departments, then the
+    // departments migration on top (§4: typed departments became list entries).
+    const schema = 'mig_' + randomUUID().replaceAll('-', '');
+    const url = new URL(process.env.DATABASE_URL!);
+    url.searchParams.set('schema', schema);
+    const source = join(__dirname, '../prisma');
+    const dir = mkdtempSync(join(tmpdir(), 'dept-migration-'));
+    mkdirSync(join(dir, 'migrations'));
+    copyFileSync(join(source, 'schema.prisma'), join(dir, 'schema.prisma'));
+    copyFileSync(
+      join(source, 'migrations/migration_lock.toml'),
+      join(dir, 'migrations/migration_lock.toml'),
+    );
+    const steps = readdirSync(join(source, 'migrations'))
+      .filter((n) => /^\d{12}_/.test(n))
+      .sort();
+    const target = steps.indexOf('202612190001_departments');
+    expect(target).toBeGreaterThan(0);
+    const deploy = (names: string[]) => {
+      for (const name of names)
+        cpSync(join(source, 'migrations', name), join(dir, 'migrations', name), {
+          recursive: true,
+        });
+      execFileSync('prisma', ['migrate', 'deploy', '--schema', join(dir, 'schema.prisma')], {
+        env: { ...process.env, DATABASE_URL: url.href },
+        stdio: 'pipe',
+      });
+    };
+    const old = new PrismaClient({ datasources: { db: { url: url.href } } });
+    try {
+      deploy(steps.slice(0, target));
+      const user = randomUUID();
+      await old.$executeRawUnsafe(
+        `INSERT INTO "User" ("id", "email", "passwordHash", "displayName", "permissions") VALUES ($1::uuid, $2, 'x', 'Migration', ARRAY['hr'])`,
+        user,
+        `migration-${user}@example.test`,
+      );
+      const sewing = ['Sewing', '  sewing ', 'SEWING'];
+      const quality = ['الجودة', 'الجوده'];
+      const typed = [...sewing, ...quality, 'Cutting'];
+      for (const [i, department] of typed.entries())
+        await old.$executeRawUnsafe(
+          `INSERT INTO "Employee" ("id", "fullName", "nationalId", "birthDate", "department", "jobTitle", "startDate", "createdBy", "requestKey", "fingerprint")
+           VALUES ($1::uuid, $2, $3, DATE '1990-01-01', $4, 'Operator', DATE '2026-01-01', $5::uuid, $6::uuid, 'f')`,
+          randomUUID(),
+          `Migration ${i}`,
+          String(29001010100000 + i),
+          department,
+          user,
+          randomUUID(),
+        );
+      // "First spelling in text order" is the database's own order, so ask it rather than assume a collation.
+      const first = async (spellings: string[]) =>
+        (
+          await old.$queryRawUnsafe<{ v: string }[]>(
+            `SELECT min(btrim(v)) AS v FROM unnest($1::text[]) AS v`,
+            spellings,
+          )
+        )[0].v;
+      const [sewingName, qualityName] = [await first(sewing), await first(quality)];
+      expect(sewing.map((v) => v.trim())).toContain(sewingName);
+      deploy([steps[target]]);
+      const made = await old.$queryRawUnsafe<{ nameEn: string; nameAr: string }[]>(
+        `SELECT "nameEn", "nameAr" FROM "Department" ORDER BY "nameEn"`,
+      );
+      // One department per fold, trimmed, the first spelling, with that text as both names.
+      expect(made).toHaveLength(3);
+      expect(made).toEqual(
+        expect.arrayContaining(
+          ['Cutting', sewingName, qualityName].map((name) => ({ nameEn: name, nameAr: name })),
+        ),
+      );
+      const unlinked = await old.$queryRawUnsafe<{ n: number }[]>(
+        `SELECT count(*)::int AS n FROM "Employee" e LEFT JOIN "Department" d ON d."id" = e."departmentId" WHERE d."id" IS NULL`,
+      );
+      expect(unlinked[0].n).toBe(0);
+      const counts = await old.$queryRawUnsafe<{ nameEn: string; n: number }[]>(
+        `SELECT d."nameEn", count(*)::int AS n FROM "Employee" e JOIN "Department" d ON d."id" = e."departmentId" GROUP BY d."nameEn"`,
+      );
+      expect(Object.fromEntries(counts.map((c) => [c.nameEn, c.n]))).toEqual({
+        Cutting: 1,
+        [sewingName]: 3,
+        [qualityName]: 2,
+      });
+    } finally {
+      await old.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await old.$disconnect();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

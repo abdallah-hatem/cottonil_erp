@@ -702,7 +702,7 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
   await expect(chooseBack).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('الرقم القومي (14 رقم)')).toHaveValue(backId);
 
-  await page.getByLabel('القسم').fill('الصباغة');
+  await chooseDepartment(page, 'الخياطة', true);
   await page.getByLabel('المسمى الوظيفي').fill('مشغل ماكينة');
   await page.getByLabel('تاريخ التعيين').fill('2027-01-04');
   await page.getByRole('checkbox').check();
