@@ -13,14 +13,39 @@ export interface Names {
 export type NamesResult = 'saved' | 'takenEn' | 'takenAr' | 'failed';
 
 /**
+ * A list's own fields around the names (a pay item type's kind before them, its default amount
+ * after). `isNew` is false when editing; `disabled` while saving; `valid` gates Save.
+ */
+export interface NamesDialogFields<V extends Names> {
+  before?: (props: NamesFieldProps<V>) => ReactNode;
+  after?: (props: NamesFieldProps<V>) => ReactNode;
+  valid?: (value: V) => boolean;
+}
+export interface NamesFieldProps<V extends Names> {
+  value: V;
+  set: (patch: Partial<V>) => void;
+  isNew: boolean;
+  disabled: boolean;
+  /** A prefix for field ids, unique per dialog. */
+  id: string;
+}
+
+/** The value as it would be saved: both names trimmed, the list's own fields as they are. */
+function cleaned<V extends Names>(value: V): V {
+  return { ...value, nameEn: value.nameEn.trim(), nameAr: value.nameAr.trim() };
+}
+
+/**
  * Add or rename an item of a managed list (§4): English and Arabic names, both required, each up to
- * 100 characters after trimming, with a counter. Save stays off until something changed and both
+ * 100 characters after trimming, with a counter, plus the list's own `fields`. Save stays off until something changed and both
  * names are filled; it shows busy and cannot fire twice. A name another item already has is shown
  * under its field. Mount with a `key` per item so the fields start from that item.
  */
-export function NamesDialog({
+export function NamesDialog<V extends Names = Names>({
   title,
   initial,
+  blank,
+  fields,
   placeholders,
   submitLabel,
   takenText,
@@ -28,27 +53,43 @@ export function NamesDialog({
   onClose,
 }: {
   title: ReactNode;
-  initial?: Names;
+  /** The item being edited; without it the dialog adds a new one starting from `blank`. */
+  initial?: V;
+  blank?: V;
+  fields?: NamesDialogFields<V>;
   placeholders: { en: string; ar: string };
   submitLabel: string;
   /** "Another department already has this name." */
   takenText: string;
-  onSubmit: (names: Names) => Promise<NamesResult>;
+  onSubmit: (value: V) => Promise<NamesResult>;
   onClose: () => void;
 }) {
   const { ar, t } = useText();
   const id = useId();
   const busy = useRef(false);
-  const [names, setNames] = useState<Names>(initial ?? { nameEn: '', nameAr: '' });
+  const [names, setNames] = useState<V>(initial ?? blank ?? ({ nameEn: '', nameAr: '' } as V));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Exclude<NamesResult, 'saved'> | null>(null);
-  const clean = { nameEn: names.nameEn.trim(), nameAr: names.nameAr.trim() };
+  const clean = cleaned(names);
+  const start = initial ? cleaned(initial) : null;
   const changed =
-    !initial || clean.nameEn !== initial.nameEn.trim() || clean.nameAr !== initial.nameAr.trim();
+    !start || (Object.keys(clean) as (keyof V)[]).some((key) => clean[key] !== start[key]);
   const valid =
     Boolean(clean.nameEn && clean.nameAr) &&
     clean.nameEn.length <= listNameMax &&
-    clean.nameAr.length <= listNameMax;
+    clean.nameAr.length <= listNameMax &&
+    (fields?.valid?.(clean) ?? true);
+  const set = (patch: Partial<V>) => {
+    setNames((current) => ({ ...current, ...patch }));
+    if (error) setError(null);
+  };
+  const fieldProps: NamesFieldProps<V> = {
+    value: names,
+    set,
+    isNew: !initial,
+    disabled: saving,
+    id,
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,7 +107,7 @@ export function NamesDialog({
     }
   }
 
-  const field = (key: keyof Names, lang: 'en' | 'ar') => {
+  const field = (key: 'nameEn' | 'nameAr', lang: 'en' | 'ar') => {
     const taken = error === (lang === 'en' ? 'takenEn' : 'takenAr');
     const length = names[key].trim().length;
     return (
@@ -98,10 +139,7 @@ export function NamesDialog({
           aria-invalid={taken || length > listNameMax || undefined}
           aria-describedby={taken ? `${id}-${key}-error` : undefined}
           value={names[key]}
-          onChange={(e) => {
-            setNames({ ...names, [key]: e.target.value });
-            if (error) setError(null);
-          }}
+          onChange={(e) => set({ [key]: e.target.value } as Partial<V>)}
         />
         {taken ? (
           <p id={`${id}-${key}-error`} className="ndError" role="alert">
@@ -128,8 +166,10 @@ export function NamesDialog({
             </Dialog.Close>
           </div>
           <form id={id} className="ndBody scrollbar-clean" onSubmit={submit} noValidate>
+            {fields?.before?.(fieldProps)}
             {field('nameEn', 'en')}
             {field('nameAr', 'ar')}
+            {fields?.after?.(fieldProps)}
             {error === 'failed' ? (
               <div role="alert" className="nhAlert">
                 {t('Could not save. Please retry.', 'تعذر الحفظ. حاول مرة أخرى.')}

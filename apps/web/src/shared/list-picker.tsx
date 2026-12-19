@@ -5,14 +5,14 @@ import { localName, useText } from './locale';
 import { SearchPicker, type SearchPickerCopy } from './search-picker';
 
 /**
- * Picks one shown item of a managed list (§4) — a new hire's department. The server searches the
+ * Picks one shown item of a managed list (§4) — a new hire's department, a preview line's type. The server searches the
  * list by either name (`GET <path>?q=&limit=20`, shown items only); each row reads in the current
  * language. `emptyBody` says where the list is kept (e.g. a link to the Departments screen).
  */
-export function ListPicker(props: {
+export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
   path: string;
-  value: ListItemRef | null;
-  onChange: (next: ListItemRef) => void;
+  value: T | null;
+  onChange: (next: T) => void;
   copy: Omit<SearchPickerCopy, 'emptyBody'> & { emptyBody: ReactNode };
   placeholder: string;
   searchPlaceholder: string;
@@ -23,7 +23,7 @@ export function ListPicker(props: {
 }) {
   const { ar } = useText();
   return (
-    <SearchPicker
+    <SearchPicker<T>
       {...props}
       render={(item) => (
         <span className="epName">

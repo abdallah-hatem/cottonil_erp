@@ -32,7 +32,7 @@ export interface SearchPickerCopy {
 }
 
 export interface SearchPickerProps<T extends { id: string }> {
-  /** API path searched with `q` and `limit`, e.g. `hr/payroll/employees`. */
+  /** API path searched with `q` and `limit`, e.g. `hr/payroll/employees` (may carry its own query). */
   path: string;
   value: T | null;
   onChange: (next: T) => void;
@@ -84,7 +84,7 @@ export function SearchPicker<T extends { id: string }>({
     const timer = window.setTimeout(
       () => {
         const params = new URLSearchParams({ q, limit: String(LIMIT) });
-        api<T[]>(`${path}?${params}`, undefined, controller.signal)
+        api<T[]>(`${path}${path.includes('?') ? '&' : '?'}${params}`, undefined, controller.signal)
           .then((res) => {
             if (controller.signal.aborted) return;
             const options = Array.isArray(res.data) ? res.data : [];
