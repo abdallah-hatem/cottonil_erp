@@ -1082,7 +1082,9 @@ describe('departments list', () => {
       .send({ ...hire, fullName: 'Department Fixture ' + nationalId, departmentId, nationalId });
 
   test('D1 HR adds a department: both names trimmed, shown, last in order, audited', async () => {
-    const before = (await hr.get(list).expect(200)).body.data as { sortOrder: number }[];
+    const before = (await hr.get(list + '?includeHidden=true').expect(200)).body.data as {
+      sortOrder: number;
+    }[];
     const res = await hr.post(list).send({ nameEn: '  Cutting ', nameAr: ' القص ' }).expect(201);
     const item = res.body.data;
     expect(Object.keys(item).sort()).toEqual(['id', 'isActive', 'nameAr', 'nameEn', 'sortOrder']);
