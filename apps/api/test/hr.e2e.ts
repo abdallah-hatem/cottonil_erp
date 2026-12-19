@@ -1623,8 +1623,14 @@ describe('pay item types list', () => {
     }
     expect(await db.payItemType.count({ where: { nameEn: 'HR type' } })).toBe(0);
     expect((await db.payItemType.findUnique({ where: { id: type.id } }))?.isActive).toBe(true);
-    // Both grants together work, as payroll does.
-    await api.get(list).expect(200);
+    // Both grants together work, as payroll does. (The shared demo agent signed out in an
+    // earlier session test, so sign the demo operator in afresh.)
+    const demo = request.agent(app.getHttpServer());
+    await demo
+      .post(route + '/auth/login')
+      .send({ email: 'demo@cottonil.example', password })
+      .expect(200);
+    await demo.get(list).expect(200);
   });
 });
 
