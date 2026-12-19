@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { submitSignIn } from './support/sign-in';
+import { departmentId } from './support/departments';
 async function signIn(page: Page) {
   await page.goto('/');
   await page.getByLabel('Email').fill('hr@cottonil.example');
@@ -22,7 +23,7 @@ test('signing out clears a full profile in another tab', async ({ page, context 
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Second Tab Sample',
-      department: 'Quality',
+      departmentId: await departmentId(page.request, 'Quality'),
       jobTitle: 'Inspector',
       startDate: '2025-01-01',
       birthDate: '1996-02-03',

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { submitSignIn } from './support/sign-in';
+import { departmentId } from './support/departments';
 
 const employees = '/api/v1/hr/employees';
 const nationalId = (group: string, index: number) => group + String(1234567810 + index);
@@ -18,13 +19,16 @@ async function signIn(page: Page) {
 }
 
 async function seed(page: Page, group: string, count: number) {
+  // Hires point at departments (§4): this group's own, and the seeded Packing.
+  const spinning = await departmentId(page.request, 'Spinning ' + group, 'الغزل ' + group);
+  const packing = await departmentId(page.request, 'Packing');
   for (let i = 0; i < count; i++) {
     const result = await page.request.post(employees, {
       headers: { 'Idempotency-Key': randomUUID() },
       data: {
         fullName: name(group, i),
         nationalId: nationalId(group, i),
-        department: i < 2 ? 'Spinning ' + group : 'Packing',
+        departmentId: i < 2 ? spinning : packing,
         jobTitle: i === 1 ? 'Supervisor' : 'Spinner ' + group,
         birthDate: '1990-05-15',
         startDate: '2025-06-01',

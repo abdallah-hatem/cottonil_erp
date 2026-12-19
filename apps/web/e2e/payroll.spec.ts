@@ -2,6 +2,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
 import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
+import { departmentId } from './support/departments';
 
 /*
  * Pay preview screen (Option B · Split Calculator). Scenarios: docs/specs/2026-12-17-payroll-
@@ -98,7 +99,7 @@ async function hire(page: Page, fullName: string): Promise<Hire> {
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName,
-      department: 'Sewing',
+      departmentId: await departmentId(page.request, 'Sewing'),
       jobTitle: 'Machinist',
       startDate: '2026-11-01',
       birthDate: '1990-01-01',
