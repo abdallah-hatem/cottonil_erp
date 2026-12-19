@@ -92,6 +92,37 @@ model Department {
   @@index([sortOrder, nameEn])
 }
 
+// ── hr ──
+/// Whether a pay item type adds to or deducts from pay (§4).
+enum PayItemKind {
+  ADDITION
+  DEDUCTION
+}
+
+/// A pay addition or deduction type payroll maintains (§4). Never deleted: `isActive: false` hides
+/// it from new preview lines. The kind never changes after it is created.
+model PayItemType {
+  id            String      @id @default(uuid()) @db.Uuid
+  kind          PayItemKind
+  nameEn        String
+  nameAr        String
+  /// Piastres, 0 to the preview's line limit (Number.MAX_SAFE_INTEGER), or null for no default.
+  defaultAmount BigInt?
+  sortOrder     Int
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language within a
+  /// kind (§4). Read-only, never written or returned by the app.
+  foldEn String? @default(dbgenerated()) @map("fold_en")
+  foldAr String? @default(dbgenerated()) @map("fold_ar")
+
+  @@unique([kind, foldEn], map: "PayItemType_kind_fold_en_key")
+  @@unique([kind, foldAr], map: "PayItemType_kind_fold_ar_key")
+  @@index([sortOrder, nameEn])
+}
+
 // ── core ──
 model Audit {
   id        String   @id @default(uuid()) @db.Uuid

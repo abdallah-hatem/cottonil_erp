@@ -61,7 +61,7 @@ export interface ScanResult {
   fields: Suggestion[];
 }
 /**
- * One item of a managed lookup list (§4): departments now, pay addition / deduction types next.
+ * One item of a managed lookup list (§4): departments, and pay addition / deduction types.
  * Both names are required, ≤ `listNameMax` characters, unique per language after the §3 fold.
  * Never deleted — `isActive: false` hides it from new choices.
  */
@@ -114,10 +114,38 @@ export interface PayrollEmployeeOption {
   fullName: string;
   department: DepartmentRef;
 }
+/** Rows per adjustment list in the preview (§3). */
+export const payLinesMax = 100;
+/** The largest amount of one preview line, and of a pay item type's default (§3, §4). */
+export const payLineAmountMax: Piastres = Number.MAX_SAFE_INTEGER;
+/** Whether a pay item type adds to or deducts from pay (§4). Fixed when the type is created. */
+export type PayItemKind = 'ADDITION' | 'DEDUCTION';
+export const payItemKinds: readonly PayItemKind[] = ['ADDITION', 'DEDUCTION'];
+/**
+ * A pay addition or deduction type (§4) that payroll keeps: named in both languages (unique within
+ * its kind), with an optional default amount the preview fills when the type is chosen.
+ */
+export interface PayItemType extends ListItem {
+  kind: PayItemKind;
+  /** Piastres, or `null` when choosing the type leaves the amount empty. */
+  defaultAmount: Piastres | null;
+}
+/** `POST /hr/payroll/item-types`. */
+export interface PayItemTypeInput extends ListItemInput {
+  kind: PayItemKind;
+  defaultAmount?: Piastres | null;
+}
+/** `PATCH /hr/payroll/item-types/:id`: never the kind; `defaultAmount: null` clears it. */
+export interface PayItemTypeUpdate extends ListItemUpdate {
+  defaultAmount?: Piastres | null;
+}
+/** One preview line: a shown type of the line's kind (§4) and an amount. */
 export interface Adjustment {
-  label: string;
+  typeId: Uuid;
   amount: Piastres;
 }
+/** A preview line as the answer echoes it, with its type's names for display. */
+export interface PreviewLine extends Adjustment, Pick<ListItemRef, 'nameEn' | 'nameAr'> {}
 export interface PreviewInput {
   employeeId: Uuid;
   month: Month;
@@ -127,6 +155,8 @@ export interface PreviewInput {
 }
 export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> {
   currency: 'EGP';
+  additions: PreviewLine[];
+  deductions: PreviewLine[];
   totalAdditions: Piastres;
   totalDeductions: Piastres;
   net: Piastres;

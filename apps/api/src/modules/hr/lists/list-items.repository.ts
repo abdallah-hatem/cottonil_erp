@@ -1,72 +1,92 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { ListItem, ListItemUpdate, Paginated } from '@cottonil/shared';
+import type { ListItem, ListItemInput, ListItemUpdate, Paginated } from '@cottonil/shared';
 import { searchKey } from '@cottonil/shared';
 import { audit } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import { literal } from '../employees/employee-search';
 import { assertSelectable, changes, listItemSelect, nameKeys, nameTaken } from './list-names.pure';
 
-type Fold = string | { contains: string };
-interface ListWhere {
-  id?: string | { not: string };
-  isActive?: boolean;
-  OR?: ({ foldEn: Fold } | { foldAr: Fold })[];
-}
-type Select = typeof listItemSelect;
-/** The part of a list model's Prisma delegate used here (Department, and the next lists). */
+type Row = Record<string, unknown>;
+type Where = Record<string, unknown>;
+type Select = Record<string, true>;
+/** The part of a list model's Prisma delegate used here (Department, PayItemType). */
 interface ListDelegate {
   findMany(args: {
-    where: ListWhere;
+    where: Where;
     orderBy: object[];
     select: Select;
     take?: number;
     skip?: number;
-  }): Promise<ListItem[]>;
-  count(args: { where: ListWhere }): Promise<number>;
-  findUnique(args: { where: { id: string }; select: Select }): Promise<ListItem | null>;
-  findFirst(args: { where: ListWhere; select: Select }): Promise<ListItem | null>;
+  }): Promise<Row[]>;
+  count(args: { where: Where }): Promise<number>;
+  findUnique(args: { where: { id: string }; select: Select }): Promise<Row | null>;
+  findFirst(args: { where: Where; select: Select }): Promise<Row | null>;
   aggregate(args: { _max: { sortOrder: true } }): Promise<{ _max: { sortOrder: number | null } }>;
-  create(args: {
-    data: { nameEn: string; nameAr: string; sortOrder: number };
-    select: Select;
-  }): Promise<ListItem>;
-  update(args: { where: { id: string }; data: ListItemUpdate; select: Select }): Promise<ListItem>;
+  create(args: { data: Row; select: Select }): Promise<Row>;
+  update(args: { where: { id: string }; data: Row; select: Select }): Promise<Row>;
 }
 type Client = DatabaseService | Prisma.TransactionClient;
+
+/** What makes one list differ from another; departments need only the first three. */
+export interface ListConfig<T extends ListItem> {
+  /** The model's delegate on a client (`(c) => c.department`). */
+  delegate: (client: Client) => unknown;
+  /** Audit action prefix: `hr.department` → `hr.department.created`. */
+  audit: string;
+  /** Error-code prefix: `DEPARTMENT` → `DEPARTMENT_NAME_EN_TAKEN`. */
+  code: string;
+  /** Columns beyond `ListItem`'s that reach a response (a pay item type's kind and default). */
+  select?: Select;
+  /** Columns a name is unique within (a pay item type's kind); without it, the whole list. */
+  uniqueWithin?: readonly string[];
+  /** A row as the API returns it (BigInt piastres → number). */
+  toItem?: (row: Row) => T;
+  /** Fields as the database stores them (number piastres → BigInt). */
+  toData?: (data: Row) => Row;
+}
 
 /** Ordered by position, then English name (§4); the id keeps pages stable. */
 const order = [{ sortOrder: 'asc' }, { nameEn: 'asc' }, { id: 'asc' }];
 
 /**
- * One managed list (§4) — departments now, pay addition / deduction types next. A subclass names its
- * model's delegate, its audit action prefix (`hr.department` → `hr.department.created`) and its
- * error-code prefix (`DEPARTMENT`). Names are unique per language after the §3 fold, across shown
- * and hidden items; the database's unique `fold_en` / `fold_ar` indexes are the last word, the
+ * One managed list (§4) — departments, pay addition / deduction types. A subclass gives its
+ * `ListConfig`. Names are unique per language after the §3 fold (within `uniqueWithin`), across
+ * shown and hidden items; the database's unique `fold_en` / `fold_ar` indexes are the last word, the
  * check here names the language. Writes run under a per-list advisory lock, so the check, the
  * "goes last" position and the write cannot interleave with another write to the same list.
  */
-export abstract class ListItemsRepository {
+export abstract class ListItemsRepository<T extends ListItem = ListItem> {
+  private readonly select: Select;
+
   protected constructor(
     protected readonly db: DatabaseService,
-    private readonly config: {
-      delegate: (client: Client) => unknown;
-      audit: string;
-      code: string;
-    },
-  ) {}
+    private readonly config: ListConfig<T>,
+  ) {
+    this.select = { ...listItemSelect, ...config.select };
+  }
 
-  private list(client: Client = this.db) {
+  protected list(client: Client = this.db) {
     return this.config.delegate(client) as ListDelegate;
   }
 
-  /** The whole list in order (a form's choices). */
-  all(includeHidden: boolean): Promise<ListItem[]> {
-    return this.list().findMany({
-      where: includeHidden ? {} : { isActive: true },
+  protected toItem(row: Row): T {
+    return this.config.toItem ? this.config.toItem(row) : (row as unknown as T);
+  }
+
+  private toData(data: Row): Row {
+    const defined = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+    return this.config.toData ? this.config.toData(defined) : defined;
+  }
+
+  /** The whole list in order (a form's choices), narrowed by `where` (a pay item type's kind). */
+  async all(includeHidden: boolean, where: Where = {}): Promise<T[]> {
+    const rows = await this.list().findMany({
+      where: { ...where, ...(includeHidden ? {} : { isActive: true }) },
       orderBy: order,
-      select: listItemSelect,
+      select: this.select,
     });
+    return rows.map((row) => this.toItem(row));
   }
 
   /** One page in order, searched by either name with the §3 fold. */
@@ -75,10 +95,12 @@ export abstract class ListItemsRepository {
     page: number;
     limit: number;
     q?: string;
-  }): Promise<Paginated<ListItem>> {
+    where?: Where;
+  }): Promise<Paginated<T>> {
     const { includeHidden, page, limit } = query;
     const key = searchKey(query.q ?? '');
-    const where: ListWhere = {
+    const where: Where = {
+      ...query.where,
       ...(includeHidden ? {} : { isActive: true }),
       ...(key
         ? {
@@ -93,7 +115,7 @@ export abstract class ListItemsRepository {
           this.list(tx).findMany({
             where,
             orderBy: order,
-            select: listItemSelect,
+            select: this.select,
             take: limit,
             skip: (page - 1) * limit,
           }),
@@ -106,45 +128,59 @@ export abstract class ListItemsRepository {
       limit,
       hasNextPage: page * limit < total,
       hasPreviousPage: page > 1,
-      data,
+      data: data.map((row) => this.toItem(row)),
     };
   }
 
-  async create(
-    actorId: string,
-    input: { nameEn: string; nameAr: string; sortOrder?: number },
-  ): Promise<ListItem> {
+  /** Adds an item; without a position it goes last. `input` carries the list's own fields too. */
+  async create(actorId: string, input: ListItemInput & Partial<T>): Promise<T> {
     const keys = nameKeys(input);
     return this.write(async (tx) => {
-      await this.refuseTaken(tx, keys);
+      await this.refuseTaken(tx, keys, this.scope(input));
       const sortOrder =
         input.sortOrder ??
         ((await this.list(tx).aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0) + 1;
-      const item = await this.list(tx).create({
-        data: { nameEn: input.nameEn, nameAr: input.nameAr, sortOrder },
-        select: listItemSelect,
-      });
+      const item = this.toItem(
+        await this.list(tx).create({
+          data: this.toData({ ...input, sortOrder } as Row),
+          select: this.select,
+        }),
+      );
       await audit(tx, actorId, `${this.config.audit}.created`, item.id);
       return item;
     });
   }
 
-  /** Rename, reorder, hide or show. A save that changes nothing writes nothing. */
-  async update(actorId: string, id: string, input: ListItemUpdate): Promise<ListItem> {
+  /** Rename, reorder, hide or show (and the list's own fields). A save that changes nothing writes nothing. */
+  async update(actorId: string, id: string, input: ListItemUpdate & Partial<T>): Promise<T> {
     const keys = nameKeys(input);
     return this.write(async (tx) => {
-      const item = await this.list(tx).findUnique({ where: { id }, select: listItemSelect });
-      if (!item) throw new HttpException('NOT_FOUND', 404);
+      const row = await this.list(tx).findUnique({ where: { id }, select: this.select });
+      if (!row) throw new HttpException('NOT_FOUND', 404);
+      const item = this.toItem(row);
       if (!changes(item, input)) return item;
-      await this.refuseTaken(tx, keys, id);
-      const updated = await this.list(tx).update({
-        where: { id },
-        data: input,
-        select: listItemSelect,
-      });
+      await this.refuseTaken(tx, keys, this.scope(item), id);
+      const updated = this.toItem(
+        await this.list(tx).update({
+          where: { id },
+          data: this.toData({ ...input } as Row),
+          select: this.select,
+        }),
+      );
       await audit(tx, actorId, `${this.config.audit}.updated`, id);
       return updated;
     });
+  }
+
+  /** The items with these ids (unknown ids are left out), inside the caller's transaction or not. */
+  async byIds(ids: readonly string[], client: Client = this.db): Promise<T[]> {
+    if (!ids.length) return [];
+    const rows = await this.list(client).findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      orderBy: order,
+      select: this.select,
+    });
+    return rows.map((row) => this.toItem(row));
   }
 
   /**
@@ -152,15 +188,20 @@ export abstract class ListItemsRepository {
    * unknown or hidden (§4).
    */
   async requireSelectable(tx: Prisma.TransactionClient, id: string): Promise<void> {
-    assertSelectable(
-      this.config.code,
-      await this.list(tx).findUnique({ where: { id }, select: listItemSelect }),
-    );
+    const row = await this.list(tx).findUnique({ where: { id }, select: this.select });
+    assertSelectable(this.config.code, row && this.toItem(row));
+  }
+
+  /** The values of `uniqueWithin` on an item: the part of the list its names must be unique in. */
+  private scope(item: object): Where {
+    const values = item as Row;
+    return Object.fromEntries((this.config.uniqueWithin ?? []).map((c) => [c, values[c]]));
   }
 
   private async refuseTaken(
     tx: Prisma.TransactionClient,
     keys: { en?: string; ar?: string },
+    scope: Where,
     id?: string,
   ) {
     for (const language of ['en', 'ar'] as const) {
@@ -168,8 +209,8 @@ export abstract class ListItemsRepository {
       if (key === undefined) continue;
       const fold = language === 'en' ? { foldEn: key } : { foldAr: key };
       const clash = await this.list(tx).findFirst({
-        where: { OR: [fold], ...(id ? { id: { not: id } } : {}) },
-        select: listItemSelect,
+        where: { ...scope, ...fold, ...(id ? { id: { not: id } } : {}) },
+        select: { id: true },
       });
       if (clash) throw nameTaken(this.config.code, language);
     }

@@ -6,7 +6,7 @@ import type { ListItem, Meta } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
 import { Icon } from './icon';
 import { localName, useText } from './locale';
-import { NamesDialog, type Names, type NamesResult } from './names-dialog';
+import { NamesDialog, type Names, type NamesDialogFields, type NamesResult } from './names-dialog';
 import { Pagination, pageSizes, type PageSize } from './pagination';
 
 /** What a managed list's screen says — the rest (columns, actions, paging) is the same for all. */
@@ -26,23 +26,48 @@ export interface ListCopy {
   failed: string;
 }
 
+/** A column a list adds to the shared ones (a pay item type's kind or default amount). */
+export interface ListColumn<T> {
+  key: string;
+  header: string;
+  cell: (item: T) => ReactNode;
+}
+
 /**
- * One managed list (§4) — departments now, pay addition / deduction types next: a page of the list
- * in its order (English name, Arabic name, shown or hidden), Add, and per row Edit and Hide / Show.
- * Nothing is ever deleted. The API pages the list (`?page=&size=` in the URL); the browser only
- * shows that page. `path` is the list's API route, `code` its error-code prefix (`DEPARTMENT`).
+ * What a list's add / edit dialog holds beyond the two names (a pay item type's kind and default
+ * amount): the blank value, an item's value, the extra fields, and the body each save sends.
  */
-export function ListManager({
+export interface ListForm<T, V extends Names> {
+  blank: V;
+  fromItem: (item: T) => V;
+  fields?: NamesDialogFields<V>;
+  /** The request body; by default the whole value. `isNew` is false on edit. */
+  body?: (value: V, isNew: boolean) => object;
+}
+
+/**
+ * One managed list (§4) — departments, pay addition / deduction types: a page of the list in its
+ * order (English name, Arabic name, shown or hidden, plus the list's own columns), Add, and per
+ * row Edit and Hide / Show. Nothing is ever deleted. The API pages the list (`?page=&size=` in the
+ * URL); the browser only shows that page. `path` is the list's API route, `code` its error-code
+ * prefix (`DEPARTMENT`).
+ */
+export function ListManager<T extends ListItem = ListItem, V extends Names = Names>({
   path,
   code,
   copy,
   actions,
+  columns,
+  form,
 }: {
   path: string;
   code: string;
   copy: ListCopy;
   /** Extra header links (e.g. back to Employees). */
   actions?: ReactNode;
+  /** Columns before the names and after them (before the status). */
+  columns?: { leading?: ListColumn<T>[]; trailing?: ListColumn<T>[] };
+  form?: ListForm<T, V>;
 }) {
   const { ar, t } = useText();
   const router = useRouter();
@@ -55,9 +80,9 @@ export function ListManager({
     ? (urlSize as PageSize)
     : 20;
   const [version, setVersion] = useState(0);
-  const [result, setResult] = useState<{ key: string; rows: ListItem[]; meta?: Meta } | null>(null);
+  const [result, setResult] = useState<{ key: string; rows: T[]; meta?: Meta } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<ListItem | 'new' | null>(null);
+  const [editing, setEditing] = useState<T | 'new' | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [toggleFailed, setToggleFailed] = useState(false);
   const key = `${page}:${size}:${version}`;
@@ -69,7 +94,7 @@ export function ListManager({
       page: String(page),
       limit: String(size),
     });
-    api<ListItem[]>(`${path}?${query}`, undefined, controller.signal)
+    api<T[]>(`${path}?${query}`, undefined, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         setFailed(false);
@@ -98,21 +123,30 @@ export function ListManager({
   const total = result?.meta?.total ?? 0;
   const refreshing = Boolean(result) && result?.key !== key;
 
-  function replace(item: ListItem) {
+  const leading = columns?.leading ?? [];
+  const trailing = columns?.trailing ?? [];
+  // The skeleton's cells take the real cells' places (phones lay rows out by these classes).
+  const skeletonCells = [
+    ...leading.map(() => 'lmExtra'),
+    'lmEn',
+    'lmAr',
+    ...trailing.map(() => 'lmExtra'),
+    'lmStatus',
+    'lmActions',
+  ];
+
+  function replace(item: T) {
     setResult((r) => r && { ...r, rows: r.rows.map((i) => (i.id === item.id ? item : i)) });
   }
 
-  async function toggle(item: ListItem) {
+  async function toggle(item: T) {
     if (toggling) return;
     setToggling(item.id);
     setToggleFailed(false);
     try {
-      const res = await api<ListItem>(
-        `${path}/${item.id}`,
-        { isActive: !item.isActive },
-        undefined,
-        { method: 'PATCH' },
-      );
+      const res = await api<T>(`${path}/${item.id}`, { isActive: !item.isActive }, undefined, {
+        method: 'PATCH',
+      });
       replace(res.data);
     } catch {
       setToggleFailed(true);
@@ -121,19 +155,18 @@ export function ListManager({
     }
   }
 
-  async function save(names: Names): Promise<NamesResult> {
+  async function save(value: V): Promise<NamesResult> {
+    const isNew = editing === 'new';
+    const body = form?.body ? form.body(value, isNew) : value;
     try {
       if (editing === 'new') {
-        await api<ListItem>(path, names, undefined, { method: 'POST' });
+        await api<T>(path, body, undefined, { method: 'POST' });
         // A new item goes last: show the last page, where it landed.
         const last = Math.max(1, Math.ceil((total + 1) / size));
         if (last !== page) go({ page: last });
         else setVersion((v) => v + 1);
       } else if (editing) {
-        replace(
-          (await api<ListItem>(`${path}/${editing.id}`, names, undefined, { method: 'PATCH' }))
-            .data,
-        );
+        replace((await api<T>(`${path}/${editing.id}`, body, undefined, { method: 'PATCH' })).data);
       }
       return 'saved';
     } catch (err) {
@@ -186,8 +219,18 @@ export function ListManager({
               <caption className="srOnly">{copy.title}</caption>
               <thead>
                 <tr>
+                  {leading.map((column) => (
+                    <th key={column.key} scope="col">
+                      {column.header}
+                    </th>
+                  ))}
                   <th scope="col">{t('English name', 'الاسم بالإنجليزية')}</th>
                   <th scope="col">{t('Arabic name', 'الاسم بالعربية')}</th>
+                  {trailing.map((column) => (
+                    <th key={column.key} scope="col">
+                      {column.header}
+                    </th>
+                  ))}
                   <th scope="col" className="lmStatusCol">
                     {t('Status', 'الحالة')}
                   </th>
@@ -200,18 +243,28 @@ export function ListManager({
                 {rows
                   ? rows.map((item) => (
                       <tr key={item.id} data-hidden={!item.isActive || undefined}>
-                        <td className="lmName" dir="ltr" lang="en">
+                        {leading.map((column) => (
+                          <td key={column.key} className="lmExtra" data-column={column.key}>
+                            {column.cell(item)}
+                          </td>
+                        ))}
+                        <td className="lmName lmEn" dir="ltr" lang="en">
                           <bdi className="words">{item.nameEn}</bdi>
                         </td>
-                        <td className="lmName" dir="rtl" lang="ar">
+                        <td className="lmName lmAr" dir="rtl" lang="ar">
                           <bdi className="words">{item.nameAr}</bdi>
                         </td>
-                        <td>
+                        {trailing.map((column) => (
+                          <td key={column.key} className="lmExtra" data-column={column.key}>
+                            {column.cell(item)}
+                          </td>
+                        ))}
+                        <td className="lmStatus">
                           <span className={'status' + (item.isActive ? '' : ' off')}>
                             {item.isActive ? t('Shown', 'ظاهر') : t('Hidden', 'مخفي')}
                           </span>
                         </td>
-                        <td className="lmActionsCol">
+                        <td className="lmActionsCol lmActions">
                           <RowMenu
                             label={t(
                               `Actions for ${localName(item, ar)}`,
@@ -243,8 +296,8 @@ export function ListManager({
                     ))
                   : Array.from({ length: 5 }, (_, i) => (
                       <tr key={i} aria-hidden="true" className="lmSkeletonRow">
-                        {[0, 1, 2, 3].map((c) => (
-                          <td key={c}>
+                        {skeletonCells.map((cell, c) => (
+                          <td key={c} className={cell}>
                             <span className="lmSkeleton" />
                           </td>
                         ))}
@@ -264,12 +317,18 @@ export function ListManager({
         />
       </section>
       {editing ? (
-        <NamesDialog
+        <NamesDialog<V>
           key={editing === 'new' ? 'new' : editing.id}
           title={editing === 'new' ? copy.add : copy.edit(localName(editing, ar))}
+          blank={form?.blank}
           initial={
-            editing === 'new' ? undefined : { nameEn: editing.nameEn, nameAr: editing.nameAr }
+            editing === 'new'
+              ? undefined
+              : form
+                ? form.fromItem(editing)
+                : ({ nameEn: editing.nameEn, nameAr: editing.nameAr } as V)
           }
+          fields={form?.fields}
           placeholders={copy.placeholders}
           submitLabel={editing === 'new' ? t('Add', 'إضافة') : t('Save', 'حفظ')}
           takenText={copy.taken}

@@ -12,7 +12,7 @@ import {
 import { listNameMax, type ListItemInput, type ListItemUpdate } from '@cottonil/shared';
 import { trim } from '../employees/employee.dto';
 
-const present = ValidateIf((_, value) => value !== undefined);
+export const present = ValidateIf((_, value) => value !== undefined);
 
 /** `POST` on a managed list (§4): both names, trimmed, required, ≤ 100 characters. */
 export class CreateListItemDto implements ListItemInput {

@@ -75,7 +75,10 @@ describe('§4 reading a list: whole for choices, a page when asked', () => {
     expect(wantsPage({ includeHidden: true })).toBe(false);
     await service.read({});
     await service.read({ includeHidden: true });
-    expect(repo.all.mock.calls).toEqual([[false], [true]]);
+    expect(repo.all.mock.calls).toEqual([
+      [false, {}],
+      [true, {}],
+    ]);
     expect(repo.page).not.toHaveBeenCalled();
   });
 
@@ -85,9 +88,9 @@ describe('§4 reading a list: whole for choices, a page when asked', () => {
     await service.read({ page: 3, includeHidden: true });
     await service.read({ limit: 5 });
     expect(repo.page.mock.calls).toEqual([
-      [{ includeHidden: false, page: 1, limit: 20, q: 'sew' }],
-      [{ includeHidden: true, page: 3, limit: 20, q: undefined }],
-      [{ includeHidden: false, page: 1, limit: 5, q: undefined }],
+      [{ includeHidden: false, page: 1, limit: 20, q: 'sew', where: {} }],
+      [{ includeHidden: true, page: 3, limit: 20, q: undefined, where: {} }],
+      [{ includeHidden: false, page: 1, limit: 5, q: undefined, where: {} }],
     ]);
   });
 });

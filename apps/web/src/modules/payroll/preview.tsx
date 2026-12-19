@@ -1,8 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   formatAmount,
+  payLinesMax,
   type Adjustment,
+  type PayItemType,
   type PayrollEmployeeOption,
   type Preview,
   type PreviewInput,
@@ -10,11 +13,12 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { EmployeePicker } from '@/shared/employee-picker';
 import { Icon } from '@/shared/icon';
+import { ListPicker } from '@/shared/list-picker';
 import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
 import { MonthPicker } from '@/shared/month-picker';
-import { usePayrollLabels, type Failure, type ListKind, type RowProblem } from './labels';
+import { kindOf, usePayrollLabels, type Failure, type ListKind, type RowProblem } from './labels';
 
 /*
  * Pay preview · Option B (Split Calculator). Numbered input cards beside a sticky summary; on
@@ -25,37 +29,46 @@ import { usePayrollLabels, type Failure, type ListKind, type RowProblem } from '
  */
 
 /** Rows per list, the same cap the API enforces (§3). */
-export const MAX_ROWS = 100;
-/** Characters per adjustment label (§3). */
-export const MAX_LABEL = 100;
+export const MAX_ROWS = payLinesMax;
 
+/** One line: a type chosen from the additions and deductions list (§4) and an amount. */
 interface Row {
   key: string;
-  label: string;
+  type: PayItemType | null;
   amount: number | null;
 }
+
+/**
+ * Whether a kind has shown types to choose from (§4). Until it is known the Add button waits; with
+ * none it explains that payroll adds types first. A failed check leaves Add on: the picker then
+ * shows its own retry.
+ */
+type Availability = 'loading' | 'none' | 'some' | 'failed';
 
 interface Shown {
   preview: Preview;
   employee: PayrollEmployeeOption;
 }
 
-/** Characters as a person counts them (an emoji is one), as the API's length check does. */
-function length(text: string): number {
-  return [...text].length;
-}
-
 function rowProblems(row: Row): RowProblem[] {
-  const label = row.label.trim();
   const problems: RowProblem[] = [];
-  if (!label) problems.push('blank');
-  else if (length(label) > MAX_LABEL) problems.push('long');
+  if (!row.type) problems.push('type');
   if (row.amount === null) problems.push('amount');
   return problems;
 }
 
 function toAdjustments(rows: Row[]): Adjustment[] {
-  return rows.map((row) => ({ label: row.label.trim(), amount: row.amount ?? 0 }));
+  return rows.map((row) => ({ typeId: row.type?.id ?? '', amount: row.amount ?? 0 }));
+}
+
+/**
+ * The amount after choosing `next` on a row (§4): its default fills the amount when the amount is
+ * empty or still the previous type's default; a type with no default then leaves it empty. An
+ * amount the person typed is kept.
+ */
+export function amountAfterChoosing(row: Pick<Row, 'type' | 'amount'>, next: PayItemType) {
+  const untouched = row.amount === null || row.amount === (row.type?.defaultAmount ?? null);
+  return untouched ? next.defaultAmount : row.amount;
 }
 
 function monthName(month: string, ar: boolean): string {
@@ -94,6 +107,10 @@ function Calculator() {
   const [stale, setStale] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [available, setAvailable] = useState<Record<ListKind, Availability>>({
+    additions: 'loading',
+    deductions: 'loading',
+  });
   // Where the keyboard goes once the edit an event handler just made has rendered (a new row's
   // label, the next remove button, the first field to fix). A ref, so focusing never re-renders.
   const focusAfterRender = useRef<string | null>(null);
@@ -104,6 +121,29 @@ function Calculator() {
     focusAfterRender.current = null;
     document.getElementById(id)?.focus();
   });
+
+  // Each kind's shown types, loaded once: the line pickers filter them in the browser, so a
+  // hundred lines never send a hundred searches (the API allows 120 requests a minute).
+  const [types, setTypes] = useState<Record<ListKind, PayItemType[] | null>>({
+    additions: null,
+    deductions: null,
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const kind of ['additions', 'deductions'] as const)
+      api<PayItemType[]>(`hr/payroll/item-types?kind=${kindOf(kind)}`, undefined, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          const list = Array.isArray(res.data) ? res.data : [];
+          setTypes((current) => ({ ...current, [kind]: list }));
+          setAvailable((current) => ({ ...current, [kind]: list.length > 0 ? 'some' : 'none' }));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setAvailable((current) => ({ ...current, [kind]: 'failed' }));
+        });
+    return () => controller.abort();
+  }, []);
 
   /** Any edit after a preview makes the figures stale until the next Preview (spec default 7). */
   function edited() {
@@ -121,9 +161,9 @@ function Calculator() {
     if (lists[kind].length >= MAX_ROWS) return;
     const key = `r${nextKey.current++}`;
     changeRows(kind, (rows) =>
-      rows.length >= MAX_ROWS ? rows : [...rows, { key, label: '', amount: null }],
+      rows.length >= MAX_ROWS ? rows : [...rows, { key, type: null, amount: null }],
     );
-    focusAfterRender.current = `pp-${key}-label`;
+    focusAfterRender.current = `pp-${key}-type`;
   }
 
   function removeRow(kind: ListKind, index: number) {
@@ -155,7 +195,7 @@ function Calculator() {
     if (problems.base) return 'pp-base';
     for (const row of [...lists.additions, ...lists.deductions]) {
       const found = problems.rows[row.key] ?? [];
-      if (found.some((p) => p !== 'amount')) return `pp-${row.key}-label`;
+      if (found.includes('type')) return `pp-${row.key}-type`;
       if (found.includes('amount')) return `pp-${row.key}-amount`;
     }
     return null;
@@ -200,7 +240,16 @@ function Calculator() {
       }
       if (status === 400 || status === 404 || status === 403) {
         setShown(null);
-        setFailure(status === 400 ? 'invalid' : status === 404 ? 'notFound' : 'forbidden');
+        const code = err instanceof ApiError ? (err.code ?? '') : '';
+        setFailure(
+          status === 400
+            ? code.startsWith('PAY_ITEM_TYPE_')
+              ? 'type'
+              : 'invalid'
+            : status === 404
+              ? 'notFound'
+              : 'forbidden',
+        );
       } else {
         // 429, 5xx (and anything else the server answers) vs. no answer at all (status 0).
         setStale(true);
@@ -233,6 +282,11 @@ function Calculator() {
           <h1>{L.title}</h1>
           <p>{L.intro}</p>
         </div>
+        {/* Phones have no sidebar: the preview links to the types its lines choose from. */}
+        <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/payroll/item-types'}>
+          <Icon name="filters" />
+          {L.typesScreen}
+        </Link>
       </div>
 
       <form className="ppSplit" onSubmit={preview} noValidate>
@@ -325,13 +379,25 @@ function Calculator() {
               kind={kind}
               step={i + 3}
               rows={lists[kind]}
+              available={available[kind]}
+              types={types[kind] ?? undefined}
               problems={problems.rows}
               showProblems={checked}
               onAdd={() => addRow(kind)}
               onRemove={(index) => removeRow(kind, index)}
-              onChange={(index, patch) =>
+              onChoose={(index, next) => {
+                if (lists[kind][index]?.type?.id === next.id) return;
                 changeRows(kind, (rows) =>
-                  rows.map((row, at) => (at === index ? { ...row, ...patch } : row)),
+                  rows.map((row, at) =>
+                    at === index
+                      ? { ...row, type: next, amount: amountAfterChoosing(row, next) }
+                      : row,
+                  ),
+                );
+              }}
+              onAmount={(index, amount) =>
+                changeRows(kind, (rows) =>
+                  rows.map((row, at) => (at === index ? { ...row, amount } : row)),
                 )
               }
             />
@@ -440,24 +506,35 @@ function AdjustmentList({
   kind,
   step,
   rows,
+  available,
+  types,
   problems,
   showProblems,
   onAdd,
   onRemove,
-  onChange,
+  onChoose,
+  onAmount,
 }: {
   kind: ListKind;
   step: number;
   rows: Row[];
+  available: Availability;
+  /** The kind's shown types once loaded; until then (or if loading failed) the pickers search the server. */
+  types?: readonly PayItemType[];
   problems: Record<string, RowProblem[]>;
   showProblems: boolean;
   onAdd: () => void;
   onRemove: (index: number) => void;
-  onChange: (index: number, patch: Partial<Omit<Row, 'key'>>) => void;
+  onChoose: (index: number, next: PayItemType) => void;
+  onAmount: (index: number, amount: number | null) => void;
 }) {
   const L = usePayrollLabels();
   const text = L.list(kind);
   const full = rows.length >= MAX_ROWS;
+  const none = available === 'none';
+  const typesLink = (
+    <Link href={'/' + (L.ar ? 'ar' : 'en') + '/payroll/item-types'}>{L.typesScreen}</Link>
+  );
   return (
     <div className={'box ppCard ' + (kind === 'additions' ? 'ppAdditions' : 'ppDeductions')}>
       <h2 className="ppCardHead">
@@ -473,7 +550,7 @@ function AdjustmentList({
         <div className="ppLines">
           <div className="ppLineHead" aria-hidden="true">
             <span>
-              {L.columnLabel}
+              {L.columnType}
               <span aria-hidden="true" className="req">
                 *
               </span>
@@ -488,33 +565,33 @@ function AdjustmentList({
           {rows.map((row, index) => {
             const n = index + 1;
             const found = showProblems ? (problems[row.key] ?? []) : [];
-            const labelProblem = found.find((p) => p !== 'amount');
+            const typeProblem = found.includes('type');
             const amountProblem = found.includes('amount');
-            const labelErrorId = `pp-${row.key}-label-error`;
+            const typeErrorId = `pp-${row.key}-type-error`;
             const amountErrorId = `pp-${row.key}-amount-error`;
-            const used = length(row.label.trim());
             return (
               <div className="ppRow" key={row.key} data-row={kind}>
-                <div className="ppRowLabel" data-near={used > MAX_LABEL - 10 || undefined}>
-                  <input
-                    id={`pp-${row.key}-label`}
-                    type="text"
-                    autoComplete="off"
-                    aria-required="true"
-                    aria-label={text.rowLabel(n)}
-                    aria-invalid={labelProblem ? true : undefined}
-                    aria-describedby={labelProblem ? labelErrorId : `pp-${row.key}-count`}
-                    placeholder={text.labelPlaceholder}
-                    value={row.label}
-                    onChange={(e) => onChange(index, { label: e.target.value })}
+                <div className="ppRowType" data-invalid={typeProblem || undefined}>
+                  <ListPicker<PayItemType>
+                    id={`pp-${row.key}-type`}
+                    path={`hr/payroll/item-types?kind=${kindOf(kind)}`}
+                    items={types}
+                    value={row.type}
+                    ariaLabel={text.rowType(n)}
+                    placeholder={text.typePlaceholder}
+                    searchPlaceholder={text.typeSearch}
+                    copy={{
+                      failed: text.failed,
+                      noMatch: text.noMatch,
+                      emptyTitle: text.noTypes,
+                      emptyBody: (
+                        <>
+                          {text.noTypesNote} {typesLink}.
+                        </>
+                      ),
+                    }}
+                    onChange={(next) => onChoose(index, next)}
                   />
-                  <span
-                    id={`pp-${row.key}-count`}
-                    className="ppCount mono"
-                    data-over={used > MAX_LABEL || undefined}
-                  >
-                    {used}/{MAX_LABEL}
-                  </span>
                 </div>
                 <MoneyInput
                   id={`pp-${row.key}-amount`}
@@ -524,7 +601,7 @@ function AdjustmentList({
                   ariaInvalid={amountProblem}
                   ariaDescribedBy={amountProblem ? amountErrorId : undefined}
                   placeholder={L.amountPlaceholder}
-                  onChange={(next) => onChange(index, { amount: next })}
+                  onChange={(next) => onAmount(index, next)}
                 />
                 <button
                   id={`pp-${row.key}-remove`}
@@ -535,11 +612,11 @@ function AdjustmentList({
                 >
                   <Icon name="close" />
                 </button>
-                {labelProblem || amountProblem ? (
+                {typeProblem || amountProblem ? (
                   <div className="ppRowErrs">
-                    {labelProblem ? (
-                      <p id={labelErrorId} className="ppErr">
-                        {L.rowProblem(labelProblem)}
+                    {typeProblem ? (
+                      <p id={typeErrorId} className="ppErr">
+                        {L.rowProblem('type')}
                       </p>
                     ) : null}
                     {amountProblem ? (
@@ -561,8 +638,9 @@ function AdjustmentList({
           id={`pp-${kind}-add`}
           type="button"
           className="ppAdd"
-          disabled={full}
-          aria-describedby={full ? `pp-${kind}-limit` : undefined}
+          disabled={full || none || available === 'loading'}
+          aria-busy={available === 'loading' || undefined}
+          aria-describedby={full ? `pp-${kind}-limit` : none ? `pp-${kind}-none` : undefined}
           onClick={onAdd}
         >
           <Icon name="plus" />
@@ -571,6 +649,10 @@ function AdjustmentList({
         {full ? (
           <span id={`pp-${kind}-limit`} className="ppLimit">
             {L.rowLimit}
+          </span>
+        ) : none ? (
+          <span id={`pp-${kind}-none`} className="ppLimit ppNoTypes">
+            {text.noTypes} {text.noTypesNote} {typesLink}.
           </span>
         ) : null}
       </div>
