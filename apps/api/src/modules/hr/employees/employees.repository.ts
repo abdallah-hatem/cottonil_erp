@@ -3,7 +3,7 @@ import { ageOn, cairoDay, searchWhere, startState, textSearch } from './employee
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
-import { audit } from '../../../core/audit';
+import { audit, firstAuditAt } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { DepartmentsRepository } from '../lists/departments.repository';
@@ -168,14 +168,20 @@ export class EmployeesRepository {
     };
   }
   async profile(id: string): Promise<EmployeeProfile> {
-    const row = await this.db.employee.findUnique({
-      where: { id },
-      select: { ...details, code: true },
-    });
-    if (!row) throw new HttpException('NOT_FOUND', 404);
+    const [found, createdAt] = await Promise.all([
+      this.db.employee.findUnique({
+        where: { id },
+        select: { ...details, creator: { select: { displayName: true } } },
+      }),
+      firstAuditAt(this.db, 'hr.employee.created', id),
+    ]);
+    if (!found) throw new HttpException('NOT_FOUND', 404);
+    const { creator, ...row } = found;
     const today = cairoDay();
     return {
       ...row,
+      createdBy: creator.displayName,
+      createdAt: createdAt?.toISOString() ?? null,
       age: ageOn(row.birthDate, today),
       status: startState(row.startDate, today),
       birthDate: iso(row.birthDate),
