@@ -60,10 +60,39 @@ export interface ScanResult {
   expiresAt: IsoDateTime;
   fields: Suggestion[];
 }
+/**
+ * One item of a managed lookup list (§4): departments now, pay addition / deduction types next.
+ * Both names are required, ≤ `listNameMax` characters, unique per language after the §3 fold.
+ * Never deleted — `isActive: false` hides it from new choices.
+ */
+export interface ListItem {
+  id: Uuid;
+  nameEn: string;
+  nameAr: string;
+  /** Position in the list (ascending), ties broken by English name. */
+  sortOrder: number;
+  isActive: boolean;
+}
+/** `POST` body of a managed list. Without `sortOrder` the item goes last. */
+export interface ListItemInput {
+  nameEn: string;
+  nameAr: string;
+  sortOrder?: number;
+}
+/** `PATCH` body of a managed list: rename, reorder, hide or show. */
+export interface ListItemUpdate extends Partial<ListItemInput> {
+  isActive?: boolean;
+}
+export const listNameMax = 100;
+/** A list item as another record shows it (an employee's department). */
+export type ListItemRef = Pick<ListItem, 'id' | 'nameEn' | 'nameAr'>;
+export type Department = ListItem;
+export type DepartmentRef = ListItemRef;
+
 export interface EmployeeSummary {
   id: Uuid;
   fullName: string;
-  department: string;
+  department: DepartmentRef;
   jobTitle: string;
   startDate: IsoDate;
 }
@@ -72,7 +101,9 @@ export interface Employee extends EmployeeSummary {
   nationalId: string;
   birthDate: IsoDate;
 }
-export interface Hire extends Omit<Employee, 'id' | 'code'> {
+export interface Hire extends Omit<Employee, 'id' | 'code' | 'department'> {
+  /** A shown department (§4); a hidden or unknown one is refused. */
+  departmentId: Uuid;
   confirmed: true;
   scanIds: Uuid[];
 }
@@ -81,7 +112,7 @@ export interface PayrollEmployeeOption {
   id: Uuid;
   code: string;
   fullName: string;
-  department: string;
+  department: DepartmentRef;
 }
 export interface Adjustment {
   label: string;

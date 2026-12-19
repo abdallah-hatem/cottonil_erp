@@ -6,31 +6,36 @@ import { createHash } from 'node:crypto';
 import { audit } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
+import { DepartmentsRepository } from '../lists/departments.repository';
+import { listItemRef } from '../lists/list-names.pure';
 import type { Employee, Paginated, EmployeeSummary, PayrollEmployeeOption } from '@cottonil/shared';
 const summary = {
   id: true,
   fullName: true,
-  department: true,
+  department: listItemRef,
   jobTitle: true,
   startDate: true,
 } as const;
 // The payroll lookup shows these four only — never identity or profile fields (§3).
-const option = { id: true, code: true, fullName: true, department: true } as const;
+const option = { id: true, code: true, fullName: true, department: listItemRef } as const;
 const details = { ...summary, code: true, birthDate: true, nationalId: true } as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 @Injectable()
 export class EmployeesRepository {
-  constructor(private db: DatabaseService) {}
+  constructor(
+    private db: DatabaseService,
+    private departments: DepartmentsRepository,
+  ) {}
   async exists(id: string) {
     return Boolean(await this.db.employee.findUnique({ where: { id }, select: { id: true } }));
   }
   async create(createdBy: string, requestKey: string, input: EmployeeDto): Promise<Employee> {
-    const { fullName, nationalId, birthDate, department, jobTitle, startDate, scanIds } = input;
+    const { fullName, nationalId, birthDate, departmentId, jobTitle, startDate, scanIds } = input;
     const fields = {
       fullName,
       nationalId,
       birthDate: new Date(birthDate),
-      department,
+      departmentId,
       jobTitle,
       startDate: new Date(startDate),
     };
@@ -51,6 +56,8 @@ export class EmployeesRepository {
           if (previous !== fingerprint) throw new HttpException('KEY_REUSED', 409);
           return employee;
         }
+        // After the replay check: a retry of a hire whose department was hidden since still replays.
+        await this.departments.requireSelectable(tx, departmentId);
         const consumed = await tx.scan.deleteMany({
           where: { id: { in: scanIds }, userId: createdBy, expiresAt: { gt: new Date() } },
         });

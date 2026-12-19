@@ -36,7 +36,8 @@ export class EmployeeDto implements Hire {
   @Matches(/^[0-9]{14}$/)
   nationalId: string;
   @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) birthDate: string;
-  @trim() @Matches(/\S/) @MaxLength(100) department: string;
+  // A shown department from HR's list (§4); unknown or hidden is refused with 400.
+  @IsUUID('4') departmentId: string;
   @trim() @Matches(/\S/) @MaxLength(100) jobTitle: string;
   @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) startDate: string;
 }

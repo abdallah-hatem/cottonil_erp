@@ -2423,3 +2423,301 @@ aside .avatar {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Managed lists (§4) · ListManager, NamesDialog & Pagination
+   ========================================================================== */
+.status.off {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.lmPanel {
+  overflow: hidden;
+}
+
+.lmScroll {
+  overflow-x: auto;
+}
+
+.lmTable {
+  width: 100%;
+  border-collapse: collapse;
+  transition: opacity 150ms ease-out;
+}
+
+.lmDim {
+  opacity: 0.55;
+}
+
+.lmTable th {
+  padding: 11px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.lmTable td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.lmTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lmTable td.lmName {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Each name in its own direction, lined up with the page's start edge. */
+[dir='rtl'] .lmTable td.lmName[dir='ltr'],
+[dir='ltr'] .lmTable td.lmName[dir='rtl'] {
+  text-align: end;
+}
+
+.lmTable tr[data-hidden] td.lmName {
+  color: var(--muted);
+}
+
+.lmTable .status {
+  margin-inline-start: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lmStatusCol {
+  width: 120px;
+}
+
+.lmActionsCol {
+  width: 64px;
+  text-align: end;
+}
+
+.lmMore {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+
+.lmMore:hover:not(:disabled),
+.lmMore[data-state='open'] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+.lmSpin {
+  animation: lmSpin 0.9s linear infinite;
+}
+
+@keyframes lmSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lmMenu {
+  min-width: 168px;
+}
+
+.lmItem {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.lmItem svg {
+  color: var(--muted);
+}
+
+.lmItem[data-highlighted] svg {
+  color: currentColor;
+}
+
+.lmSkeleton {
+  display: block;
+  height: 14px;
+  width: 70%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.lmSkeletonRow td {
+  height: 61px;
+}
+
+.pgBar {
+  color: var(--fg);
+  font-weight: 500;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.pgSummary {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pgPages {
+  gap: 4px;
+}
+
+.pgBtn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.pgBtn.on {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+.pgBtn.on:hover {
+  background: var(--primary);
+}
+
+.ndDialog {
+  width: min(520px, calc(100vw - 2rem));
+  padding: 0;
+  overflow: hidden;
+}
+
+.ndDialog > .flex:first-child {
+  padding: 18px 20px 0;
+}
+
+.ndBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+}
+
+.ndActions {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.ndCount {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ndCount.over,
+.ndError {
+  color: var(--danger);
+}
+
+.ndError {
+  margin: 0;
+  font-size: 12px;
+}
+
+.nhField input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+@media (max-width: 620px) {
+  /* Phones: each row is a card — both names stacked, status and the ⋯ menu beside them. */
+  .lmTable thead {
+    display: none;
+  }
+  .lmTable tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'en status actions'
+      'ar status actions';
+    align-items: center;
+    column-gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lmTable tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .lmTable td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .lmTable td:nth-child(1) {
+    grid-area: en;
+  }
+  .lmTable td:nth-child(2) {
+    grid-area: ar;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  /* The screen's language reads first; the other name sits under it, muted. */
+  [dir='rtl'] .lmTable tbody tr {
+    grid-template-areas:
+      'ar status actions'
+      'en status actions';
+  }
+  [dir='rtl'] .lmTable td:nth-child(1) {
+    font-weight: 600;
+    color: var(--muted);
+  }
+  [dir='rtl'] .lmTable td:nth-child(2) {
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .lmTable td:nth-child(3) {
+    grid-area: status;
+  }
+  .lmTable td:nth-child(4) {
+    grid-area: actions;
+  }
+  .lmSkeletonRow td {
+    height: 24px;
+  }
+  .pgBar {
+    justify-content: center;
+  }
+  .pgSummary {
+    width: 100%;
+    text-align: center;
+  }
+  .head > .grow {
+    flex-basis: 100%;
+  }
+  .head .nhBackLink,
+  .head .actionLink {
+    flex: 1;
+  }
+}

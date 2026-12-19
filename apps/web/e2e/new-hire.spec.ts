@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { submitSignIn } from './support/sign-in';
+import { chooseDepartment, departmentId } from './support/departments';
 
 async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await page.goto('/' + locale + '/hr/employees');
@@ -137,7 +138,7 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
   });
   await expect(page.getByText('Sources agree').first()).toBeVisible({ timeout: 20000 });
 
-  await page.getByLabel('Department').fill('Cutting');
+  await chooseDepartment(page, 'Cutting');
   await page.getByLabel('Job title').fill('Pattern Cutter');
   await page.getByLabel('Start date').fill('2026-12-20');
   await page.getByRole('checkbox').check();
@@ -235,7 +236,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   });
 
   await expect(page.getByText('2 conflicts to resolve')).toBeVisible();
-  await page.getByLabel('Department').fill('Sewing');
+  await chooseDepartment(page, 'Sewing');
   await page.getByLabel('Job title').fill('Line Supervisor');
   await page.getByLabel('Start date').fill('2027-01-02');
   await page.getByRole('checkbox').check();
@@ -340,7 +341,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Mostafa Kamal Zaki',
-      department: 'Finance',
+      departmentId: await departmentId(page.request, 'Finance', 'المالية'),
       jobTitle: 'Accountant',
       startDate: '2025-01-01',
       birthDate: '1996-09-18',
@@ -354,7 +355,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   // Fill remaining fields (active scanId is attached)
   await page.getByLabel('National ID (14 digits)').fill('٩٣٠٠٠٠٠٠٠٠٣٠٠٣');
   await page.getByLabel('Date of birth').fill('1997-01-01');
-  await page.getByLabel('Department').fill('Maintenance');
+  await chooseDepartment(page, 'Warehouse');
   await page.getByLabel('Job title').fill('Technician');
   await page.getByLabel('Start date').fill('2026-12-23');
   await page.getByRole('checkbox').check();
@@ -497,7 +498,7 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
   await page.getByLabel('الاسم الكامل').fill('مريم طارق عبد الرحمن');
   await page.getByLabel('الرقم القومي (14 رقم)').fill('٩٤٠٠٠٠٠٠٠٠٤٠٠٤');
   await page.getByLabel('تاريخ الميلاد').fill('2001-08-22');
-  await page.getByLabel('القسم').fill('الجودة');
+  await chooseDepartment(page, 'الجودة', true);
   await page.getByLabel('المسمى الوظيفي').fill('مراقب جودة');
   await expect(submitBtn).toBeDisabled();
 
@@ -514,7 +515,8 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
 
   await page.getByRole('tab', { name: /بيانات الموظف/ }).click();
   await expect(page.getByLabel('الاسم الكامل')).toHaveValue('مريم طارق عبد الرحمن');
-  await expect(page.getByLabel('القسم')).toHaveValue('الجودة');
+  // The chosen department survives the switch and reads in Arabic again (§4).
+  await expect(page.getByRole('button', { name: 'القسم: الجودة' })).toBeVisible();
   await page.getByRole('checkbox').check();
   await expect(submitBtn).toBeEnabled();
 
@@ -601,7 +603,7 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   ).toBeVisible();
   await expect(page.getByText('1 conflict to resolve')).toBeVisible();
 
-  await page.getByLabel('Department').fill('Quality');
+  await chooseDepartment(page, 'Quality');
   await page.getByLabel('Job title').fill('Inspector');
   await page.getByLabel('Start date').fill('2027-01-04');
   await page.getByRole('checkbox').check();
@@ -636,7 +638,7 @@ test('ID card back 422: the scan error shows on the back tab and the hire is ent
   await page.getByLabel('Full name').fill('Omar Tarek Nabil');
   await page.getByLabel('National ID (14 digits)').fill('29806170104556');
   await page.getByLabel('Date of birth').fill('1998-06-17');
-  await page.getByLabel('Department').fill('Dyeing');
+  await chooseDepartment(page, 'Packing');
   await page.getByLabel('Job title').fill('Operator');
   await page.getByLabel('Start date').fill('2027-01-04');
   await page.getByRole('checkbox').check();
@@ -700,7 +702,7 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
   await expect(chooseBack).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('الرقم القومي (14 رقم)')).toHaveValue(backId);
 
-  await page.getByLabel('القسم').fill('الصباغة');
+  await chooseDepartment(page, 'الخياطة', true);
   await page.getByLabel('المسمى الوظيفي').fill('مشغل ماكينة');
   await page.getByLabel('تاريخ التعيين').fill('2027-01-04');
   await page.getByRole('checkbox').check();

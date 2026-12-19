@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { submitSignIn } from './support/sign-in';
+import { departmentId } from './support/departments';
 
 test('HR signs in, searches explicitly, reviews a masked card and switches to Arabic', async ({
   page,
@@ -19,7 +20,7 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Directory Sample',
-      department: 'Production',
+      departmentId: await departmentId(page.request, 'Sewing'),
       jobTitle: 'Operator',
       startDate: '2025-01-01',
       birthDate: '1996-02-03',

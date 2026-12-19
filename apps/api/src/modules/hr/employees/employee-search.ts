@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { searchTerms } from '@cottonil/shared';
+import { searchKey, searchTerms } from '@cottonil/shared';
 import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared';
 
 export function cairoDay(now = new Date()) {
@@ -67,6 +67,13 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
             ? { gt: date }
             : { equals: date };
     return { [field]: filter };
+  }
+  // The department's either name, both sides folded (§3 fold, §4): `sewing` finds "Sewing",
+  // `الجوده` finds "الجودة". Equality is `=` on the fold; the rest are LIKE, so wildcards stay literal.
+  if (field === 'department') {
+    const key = searchKey(first);
+    const fold = condition === 'equals' ? key : { [condition]: literal(key) };
+    return { department: { OR: [{ foldEn: fold }, { foldAr: fold }] } };
   }
   // PostgreSQL insensitive string filters use ILIKE, including equality.
   if (field === 'nationalId' && condition === 'equals') return { nationalId: first };

@@ -13,6 +13,9 @@ import {
   type ScanResult,
 } from '@cottonil/shared';
 
+// A department id from HR's list (§4); the draft holds the id, never typed text.
+const DEPARTMENT = '5d1f6a52-3c2b-4e5f-9a1b-2c3d4e5f6a7b';
+
 function scan(
   kind: ScanResult['kind'],
   id: string,
@@ -58,7 +61,7 @@ test('Scenario 2: zero-scan draft requires all six fields and explicit confirmat
     fullName: 'مريم طارق عبد الرحمن',
     nationalId: '٣٠١٠٨٢٢١٢٠١٩٨٤',
     birthDate: '2001-08-22',
-    department: 'الجودة',
+    departmentId: DEPARTMENT,
     jobTitle: 'مراقب جودة',
     startDate: '',
   };
@@ -111,7 +114,7 @@ test('Scenario 3: cross-document conflicts flag both sources and block submit un
         ...unresolved.values,
         fullName: 'Karim Adel Mansour',
         birthDate: '1995-11-03',
-        department: 'Sewing',
+        departmentId: DEPARTMENT,
         jobTitle: 'Line Supervisor',
         startDate: '2027-01-02',
       },
@@ -141,7 +144,7 @@ test('Scenario 3: cross-document conflicts flag both sources and block submit un
     validateHireDraft(
       {
         ...resolved.values,
-        department: 'Sewing',
+        departmentId: DEPARTMENT,
         jobTitle: 'Line Supervisor',
         startDate: '2027-01-02',
       },
@@ -196,7 +199,7 @@ test('Scenarios 7 & 8: nextIdempotencyKey reuses key on identical payload and ro
     fullName: 'Hossam El-Din Wagdy',
     nationalId: '29701010109999',
     birthDate: '1997-01-01',
-    department: 'Maintenance',
+    departmentId: DEPARTMENT,
     jobTitle: 'Technician',
     startDate: '2026-12-23',
   };
@@ -368,7 +371,7 @@ test('choosing a source resolves the conflict, marks that source selected and un
   expect(documentsInConflict(after.conflicts)).toEqual([]);
   const draft = {
     ...after.values,
-    department: 'QA',
+    departmentId: DEPARTMENT,
     jobTitle: 'Inspector',
     startDate: '2027-01-02',
   };
@@ -381,7 +384,7 @@ test('ID failing the check digit typed by HR: accepted (manual entry checks 14 d
     fullName: 'Laila Samir Fahmy',
     nationalId: '29806170104514',
     birthDate: '1998-06-17',
-    department: 'QA',
+    departmentId: DEPARTMENT,
     jobTitle: 'Inspector',
     startDate: '2027-01-02',
   };
@@ -413,4 +416,20 @@ test('a resolved conflict reopens when a later scan brings a value HR has not se
   // A certificate that repeats a value HR already saw keeps the conflict resolved.
   const repeat = reconcileSuggestions(chosen, { ...twoSides, birthCertificate: certScan(front) });
   expect(repeat.conflicts.nationalId?.resolved).toBe(true);
+});
+
+test('§4 the draft needs a department chosen from the list, and changing it rotates the key', () => {
+  const draft = {
+    fullName: 'Nour Hany Saleh',
+    nationalId: '29806170104513',
+    birthDate: '1998-06-17',
+    departmentId: '',
+    jobTitle: 'Inspector',
+    startDate: '2027-01-02',
+  };
+  expect(validateHireDraft(draft, {}, true)).toEqual({ valid: false, issues: ['departmentId'] });
+  const chosen = { ...draft, departmentId: DEPARTMENT };
+  expect(validateHireDraft(chosen, {}, true).valid).toBe(true);
+  const other = { ...draft, departmentId: '7e2a1b3c-4d5e-4f60-8a1b-2c3d4e5f6a7c' };
+  expect(hirePayloadSignature(other, [])).not.toBe(hirePayloadSignature(chosen, []));
 });

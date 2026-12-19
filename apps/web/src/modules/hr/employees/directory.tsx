@@ -11,6 +11,7 @@ import {
 } from '@cottonil/shared';
 import { api } from '@/lib/api';
 import { Icon } from '@/shared/icon';
+import { localName } from '@/shared/locale';
 import { useLabels } from './labels';
 import { Filters } from './filters';
 const base = 'hr/employees';
@@ -77,7 +78,9 @@ function Profile({ id }: { id: string }) {
                       ? date(person[k])
                       : k === 'status'
                         ? states[person.status]
-                        : person[k]}
+                        : k === 'department'
+                          ? localName(person.department, ar)
+                          : person[k]}
                   </bdi>
                 </section>
               ))}
@@ -90,13 +93,14 @@ function Profile({ id }: { id: string }) {
   );
 }
 function Card({ person: p }: { person: EmployeeCard }) {
-  const { fields, states, date } = useLabels();
+  const { fields, states, date, ar } = useLabels();
   const initials = p.fullName
     .split(/\s+/)
     .slice(0, 2)
     .map((w) => w[0])
     .join(' ');
-  const shade = Array.from(p.department).reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
+  // The band's shade follows the department, so a rename keeps its colour.
+  const shade = Array.from(p.department.id).reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -116,7 +120,7 @@ function Card({ person: p }: { person: EmployeeCard }) {
               />
             ))}
           </svg>
-          <strong>{p.department}</strong>
+          <strong dir="auto">{localName(p.department, ar)}</strong>
           <bdi>{p.code}</bdi>
         </div>
         <div className="person">
@@ -238,6 +242,10 @@ export function Directory() {
             )}
           </p>
         </div>
+        <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/departments'}>
+          <Icon name="building" />
+          {t('Departments', 'الأقسام')}
+        </Link>
         <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
           <Icon name="plus" />
           {t('New hire', 'إضافة موظف')}
