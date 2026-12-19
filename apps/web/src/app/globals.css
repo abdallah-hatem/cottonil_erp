@@ -1897,13 +1897,6 @@ aside .avatar {
   overflow: hidden;
 }
 
-.epCode {
-  flex: none;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
 .epName {
   min-width: 0;
   overflow: hidden;
@@ -2063,6 +2056,7 @@ aside .avatar {
 
 .ppField {
   display: grid;
+  align-content: start;
   gap: 6px;
   min-width: 0;
 }
