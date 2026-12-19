@@ -576,6 +576,48 @@ test('HR directory combines filters before pagination and masks national IDs', a
     .expect(200);
   expect(literal.body.meta.total).toBe(0);
 });
+test('employee details: the full profile names who created the record and when, for HR only', async () => {
+  const before = Date.now();
+  const created = await hr
+    .post(people)
+    .set('Idempotency-Key', randomUUID())
+    .send({ ...hire, fullName: 'Details Sample', nationalId: '00000000007301' })
+    .expect(201);
+  const id = created.body.data.id;
+  const profile = (await hr.get(people + '/' + id).expect(200)).body.data;
+  expect(profile).toMatchObject({
+    id,
+    code: created.body.data.code,
+    fullName: 'Details Sample',
+    nationalId: '00000000007301',
+    department: { id: departments.QA.id, nameEn: 'QA', nameAr: 'الجودة' },
+    createdBy: 'hr',
+  });
+  const at = Date.parse(profile.createdAt);
+  expect(at).toBeGreaterThanOrEqual(before - 1000);
+  expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+  expect(profile).not.toHaveProperty('creator');
+  expect(profile).not.toHaveProperty('fingerprint');
+  // Another operator reads the same creator; payroll-only and anonymous never see the profile.
+  // (The shared demo agent signed out in an earlier test, so sign the demo operator in afresh.)
+  const demo = request.agent(app.getHttpServer());
+  await demo
+    .post(route + '/auth/login')
+    .send({ email: 'demo@cottonil.example', password })
+    .expect(200);
+  expect((await demo.get(people + '/' + id).expect(200)).body.data.createdBy).toBe('hr');
+  await payroll.get(people + '/' + id).expect(403);
+  await request(app.getHttpServer())
+    .get(people + '/' + id)
+    .expect(401);
+  await hr.get(people + '/' + randomUUID()).expect(404);
+  await hr.get(people + '/not-a-uuid').expect(400);
+  // A record with no creation audit still opens; its creation time is simply unknown.
+  await db.audit.deleteMany({ where: { recordId: id } });
+  const unaudited = (await hr.get(people + '/' + id).expect(200)).body.data;
+  expect(unaudited.createdAt).toBeNull();
+  expect(unaudited.createdBy).toBe('hr');
+});
 test('HR directory rejects unknown fields, invalid operators, lists and dates', async () => {
   for (const rule of [
     { field: 'passwordHash', condition: 'equals', values: ['x'] },

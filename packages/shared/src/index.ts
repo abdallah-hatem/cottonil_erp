@@ -146,4 +146,8 @@ export interface EmployeeCard extends EmployeeSummary {
 export interface EmployeeProfile extends Employee {
   age: number;
   status: StartState;
+  /** Display name of the operator who registered the record. */
+  createdBy: string;
+  /** When the record was registered (ISO time, from its creation audit); null when none exists. */
+  createdAt: string | null;
 }

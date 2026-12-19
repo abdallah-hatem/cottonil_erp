@@ -7,3 +7,17 @@ export function insertAudit(
 ) {
   return tx.audit.create({ data: { userId, action, recordId } });
 }
+
+/** When `action` was first recorded for `recordId`, or null if it never was. */
+export async function findFirstAuditAt(
+  db: Prisma.TransactionClient,
+  action: string,
+  recordId: string,
+): Promise<Date | null> {
+  const row = await db.audit.findFirst({
+    where: { action, recordId },
+    orderBy: { createdAt: 'asc' },
+    select: { createdAt: true },
+  });
+  return row?.createdAt ?? null;
+}

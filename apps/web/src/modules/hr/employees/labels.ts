@@ -30,12 +30,28 @@ export function useLabels() {
     started: t('Started', 'باشر العمل'),
     upcoming: t('Upcoming', 'لم يبدأ بعد'),
   };
+  // Western digits in both languages, as money and the payroll screens show them.
+  const locale = ar ? 'ar-EG-u-nu-latn' : 'en-GB';
+  /** A calendar date (`2025-01-01`) → `1 Jan 2025`. */
   const date = (value: string) =>
-    new Date(value).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
+    new Date(value).toLocaleDateString(locale, {
       timeZone: 'UTC',
       month: 'short',
       day: 'numeric',
       year: 'numeric',
     });
-  return { ar, t, fields, ops, states, date };
+  /** A moment (ISO time) on the Cairo clock → `19 Dec 2026, 14:05`. */
+  const dateTime = (value: string) =>
+    new Date(value).toLocaleString(locale, {
+      timeZone: 'Africa/Cairo',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  /** The employee details page. */
+  const employeeHref = (id: string) => '/' + (ar ? 'ar' : 'en') + '/hr/employees/' + id;
+  return { ar, t, fields, ops, states, date, dateTime, employeeHref };
 }

@@ -8,7 +8,7 @@ const nationalId = (group: string, index: number) => group + String(1234567810 +
 const name = (group: string, index: number) => `Weaver ${group} ${10 + index}`;
 const button = (page: Page, label: string) =>
   page.getByRole('button', { name: label, exact: true });
-const names = (page: Page) => page.locator('button h3');
+const names = (page: Page) => page.locator('article.card h3');
 
 async function signIn(page: Page) {
   await page.goto('/');
@@ -110,21 +110,15 @@ for (const ar of [false, true]) {
         fullPage: true,
       });
 
-      const card = page.getByRole('button', { name: new RegExp(people[1]) });
+      const card = page.getByRole('article', { name: people[1] });
       await expect(card).toContainText('•••• 7811');
       await expect(card).toContainText(/EMP-\d+/);
-      const url = page.url();
+      await expect(card).not.toContainText(nationalId(group, 1));
       await expect(page).toHaveURL(ar ? '/ar/hr/employees' : '/en/hr/employees');
-      const details = page.waitForRequest(
-        (r) => r.url().includes(employees + '/') && r.method() === 'GET',
-      );
-      await card.click();
-      expect((await details).url()).toMatch(/\/hr\/employees\/[a-f0-9-]{36}$/);
-      const profile = page.getByRole('dialog');
-      await expect(profile).toContainText(nationalId(group, 1));
-      await expect(profile).not.toContainText(nationalId(group, 0));
-      await expect(page).toHaveURL(url);
-      await button(page, ar ? 'إغلاق' : 'Close').click();
+      // The full profile opens on its own page (employee-details.spec.ts), in the page's language.
+      await expect(
+        card.getByRole('link', { name: (ar ? 'عرض ' : 'View ') + people[1] }),
+      ).toHaveAttribute('href', new RegExp(`^/${ar ? 'ar' : 'en'}/hr/employees/[a-f0-9-]{36}$`));
       await button(page, ar ? 'مسح الكل' : 'Clear all').click();
       await expect(names(page)).toHaveText(people);
       expect(requests).toBe(4);

@@ -33,7 +33,7 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   await page.reload();
   await page.getByLabel('Value', { exact: true }).fill(id);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  const card = page.getByRole('button', { name: /Directory Sample/ });
+  const card = page.getByRole('article', { name: 'Directory Sample' });
   await expect(card).toBeVisible();
   await expect(card).not.toContainText(id);
   await page.getByLabel('Value', { exact: true }).fill('99');
@@ -51,9 +51,11 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(card).toBeVisible();
   await page.screenshot({ path: info.outputPath('desktop.jpg') });
-  await card.click();
-  await expect(page.getByRole('dialog')).toContainText(id);
-  await page.keyboard.press('Escape');
+  // The full ID lives on the details page (employee-details.spec.ts); the card only links there.
+  await expect(card.getByRole('link', { name: 'View Directory Sample' })).toHaveAttribute(
+    'href',
+    /^\/en\/hr\/employees\/[a-f0-9-]{36}$/,
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'ع', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

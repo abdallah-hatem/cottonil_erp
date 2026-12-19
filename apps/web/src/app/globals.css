@@ -856,6 +856,210 @@ aside .avatar {
   color: var(--muted);
 }
 
+/* The card is an article: its name links to the details page and covers the card body. */
+article.card {
+  cursor: default;
+}
+
+.facts {
+  flex-wrap: wrap;
+}
+
+.cardName {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.cardName::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.cardName:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.cardView {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 8px;
+  margin-inline-end: -8px;
+  border-radius: var(--radius-control);
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cardView:hover {
+  background: var(--primary-soft);
+}
+
+.cardView svg {
+  color: currentColor;
+  width: 16px;
+  height: 16px;
+}
+
+/* ==========================================================================
+   HR · Employee details
+   ========================================================================== */
+.edBack {
+  display: none;
+  margin-bottom: 14px;
+}
+
+.edHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 20px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.edHead h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.edHead .status {
+  margin-inline-start: 0;
+}
+
+.edAvatar {
+  width: 56px;
+  height: 56px;
+  font-size: 17px;
+}
+
+.edLine {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.edSep {
+  margin: 0 8px;
+}
+
+.edGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+/* Job is the longest card: it spans both rows so Record sits right under Personal. */
+.edGrid > :nth-child(2) {
+  grid-row: span 2;
+}
+
+.edCard {
+  padding: 18px 20px 8px;
+  min-width: 0;
+}
+
+.edCard dl {
+  margin: 10px 0 0;
+}
+
+.edCard dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+}
+
+.edCard dt {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.edCard dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.edHeadSkeleton {
+  min-height: 98px;
+  margin-bottom: 16px;
+}
+
+.edSkLong {
+  min-height: 260px;
+}
+
+.edSkShort {
+  min-height: 150px;
+}
+
+.notFound h1 {
+  font-size: 20px;
+}
+
+@media (max-width: 1080px) {
+  .edBack {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 900px) {
+  .edGrid {
+    grid-template-columns: 1fr;
+  }
+  .edGrid > :nth-child(2) {
+    grid-row: auto;
+  }
+}
+
+/* The top bar (logo, theme, language, sign out) fits 320 px only with a smaller logo. */
+@media (max-width: 360px) {
+  .top {
+    gap: 6px;
+  }
+  .top .brand {
+    width: 100px;
+  }
+  .top .brand img {
+    height: 110px;
+  }
+}
+
+/* Phones: avatar and pill on the first row, the name and its line full width below. */
+@media (max-width: 620px) {
+  .edHead > .grow {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .edHead .status {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .edHead {
+    padding: 16px;
+  }
+  .edCard {
+    padding: 16px 16px 6px;
+  }
+  .edCard dl > div {
+    grid-template-columns: 1fr;
+  }
+}
+
 .pager {
   justify-content: center;
   margin-top: 22px;
@@ -912,24 +1116,6 @@ aside .avatar {
   max-height: calc(100dvh - 2rem);
   padding: 20px;
   overflow-wrap: anywhere;
-}
-
-.details {
-  margin-top: 12px;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.details section {
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
-  justify-content: space-between;
-  font-weight: 600;
-}
-
-.details span {
-  flex: none;
 }
 
 .signin {
