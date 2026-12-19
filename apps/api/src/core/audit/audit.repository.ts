@@ -9,7 +9,7 @@ export function insertAudit(
 }
 
 /** When `action` was first recorded for `recordId`, or null if it never was. */
-export async function firstAuditAt(
+export async function findFirstAuditAt(
   db: Prisma.TransactionClient,
   action: string,
   recordId: string,

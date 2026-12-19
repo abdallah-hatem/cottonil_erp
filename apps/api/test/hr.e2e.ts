@@ -599,7 +599,13 @@ test('employee details: the full profile names who created the record and when, 
   expect(profile).not.toHaveProperty('creator');
   expect(profile).not.toHaveProperty('fingerprint');
   // Another operator reads the same creator; payroll-only and anonymous never see the profile.
-  expect((await api.get(people + '/' + id).expect(200)).body.data.createdBy).toBe('hr');
+  // (The shared demo agent signed out in an earlier test, so sign the demo operator in afresh.)
+  const demo = request.agent(app.getHttpServer());
+  await demo
+    .post(route + '/auth/login')
+    .send({ email: 'demo@cottonil.example', password })
+    .expect(200);
+  expect((await demo.get(people + '/' + id).expect(200)).body.data.createdBy).toBe('hr');
   await payroll.get(people + '/' + id).expect(403);
   await request(app.getHttpServer())
     .get(people + '/' + id)
