@@ -37,12 +37,12 @@ test('signing out clears a full profile in another tab', async ({ page, context 
   await other.goto('/en/hr/employees');
   await other.getByLabel('Value', { exact: true }).fill(nationalId);
   await other.getByRole('button', { name: 'Search', exact: true }).click();
-  await other.getByRole('button', { name: /Second Tab Sample/ }).click();
-  await expect(other.getByRole('dialog')).toContainText(nationalId);
+  await other.getByRole('link', { name: 'View Second Tab Sample' }).click();
+  await expect(other.getByRole('heading', { name: 'Second Tab Sample', level: 1 })).toBeVisible();
+  await expect(other.locator('main')).toContainText(nationalId);
   await other.screenshot({ path: info.outputPath('profile.jpg') });
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(other.getByLabel('Email')).toBeVisible();
-  await expect(other.getByRole('dialog')).toHaveCount(0);
   await expect(other.locator('body')).not.toContainText(nationalId);
   await other.reload();
   await expect(other.getByLabel('Email')).toBeVisible();
