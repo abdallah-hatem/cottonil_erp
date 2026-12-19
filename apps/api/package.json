@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
     "typecheck": "tsc --noEmit --incremental false",
     "start": "node --env-file-if-exists=.env dist/src/main.js",
     "test": "node test/test-policy.cjs && jest --runInBand",
