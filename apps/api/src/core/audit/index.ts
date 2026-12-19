@@ -1,1 +1,1 @@
-export { audit } from './audit.service';
+export { audit, firstAuditAt } from './audit.service';

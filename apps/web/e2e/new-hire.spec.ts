@@ -150,7 +150,7 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
 
   await page.getByLabel('Value', { exact: true }).fill('29805140100428');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  const card = page.getByRole('button', { name: /Youssef Mahmoud Hassan/ });
+  const card = page.getByRole('article', { name: 'Youssef Mahmoud Hassan' });
   await expect(card).toBeVisible();
   await expect(card).not.toContainText('29805140100428');
   await expect(card).toContainText('0428');
