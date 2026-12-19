@@ -1,159 +1,75 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import Link from 'next/link';
-import { Dialog } from 'radix-ui';
-import {
-  employeeFields,
-  type EmployeeCard,
-  type EmployeeProfile,
-  type EmployeeSearch,
-  type Meta,
-} from '@cottonil/shared';
-import { api } from '@/lib/api';
+import type { EmployeeCard, EmployeeSearch } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { localName } from '@/shared/locale';
 import { useLabels } from './labels';
 import { Filters } from './filters';
-const base = 'hr/employees';
-function useRecords<T>(path: string, query?: EmployeeSearch) {
-  const [response, setResponse] = useState<{ data: T; meta?: Meta }>();
-  const [error, setError] = useState(false);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    api<T>(path, query, controller.signal)
-      .then((r) => {
-        if (!controller.signal.aborted) setResponse(r);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-    return () => controller.abort();
-  }, [path, query, attempt]);
-  return {
-    response,
-    error,
-    again: () => {
-      setError(false);
-      retry(attempt + 1);
-    },
-  };
-}
-function Failure({ again }: { again: () => void }) {
-  const { t } = useLabels();
-  return (
-    <div role="alert" className="empty box">
-      <p>{t('Could not load employee data.', 'تعذر تحميل بيانات الموظفين.')}</p>
-      <button onClick={again}>{t('Retry', 'إعادة المحاولة')}</button>
-    </div>
-  );
-}
-function Profile({ id }: { id: string }) {
-  const { fields, states, date, t, ar } = useLabels();
-  const { response, error, again } = useRecords<EmployeeProfile>(base + '/' + id);
-  const person = response?.data;
-  return (
-    <Dialog.Portal>
-      <Dialog.Overlay className="overlay" />
-      <Dialog.Content className="profile box" aria-describedby={undefined} dir={ar ? 'rtl' : 'ltr'}>
-        <div className="flex">
-          <Dialog.Title className="grow">
-            {person?.fullName ?? t('Employee details', 'بيانات الموظف')}
-          </Dialog.Title>
-          <Dialog.Close aria-label={t('Close', 'إغلاق')}>
-            <Icon name="close" />
-          </Dialog.Close>
-        </div>
-        {error ? (
-          <Failure again={again} />
-        ) : person ? (
-          <div className="details">
-            {employeeFields
-              .filter((k) => k !== 'fullName')
-              .map((k) => (
-                <section className="flex" key={k}>
-                  <span className="muted">{fields[k]}</span>
-                  <bdi>
-                    {k === 'startDate' || k === 'birthDate'
-                      ? date(person[k])
-                      : k === 'status'
-                        ? states[person.status]
-                        : k === 'department'
-                          ? localName(person.department, ar)
-                          : person[k]}
-                  </bdi>
-                </section>
-              ))}
-          </div>
-        ) : (
-          <div className="skeleton" />
-        )}
-      </Dialog.Content>
-    </Dialog.Portal>
-  );
-}
+import { employeesPath, Failure, initials, StartPill, useRecords } from './parts';
 function Card({ person: p }: { person: EmployeeCard }) {
-  const { fields, states, date, ar } = useLabels();
-  const initials = p.fullName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join(' ');
+  const { fields, date, t, ar, employeeHref } = useLabels();
+  const nameId = useId();
   // The band's shade follows the department, so a rename keeps its colour.
   const shade = Array.from(p.department.id).reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
-  const [open, setOpen] = useState(false);
+  const href = employeeHref(p.id);
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className={'box card shade' + shade}>
-        <div className="band">
-          <svg
-            viewBox="0 0 280 60"
-            aria-hidden="true"
-            preserveAspectRatio="none"
-            fill="none"
-            stroke="currentColor"
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <path
-                key={i}
-                d={'M0 85 Q85 ' + (12 + i * 4) + ' 163 ' + (38 + i * 3) + ' T300 ' + (4 + i * 3)}
-              />
-            ))}
-          </svg>
-          <strong dir="auto">{localName(p.department, ar)}</strong>
-          <bdi>{p.code}</bdi>
+    <article className={'box card shade' + shade} aria-labelledby={nameId}>
+      <div className="band">
+        <svg
+          viewBox="0 0 280 60"
+          aria-hidden="true"
+          preserveAspectRatio="none"
+          fill="none"
+          stroke="currentColor"
+        >
+          {Array.from({ length: 12 }, (_, i) => (
+            <path
+              key={i}
+              d={'M0 85 Q85 ' + (12 + i * 4) + ' 163 ' + (38 + i * 3) + ' T300 ' + (4 + i * 3)}
+            />
+          ))}
+        </svg>
+        <strong dir="auto">{localName(p.department, ar)}</strong>
+        <bdi>{p.code}</bdi>
+      </div>
+      <div className="person">
+        <div className="flex">
+          <div className="avatar" aria-hidden="true">
+            {initials(p.fullName)}
+          </div>
+          <StartPill status={p.status} />
         </div>
-        <div className="person">
-          <div className="flex">
-            <div className="avatar">{initials}</div>
-            <div className={'status ' + (p.status === 'upcoming' ? 'away' : '')}>
-              {states[p.status]}
-            </div>
+        <h3 id={nameId} dir="auto">
+          {/* The name's link covers the card body, so the whole card opens the details page. */}
+          <Link className="cardName" href={href}>
+            {p.fullName}
+          </Link>
+        </h3>
+        <div className="muted" dir="auto">
+          {p.jobTitle}
+        </div>
+        <div className="flex facts">
+          <div className="grow">
+            <small>{fields.nationalId}</small>
+            <bdi dir="ltr">•••• {p.idSuffix}</bdi>
           </div>
-          <h3 dir="auto">{p.fullName}</h3>
-          <div className="muted" dir="auto">
-            {p.jobTitle}
+          <div className="grow">
+            <small>{fields.startDate}</small>
+            {date(p.startDate)}
           </div>
-          <div className="flex facts">
-            <div className="grow">
-              <small>{fields.nationalId}</small>
-              <bdi dir="ltr">•••• {p.idSuffix}</bdi>
-            </div>
-            <div className="grow">
-              <small>{fields.startDate}</small>
-              {date(p.startDate)}
-            </div>
+          <Link className="cardView" href={href} aria-label={t('View', 'عرض') + ' ' + p.fullName}>
+            {t('View', 'عرض')}
             <Icon name="caretRight" className="arrow" />
-          </div>
+          </Link>
         </div>
-      </Dialog.Trigger>
-      {open && <Profile id={p.id} />}
-    </Dialog.Root>
+      </div>
+    </article>
   );
 }
 function Results({ query, go }: { query: EmployeeSearch; go: (page: number) => void }) {
   const { t } = useLabels();
-  const { response, error, again } = useRecords<EmployeeCard[]>(base + '/search', query);
+  const { response, error, again } = useRecords<EmployeeCard[]>(employeesPath + '/search', query);
   if (error) return <Failure again={again} />;
   const pages = Math.max(1, Math.ceil((response?.meta?.total ?? 0) / query.limit));
   return (

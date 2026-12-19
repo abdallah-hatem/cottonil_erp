@@ -7,6 +7,8 @@ import type { Permission, Session } from '@cottonil/shared';
 import { api } from '@/lib/api';
 import { Icon, type IconName } from '@/shared/icon';
 import { Arabic } from '@/shared/locale';
+import { NotFound } from '@/shared/not-found';
+import { PageTitle } from '@/shared/page-title';
 
 const logo = (
   <div className="brand">
@@ -38,6 +40,8 @@ export function Workspace({
   const [actor, setActor] = useState<Session | null>(initialActor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // The record a page shows (its name), as the breadcrumb's last step.
+  const [pageTitle, setPageTitle] = useState<string | null>(null);
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const prefix = '/' + (ar ? 'ar' : 'en'),
     // The route decides which grant the page needs: /[locale]/payroll/* → payroll, else hr.
@@ -47,6 +51,8 @@ export function Workspace({
     payroll = t('Payroll', 'الرواتب'),
     payPreview = t('Pay preview', 'معاينة الراتب'),
     isNewHire = pathname.endsWith('/hr/employees/new'),
+    // An employee's details page: /[locale]/hr/employees/<id>.
+    isDetails = /^\/(en|ar)\/hr\/employees\/(?!new$)[^/]+$/.test(pathname),
     employeesHref = prefix + '/hr/employees';
   const groups: {
     grant: Permission;
@@ -296,13 +302,17 @@ export function Workspace({
             <div className="flex crumb">
               {current.label}
               <Icon name="caretRight" className="arrow" />
-              {section === 'hr' && isNewHire ? (
+              {section === 'hr' && (isNewHire || isDetails) ? (
                 <>
                   <Link className="crumbLink" href={employeesHref}>
                     {employees}
                   </Link>
                   <Icon name="caretRight" className="arrow" />
-                  <span>{t('New hire', 'تعيين موظف جديد')}</span>
+                  <span dir="auto">
+                    {isNewHire
+                      ? t('New hire', 'تعيين موظف جديد')
+                      : (pageTitle ?? t('Employee details', 'بيانات الموظف'))}
+                  </span>
                 </>
               ) : (
                 currentLink.label
@@ -316,7 +326,10 @@ export function Workspace({
         </div>
         {feedback}
         {actor.permissions.includes(section) ? (
-          children
+          <PageTitle.Provider value={setPageTitle}>{children}</PageTitle.Provider>
+        ) : isDetails ? (
+          // A record page answers "not found" without the grant, so it never confirms the record.
+          <NotFound />
         ) : (
           <p role="alert">
             {section === 'payroll'
