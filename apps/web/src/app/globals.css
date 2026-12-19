@@ -2484,6 +2484,7 @@ aside .avatar {
   text-align: start;
 }
 
+/* Each name in its own direction, lined up with the page's start edge. */
 [dir='rtl'] .lmTable td.lmName[dir='ltr'],
 [dir='ltr'] .lmTable td.lmName[dir='rtl'] {
   text-align: end;
@@ -2688,16 +2689,25 @@ aside .avatar {
     font-weight: 600;
     color: var(--muted);
   }
+  /* The screen's language reads first; the other name sits under it, muted. */
+  [dir='rtl'] .lmTable tbody tr {
+    grid-template-areas:
+      'ar status actions'
+      'en status actions';
+  }
+  [dir='rtl'] .lmTable td:nth-child(1) {
+    font-weight: 600;
+    color: var(--muted);
+  }
+  [dir='rtl'] .lmTable td:nth-child(2) {
+    font-weight: 700;
+    color: var(--fg);
+  }
   .lmTable td:nth-child(3) {
     grid-area: status;
   }
   .lmTable td:nth-child(4) {
     grid-area: actions;
-  }
-  .lmTable td.lmName,
-  [dir='rtl'] .lmTable td.lmName[dir='ltr'],
-  [dir='ltr'] .lmTable td.lmName[dir='rtl'] {
-    text-align: start;
   }
   .lmSkeletonRow td {
     height: 24px;
@@ -2708,6 +2718,9 @@ aside .avatar {
   .pgSummary {
     width: 100%;
     text-align: center;
+  }
+  .head > .grow {
+    flex-basis: 100%;
   }
   .head .nhBackLink,
   .head .actionLink {
