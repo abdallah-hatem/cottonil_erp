@@ -102,6 +102,7 @@ const REQUIRED_MARK_TAGS = new Set([
   'MoneyInput',
   'MonthPicker',
   'EmployeePicker',
+  'ListPicker',
 ]);
 
 const cottonilForms = {
