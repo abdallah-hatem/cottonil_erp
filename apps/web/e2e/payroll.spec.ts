@@ -318,6 +318,8 @@ test('P5 worked example end to end in English: one request in piastres, server f
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `Mona Adel Farouk ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await expect(page.locator('.crumb')).toContainText('Payroll');
@@ -478,6 +480,8 @@ test('S6 preview twice gives the same figures; removing every adjustment shows E
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `S6 Twice ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await enterWorkedExample(page, e1, T);
@@ -508,6 +512,8 @@ test('P6 any edit marks the result stale until Preview — base, row, add, remov
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P6 Stale ${randomUUID().slice(0, 6)}`);
   const other = await hire(page, `P6 Other ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
@@ -567,6 +573,8 @@ test('Default 7 dashes before the first Preview, and an invalid row keeps the la
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `D7 Dashes ${randomUUID().slice(0, 6)}`);
   await expectNoFigures(page);
   await expect(stale(page)).toHaveCount(0);
@@ -590,6 +598,8 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P7 Reload ${randomUUID().slice(0, 6)}`);
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
@@ -685,6 +695,8 @@ test('P8 S7 negative net shows EGP -0.01 in the danger tone, unrounded and uncla
 }, info) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P8 Negative ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -712,6 +724,8 @@ test('P11 a row without a type shows an inline error, focuses its picker and sen
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P11 Types ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -750,6 +764,8 @@ test('P12 empty, negative and three-decimal amounts never reach the server; 0 an
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P12 Amounts ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -807,6 +823,8 @@ test('P12 100 additions are accepted and a 101st cannot be added; deductions are
   test.setTimeout(180_000);
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P12 Rows ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -839,6 +857,8 @@ test('P12 100 deductions are accepted and a 101st cannot be added', async ({ pag
   test.setTimeout(180_000);
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P12 Deductions ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -870,6 +890,8 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P13 Largest ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -928,6 +950,8 @@ test('P14 an employee who no longer exists shows "This employee no longer exists
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P14 Gone ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
   await pressPreview(page);
@@ -951,6 +975,8 @@ test('P14 payroll-only operator completes the worked example through the picker'
   const e1 = await hireAsDemo(browser, `P14 Payroll ${randomUUID().slice(0, 6)}`);
   await signIn(page, PAYROLL_ONLY, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   await expect(page.locator('aside').getByRole('link', { name: 'Pay preview' })).toBeVisible();
   await expect(page.locator('aside').getByRole('link', { name: 'Employees' })).toHaveCount(0);
   await enterWorkedExample(page, e1, T);
@@ -976,6 +1002,8 @@ test('S1 a 403 from Preview shows the access message and no figures; HR-only is 
   // The grant is withdrawn while the screen is open: the server's 403 hides every figure.
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   await enterWorkedExample(page, e1, T);
   await pressPreview(page);
   await expectWorkedResult(page);
@@ -992,6 +1020,8 @@ test('Default 6 a comma typed as a decimal mark is refused, never regrouped: 125
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `D6 Comma ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
@@ -1029,6 +1059,8 @@ test('Default 14 an error that returns after the inputs changed shows no message
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `D14 Late ${randomUUID().slice(0, 6)}`);
   const other = await hire(page, `D14 Other ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
@@ -1063,6 +1095,8 @@ test('Default 14 a 500 or 429 shows the server message and a dropped connection 
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `D14 Server ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
   await pressPreview(page);
@@ -1121,6 +1155,8 @@ test('Double-clicking Preview sends exactly one request and shows the busy state
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `Double ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
   const release = gate();
@@ -1150,6 +1186,8 @@ test('Default 11 a 401 refreshes once and keeps the inputs; a failed refresh sho
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `Refresh ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
 
@@ -1218,6 +1256,8 @@ test('P10 typed Arabic-Indic digits group live, and Backspace after the second c
 test('P9 Arabic desktop in dark mode shows figures with Western digits only', async ({ page }) => {
   await signIn(page, DEMO, '/ar/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P9 Dark ${randomUUID().slice(0, 6)}`);
   await page.getByRole('button', { name: 'التبديل إلى الوضع الداكن' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
@@ -1240,6 +1280,8 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
 }, info) => {
   await signIn(page, DEMO, '/ar/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `مريم عادل حسن ${randomUUID().slice(0, 4)}`);
   const sent = trackPreviews(page);
   const arabicDigits = e1.code
@@ -1433,6 +1475,7 @@ test('§4 choosing a type fills its default when the amount is empty or still th
   const transport = await payType(page.request, 'ADDITION', 'Transport', 'انتقال', 30000);
   const meal = await payType(page.request, 'ADDITION', 'Meal allowance', 'بدل وجبة', 4550);
   const overtime = await payType(page.request, 'ADDITION', 'Overtime', 'عمل إضافي');
+  await page.reload();
   const amount = page.getByLabel(EN.additionAmount(1), { exact: true });
   const label = EN.additionType(1);
 
@@ -1500,6 +1543,8 @@ test('§4 a type hidden after it was chosen: Preview explains it and shows no fi
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
   const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `Hidden Type ${randomUUID().slice(0, 6)}`);
   await enterWorkedExample(page, e1, T);
   await pressPreview(page);

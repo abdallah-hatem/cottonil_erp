@@ -122,19 +122,21 @@ function Calculator() {
     document.getElementById(id)?.focus();
   });
 
-  // Whether each kind has shown types (one row of each list's first page carries its total).
+  // Each kind's shown types, loaded once: the line pickers filter them in the browser, so a
+  // hundred lines never send a hundred searches (the API allows 120 requests a minute).
+  const [types, setTypes] = useState<Record<ListKind, PayItemType[] | null>>({
+    additions: null,
+    deductions: null,
+  });
   useEffect(() => {
     const controller = new AbortController();
     for (const kind of ['additions', 'deductions'] as const)
-      api<PayItemType[]>(
-        `hr/payroll/item-types?kind=${kindOf(kind)}&limit=1`,
-        undefined,
-        controller.signal,
-      )
+      api<PayItemType[]>(`hr/payroll/item-types?kind=${kindOf(kind)}`, undefined, controller.signal)
         .then((res) => {
           if (controller.signal.aborted) return;
-          const total = res.meta?.total ?? res.data.length;
-          setAvailable((current) => ({ ...current, [kind]: total > 0 ? 'some' : 'none' }));
+          const list = Array.isArray(res.data) ? res.data : [];
+          setTypes((current) => ({ ...current, [kind]: list }));
+          setAvailable((current) => ({ ...current, [kind]: list.length > 0 ? 'some' : 'none' }));
         })
         .catch(() => {
           if (!controller.signal.aborted)
@@ -378,6 +380,7 @@ function Calculator() {
               step={i + 3}
               rows={lists[kind]}
               available={available[kind]}
+              types={types[kind] ?? undefined}
               problems={problems.rows}
               showProblems={checked}
               onAdd={() => addRow(kind)}
@@ -504,6 +507,7 @@ function AdjustmentList({
   step,
   rows,
   available,
+  types,
   problems,
   showProblems,
   onAdd,
@@ -515,6 +519,8 @@ function AdjustmentList({
   step: number;
   rows: Row[];
   available: Availability;
+  /** The kind's shown types once loaded; until then (or if loading failed) the pickers search the server. */
+  types?: readonly PayItemType[];
   problems: Record<string, RowProblem[]>;
   showProblems: boolean;
   onAdd: () => void;
@@ -569,6 +575,7 @@ function AdjustmentList({
                   <ListPicker<PayItemType>
                     id={`pp-${row.key}-type`}
                     path={`hr/payroll/item-types?kind=${kindOf(kind)}`}
+                    items={types}
                     value={row.type}
                     ariaLabel={text.rowType(n)}
                     placeholder={text.typePlaceholder}

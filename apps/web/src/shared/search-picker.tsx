@@ -1,5 +1,13 @@
 'use client';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Popover } from 'radix-ui';
 import { normalizeDigits, type Meta } from '@cottonil/shared';
 import { api } from '@/lib/api';
@@ -49,6 +57,12 @@ export interface SearchPickerProps<T extends { id: string }> {
   ariaLabel?: string;
   required?: boolean;
   disabled?: boolean;
+  /**
+   * The whole list, already loaded: the picker filters it in the browser with `matches` and sends
+   * no request (a short managed list, as the school ERP's pickers do). Without it the server searches.
+   */
+  items?: readonly T[];
+  matches?: (item: T, q: string) => boolean;
 }
 
 export function SearchPicker<T extends { id: string }>({
@@ -64,6 +78,8 @@ export function SearchPicker<T extends { id: string }>({
   ariaLabel,
   required = false,
   disabled = false,
+  items,
+  matches,
 }: SearchPickerProps<T>) {
   const { ar, t } = useText();
   const listId = useId();
@@ -79,7 +95,7 @@ export function SearchPicker<T extends { id: string }>({
   const key = `${path}\u0000${q}\u0000${attempt}`;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || items) return;
     const controller = new AbortController();
     const timer = window.setTimeout(
       () => {
@@ -105,9 +121,15 @@ export function SearchPicker<T extends { id: string }>({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, q, key, path]);
+  }, [open, q, key, path, items]);
 
-  const current = lookup?.key === key ? lookup : null;
+  // A loaded list is filtered here, in the browser; only a server-searched picker waits on a lookup.
+  const local = useMemo<Lookup<T> | null>(() => {
+    if (!items) return null;
+    const options = q && matches ? items.filter((item) => matches(item, q)) : [...items];
+    return { key, failed: false, options, total: options.length };
+  }, [items, matches, q, key]);
+  const current = local ?? (lookup?.key === key ? lookup : null);
   const loading = open && current === null;
   const failed = current?.failed === true;
   const options = current && !current.failed ? current.options : loading ? shown : [];
@@ -212,7 +234,10 @@ export function SearchPicker<T extends { id: string }>({
               aria-activedescendant={activeOption && !loading ? optionId(activeOption) : undefined}
               placeholder={searchPlaceholder}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
               onKeyDown={onKeyDown}
             />
           </div>

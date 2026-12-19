@@ -1,6 +1,6 @@
 'use client';
 import type { ReactNode } from 'react';
-import type { ListItemRef } from '@cottonil/shared';
+import { searchKey, type ListItemRef } from '@cottonil/shared';
 import { localName, useText } from './locale';
 import { SearchPicker, type SearchPickerCopy } from './search-picker';
 
@@ -20,11 +20,14 @@ export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
   ariaLabel?: string;
   required?: boolean;
   disabled?: boolean;
+  /** The whole shown list, already loaded: filtered in the browser, no request per open or keystroke. */
+  items?: readonly T[];
 }) {
   const { ar } = useText();
   return (
     <SearchPicker<T>
       {...props}
+      matches={matchesEitherName}
       render={(item) => (
         <span className="epName">
           <bdi className="words">{localName(item, ar)}</bdi>
@@ -33,4 +36,14 @@ export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
       describe={(item) => localName(item, ar)}
     />
   );
+}
+
+/** Every typed word appears in the English or the Arabic name, after the §3 search fold. */
+function matchesEitherName(item: ListItemRef, q: string): boolean {
+  const words = searchKey(q).split(' ').filter(Boolean);
+  const names = [searchKey(item.nameEn), searchKey(item.nameAr)];
+  return names.some((name) => {
+    const compact = name.replaceAll(' ', '');
+    return words.every((word) => name.includes(word)) || compact.includes(words.join(''));
+  });
 }
