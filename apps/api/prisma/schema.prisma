@@ -92,7 +92,7 @@ model Department {
   @@index([sortOrder, nameEn])
 }
 
-// ── hr · payroll ──
+// ── hr ──
 /// Whether a pay item type adds to or deducts from pay (§4).
 enum PayItemKind {
   ADDITION
