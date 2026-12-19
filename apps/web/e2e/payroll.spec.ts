@@ -1310,11 +1310,13 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
       kind === 'addition' ? AR.additionType(n) : AR.deductionType(n),
       type.nameAr,
     );
-    await page
-      .getByLabel(kind === 'addition' ? AR.additionAmount(n) : AR.deductionAmount(n), {
-        exact: true,
-      })
-      .pressSequentially(digits);
+    const amount = page.getByLabel(
+      kind === 'addition' ? AR.additionAmount(n) : AR.deductionAmount(n),
+      { exact: true },
+    );
+    await amount.click();
+    await expect(amount).toBeFocused();
+    await amount.pressSequentially(digits);
   };
   await typeRow('addition', 1, T.overtime, '٣٠٠');
   await typeRow('addition', 2, T.night, '٢٠٠');

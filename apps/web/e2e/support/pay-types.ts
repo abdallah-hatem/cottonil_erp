@@ -57,5 +57,9 @@ export async function chooseType(page: Page, label: string, name: string): Promi
   await page.getByRole('combobox', { name: label }).fill(name);
   await expect(list).not.toHaveAttribute('aria-busy', 'true');
   await list.getByRole('option', { name, exact: true }).click();
-  await expect(page.getByRole('button', { name: label + ': ' + name })).toBeVisible();
+  const trigger = page.getByRole('button', { name: label + ': ' + name });
+  await expect(trigger).toBeVisible();
+  // The picker hands focus back to its button as it closes; let that land before anyone types
+  // into the next field, or the first keystroke is lost (as with the month picker).
+  await expect(trigger).toBeFocused();
 }
