@@ -2245,6 +2245,7 @@ article.card {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  container: month-picker / inline-size;
 }
 
 .mpStep {
@@ -2508,11 +2509,11 @@ article.card {
   }
 }
 
-/* The smallest phones: the month needs the calendar icon's room to show its year. */
-@media (max-width: 374px) {
-  .mpWrap {
-    gap: 4px;
-  }
+/*
+ * Little room between the step buttons: the month needs the icons' place to show its year. By the
+ * picker's own width, since a scrollbar or the column beside it takes room the window still has.
+ */
+@container month-picker (max-width: 299px) {
   .mpTrigger {
     gap: 4px;
     padding-inline: 8px;
@@ -2520,6 +2521,16 @@ article.card {
   }
   .mpTrigger > svg:first-child {
     display: none;
+  }
+}
+@container month-picker (max-width: 245px) {
+  .mpTrigger > svg {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .mpWrap {
+    gap: 4px;
   }
 }
 
