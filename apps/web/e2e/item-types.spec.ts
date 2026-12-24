@@ -151,14 +151,14 @@ test('Arabic phone: types read as cards with kind and default, and a new additio
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await apiQuiet(page);
   const transport = page.locator('tbody tr', { hasText: 'بدل انتقال' }).first();
-  await expect(transport).toContainText('استحقاق');
+  await expect(transport).toContainText('إضافة');
   await expect(transport.locator('.money')).toHaveText('300.00 ج.م');
 
   await page.getByRole('button', { name: 'إضافة نوع' }).click();
   const dialog = page.getByRole('dialog', { name: 'إضافة نوع' });
   await dialog
     .getByRole('radiogroup', { name: 'النوع' })
-    .getByRole('radio', { name: /استحقاق/ })
+    .getByRole('radio', { name: /إضافة/ })
     .click();
   await dialog.getByLabel('الاسم بالإنجليزية').fill(`Night shift ${tag}`);
   await dialog.getByLabel('الاسم بالعربية').fill(`وردية ليلية ${tag}`);

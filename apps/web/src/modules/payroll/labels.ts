@@ -9,12 +9,15 @@ export type Failure = 'invalid' | 'type' | 'notFound' | 'forbidden' | 'server' |
 export const kindOf = (list: ListKind): PayItemKind =>
   list === 'additions' ? 'ADDITION' : 'DEDUCTION';
 
-/** How a pay item kind reads (§4), on the types screen and the preview. */
+/**
+ * How a pay item kind reads (§4), on the types screen and the preview. Arabic uses the school ERP's
+ * pair everywhere: إضافة / الإضافات and خصم / الخصومات, as in the screen's name.
+ */
 export function useKindText() {
   const { t } = useText();
   return {
     name: (kind: PayItemKind) =>
-      kind === 'ADDITION' ? t('Addition', 'استحقاق') : t('Deduction', 'استقطاع'),
+      kind === 'ADDITION' ? t('Addition', 'إضافة') : t('Deduction', 'خصم'),
     hint: (kind: PayItemKind) =>
       kind === 'ADDITION'
         ? t('Adds to net pay', 'يضاف إلى صافي الراتب')
@@ -29,38 +32,38 @@ export function usePayrollLabels() {
   const list = (kind: ListKind) =>
     kind === 'additions'
       ? {
-          title: t('Additions', 'الاستحقاقات'),
-          add: t('Add addition', 'إضافة استحقاق'),
-          none: t('No additions yet.', 'لا توجد استحقاقات بعد.'),
-          typePlaceholder: t('Choose an addition', 'اختر استحقاقًا'),
-          typeSearch: t('Search additions, like Overtime', 'ابحث في الاستحقاقات، مثل عمل إضافي'),
-          noTypes: t('No addition types yet.', 'لا توجد أنواع استحقاقات بعد.'),
+          title: t('Additions', 'الإضافات'),
+          add: t('Add addition', 'أضف إضافة'),
+          none: t('No additions yet.', 'لا توجد إضافات بعد.'),
+          typePlaceholder: t('Choose an addition', 'اختر إضافة'),
+          typeSearch: t('Search additions, like Overtime', 'ابحث في الإضافات، مثل عمل إضافي'),
+          noTypes: t('No addition types yet.', 'لا توجد أنواع إضافات بعد.'),
           noTypesNote: t(
             'Payroll adds addition types first, on',
-            'يضيف قسم الرواتب أنواع الاستحقاقات أولًا من شاشة',
+            'يضيف قسم الرواتب أنواع الإضافات أولًا من شاشة',
           ),
-          noMatch: t('No addition types found', 'لا توجد أنواع استحقاقات مطابقة'),
-          failed: t('Could not load addition types.', 'تعذر تحميل أنواع الاستحقاقات.'),
-          rowType: (n: number) => t(`Addition ${n} type`, `نوع الاستحقاق ${n}`),
-          rowAmount: (n: number) => t(`Addition ${n} amount`, `مبلغ الاستحقاق ${n}`),
-          remove: (n: number) => t(`Remove addition ${n}`, `حذف الاستحقاق ${n}`),
+          noMatch: t('No addition types found', 'لا توجد أنواع إضافات مطابقة'),
+          failed: t('Could not load addition types.', 'تعذر تحميل أنواع الإضافات.'),
+          rowType: (n: number) => t(`Addition ${n} type`, `نوع الإضافة ${n}`),
+          rowAmount: (n: number) => t(`Addition ${n} amount`, `مبلغ الإضافة ${n}`),
+          remove: (n: number) => t(`Remove addition ${n}`, `حذف الإضافة ${n}`),
         }
       : {
-          title: t('Deductions', 'الاستقطاعات'),
-          add: t('Add deduction', 'إضافة استقطاع'),
-          none: t('No deductions yet.', 'لا توجد استقطاعات بعد.'),
-          typePlaceholder: t('Choose a deduction', 'اختر استقطاعًا'),
-          typeSearch: t('Search deductions, like Lateness', 'ابحث في الاستقطاعات، مثل تأخير'),
-          noTypes: t('No deduction types yet.', 'لا توجد أنواع استقطاعات بعد.'),
+          title: t('Deductions', 'الخصومات'),
+          add: t('Add deduction', 'أضف خصمًا'),
+          none: t('No deductions yet.', 'لا توجد خصومات بعد.'),
+          typePlaceholder: t('Choose a deduction', 'اختر خصمًا'),
+          typeSearch: t('Search deductions, like Lateness', 'ابحث في الخصومات، مثل تأخير'),
+          noTypes: t('No deduction types yet.', 'لا توجد أنواع خصومات بعد.'),
           noTypesNote: t(
             'Payroll adds deduction types first, on',
-            'يضيف قسم الرواتب أنواع الاستقطاعات أولًا من شاشة',
+            'يضيف قسم الرواتب أنواع الخصومات أولًا من شاشة',
           ),
-          noMatch: t('No deduction types found', 'لا توجد أنواع استقطاعات مطابقة'),
-          failed: t('Could not load deduction types.', 'تعذر تحميل أنواع الاستقطاعات.'),
-          rowType: (n: number) => t(`Deduction ${n} type`, `نوع الاستقطاع ${n}`),
-          rowAmount: (n: number) => t(`Deduction ${n} amount`, `مبلغ الاستقطاع ${n}`),
-          remove: (n: number) => t(`Remove deduction ${n}`, `حذف الاستقطاع ${n}`),
+          noMatch: t('No deduction types found', 'لا توجد أنواع خصومات مطابقة'),
+          failed: t('Could not load deduction types.', 'تعذر تحميل أنواع الخصومات.'),
+          rowType: (n: number) => t(`Deduction ${n} type`, `نوع الخصم ${n}`),
+          rowAmount: (n: number) => t(`Deduction ${n} amount`, `مبلغ الخصم ${n}`),
+          remove: (n: number) => t(`Remove deduction ${n}`, `حذف الخصم ${n}`),
         };
 
   const rowProblem = (problem: RowProblem) => {
@@ -127,20 +130,20 @@ export function usePayrollLabels() {
       'Choose a full month, like December 2026.',
       'اختر شهرًا كاملًا، مثل ديسمبر 2026.',
     ),
-    base: t('Monthly base (EGP)', 'الراتب الأساسي الشهري (ج.م)'),
-    basePlaceholder: '8,000.00',
-    baseMissing: t('Enter the base salary, like 8,000.00.', 'أدخل الراتب الأساسي، مثل 8,000.00.'),
     monthBeforeStart: t(
       'This employee had not started work by the end of this month. Choose a later month.',
       'لم يكن هذا الموظف قد بدأ العمل حتى نهاية هذا الشهر. اختر شهرًا لاحقًا.',
     ),
-    amountPlaceholder: '300.00',
-    columnType: t('Type', 'النوع'),
-    typesScreen: t('Additions & deductions', 'الإضافات والخصومات'),
+    base: t('Monthly base (EGP)', 'الراتب الأساسي الشهري (ج.م)'),
+    basePlaceholder: '8,000.00',
+    baseMissing: t('Enter the base salary, like 8,000.00.', 'أدخل الراتب الأساسي، مثل 8,000.00.'),
     baseOutOfRange: t(
       `Enter a base from 0.01 to ${formatAmount(payBaseMax)}.`,
       `أدخل راتبًا أساسيًا من 0.01 إلى ${formatAmount(payBaseMax)}.`,
     ),
+    amountPlaceholder: '300.00',
+    columnType: t('Type', 'النوع'),
+    typesScreen: t('Additions & deductions', 'الإضافات والخصومات'),
     columnAmount: t('Amount (EGP)', 'المبلغ (ج.م)'),
     rowLimit: t('Up to 100 rows.', 'حتى 100 بند.'),
     summary: t('Pay summary', 'ملخص الراتب'),
@@ -149,8 +152,8 @@ export function usePayrollLabels() {
       'اختر الموظف والشهر ثم اضغط معاينة.',
     ),
     baseLine: t('Base', 'الأساسي'),
-    additionsLine: t('Additions', 'الاستحقاقات'),
-    deductionsLine: t('Deductions', 'الاستقطاعات'),
+    additionsLine: t('Additions', 'الإضافات'),
+    deductionsLine: t('Deductions', 'الخصومات'),
     net: t('Net pay', 'صافي الراتب'),
     stale: t('Inputs changed — preview again to update.', 'تغيرت المدخلات — أعد المعاينة للتحديث.'),
     staleShort: t('Inputs changed', 'تغيرت المدخلات'),
