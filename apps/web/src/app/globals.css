@@ -140,11 +140,17 @@ body {
   line-height: 1.6;
 }
 
+/* Arabic text in the English screens (a list's Arabic names, their inputs) is all in the Arabic face. */
+[lang='ar'] {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
+}
+
+/* Digits and codes in the mono face; it has no Arabic, so Arabic words fall through to theirs. */
 .mono,
 bdi,
 .count,
 .calRoot {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1429,8 +1435,14 @@ article.card {
   text-align: start;
 }
 
+/* A scanned name reads in the text face; an ID or a date in the mono one. */
+.nhPick bdi {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+
 .nhPick bdi[dir='ltr'] {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1832,7 +1844,7 @@ article.card {
   gap: 0.3em;
   max-width: 100%;
   flex-wrap: wrap;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
 }
@@ -1846,6 +1858,10 @@ article.card {
   font-size: 0.85em;
   font-weight: 600;
   white-space: nowrap;
+}
+
+[dir='rtl'] .moneyLabel {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
 }
 
 .moneyNeg {
@@ -1885,7 +1901,7 @@ article.card {
   min-width: 0;
   direction: ltr;
   text-align: start;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1983,7 +1999,7 @@ article.card {
 }
 
 .mpYear {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   font-size: 15px;
 }
