@@ -67,6 +67,7 @@ export function PayItemTypes() {
           {
             key: 'default',
             header: t('Default amount', 'المبلغ الافتراضي'),
+            money: true,
             cell: (item) => <Money value={item.defaultAmount} className="ptAmount" />,
           },
         ],
@@ -76,14 +77,14 @@ export function PayItemTypes() {
         title: t('Additions & deductions', 'الإضافات والخصومات'),
         description: t(
           'The types the pay preview chooses from for each addition and deduction. A default amount fills in when the type is chosen. Hide a type to stop it being chosen.',
-          'الأنواع التي تختار منها معاينة الراتب لكل استحقاق واستقطاع. يُملأ المبلغ الافتراضي عند اختيار النوع. أخفِ النوع لإيقاف اختياره.',
+          'الأنواع التي تختار منها معاينة الراتب لكل إضافة وخصم. يُملأ المبلغ الافتراضي عند اختيار النوع. أخفِ النوع لإيقاف اختياره.',
         ),
         add: t('Add type', 'إضافة نوع'),
         edit: (name) => t(`Edit ${name}`, `تعديل ${name}`),
-        emptyTitle: t(
-          'No addition or deduction types yet',
-          'لا توجد أنواع استحقاقات أو استقطاعات بعد',
-        ),
+        search: t('Search additions and deductions', 'البحث في الإضافات والخصومات'),
+        searchPlaceholder: t('Name, like Overtime', 'الاسم، مثل عمل إضافي'),
+        noMatch: t('No matching types', 'لا توجد أنواع مطابقة'),
+        emptyTitle: t('No addition or deduction types yet', 'لا توجد أنواع إضافات أو خصومات بعد'),
         emptyBody: t(
           'Add the first type so the pay preview can use it.',
           'أضف أول نوع لتستخدمه معاينة الراتب.',

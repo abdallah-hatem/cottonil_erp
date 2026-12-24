@@ -30,6 +30,7 @@ export class AuthRepository {
       select: { id: true, user: { select: publicUser } },
     });
   }
+  /** Renews a session silently: no audit row, or renewals would bury the real entries (§1). */
   rotate(refreshHash: string, row: SessionData) {
     return this.db.$transaction(async (tx) => {
       // Match the old hash in the write so concurrent refreshes have just one winner.
@@ -40,9 +41,8 @@ export class AuthRepository {
       if (!result.count) return null;
       const session = await tx.session.findUniqueOrThrow({
         where: { accessHash: row.accessHash },
-        select: { id: true, user: { select: publicUser } },
+        select: { user: { select: publicUser } },
       });
-      await audit(tx, session.user.id, 'auth.session.refreshed', session.id);
       return session.user;
     });
   }
@@ -70,5 +70,9 @@ export class AuthRepository {
       const result = await tx.session.deleteMany({ where: { id: session.id } });
       if (result.count) await audit(tx, session.userId, 'auth.session.revoked', session.id);
     });
+  }
+  /** Sessions whose refresh has expired can never be used again. */
+  purgeExpired() {
+    return this.db.session.deleteMany({ where: { refreshExpiresAt: { lte: new Date() } } });
   }
 }

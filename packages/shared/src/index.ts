@@ -118,6 +118,8 @@ export interface PayrollEmployeeOption {
 export const payLinesMax = 100;
 /** The largest amount of one preview line, and of a pay item type's default (§3, §4). */
 export const payLineAmountMax: Piastres = Number.MAX_SAFE_INTEGER;
+/** The largest monthly base, EGP 1,000,000.00 (§3). The smallest is one piastre. */
+export const payBaseMax: Piastres = 100_000_000;
 /** Whether a pay item type adds to or deducts from pay (§4). Fixed when the type is created. */
 export type PayItemKind = 'ADDITION' | 'DEDUCTION';
 export const payItemKinds: readonly PayItemKind[] = ['ADDITION', 'DEDUCTION'];
@@ -162,6 +164,8 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
   net: Piastres;
 }
 
+export * from './cairo-day';
+export * from './egyptian-id';
 export * from './employee-search';
 export * from './money';
 export * from './new-hire';

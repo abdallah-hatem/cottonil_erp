@@ -1,29 +1,30 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { EmployeeSearch, Meta, StartState } from '@cottonil/shared';
+import type { StartState } from '@cottonil/shared';
 import { api } from '@/lib/api';
+import { LoadFailure } from '@/shared/load-failure';
 import { useLabels } from './labels';
 
 export const employeesPath = 'hr/employees';
 
-/** Loads `path` (with `query` as the body, for searches); `again` retries after a failure. */
-export function useRecords<T>(path: string, query?: EmployeeSearch) {
-  const [response, setResponse] = useState<{ data: T; meta?: Meta }>();
+/** Loads one record; `again` retries after a failure. */
+export function useRecord<T>(path: string) {
+  const [record, setRecord] = useState<T>();
   const [error, setError] = useState<unknown>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api<T>(path, query, controller.signal)
+    api<T>(path, undefined, controller.signal)
       .then((r) => {
-        if (!controller.signal.aborted) setResponse(r);
+        if (!controller.signal.aborted) setRecord(r.data);
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e ?? new Error('failed'));
       });
     return () => controller.abort();
-  }, [path, query, attempt]);
+  }, [path, attempt]);
   return {
-    response,
+    record,
     error,
     again: () => {
       setError(undefined);
@@ -35,9 +36,11 @@ export function useRecords<T>(path: string, query?: EmployeeSearch) {
 export function Failure({ again }: { again: () => void }) {
   const { t } = useLabels();
   return (
-    <div role="alert" className="empty box">
-      <p>{t('Could not load employee data.', 'تعذر تحميل بيانات الموظفين.')}</p>
-      <button onClick={again}>{t('Retry', 'إعادة المحاولة')}</button>
+    <div className="box">
+      <LoadFailure
+        text={t('Could not load employee data.', 'تعذر تحميل بيانات الموظفين.')}
+        again={again}
+      />
     </div>
   );
 }

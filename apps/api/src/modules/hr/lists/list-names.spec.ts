@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { assertSelectable, changes, nameKeys, nameTaken } from './list-names.pure';
+import { assertSelectable, changes, eitherName, nameKeys, nameTaken } from './list-names.pure';
 import { wantsPage } from './list-item.dto';
 import { DepartmentsService } from './departments.service';
 import type { DepartmentsRepository } from './departments.repository';
@@ -57,6 +57,24 @@ describe('§4 managed list names', () => {
     expect(changes(item, { nameEn: 'Sewing line' })).toBe(true);
     expect(changes(item, { isActive: false })).toBe(true);
     expect(changes(item, { sortOrder: 2 })).toBe(true);
+  });
+});
+
+describe('§4 searching a list', () => {
+  test('every word in one of the names, or the text without spaces in it', () => {
+    expect(eitherName(' Allowance  TRANSPORT ')).toEqual({
+      OR: [
+        { AND: [{ foldEn: { contains: 'allowance' } }, { foldEn: { contains: 'transport' } }] },
+        { compactEn: { contains: 'allowancetransport' } },
+        { AND: [{ foldAr: { contains: 'allowance' } }, { foldAr: { contains: 'transport' } }] },
+        { compactAr: { contains: 'allowancetransport' } },
+      ],
+    });
+  });
+
+  test('nothing left to search for is no search, and % is a plain character', () => {
+    for (const query of [undefined, '', '  ', '\u200b']) expect(eitherName(query)).toBeUndefined();
+    expect(JSON.stringify(eitherName('5%'))).toContain(JSON.stringify('5\\%'));
   });
 });
 

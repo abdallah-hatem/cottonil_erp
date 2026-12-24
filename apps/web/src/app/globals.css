@@ -20,13 +20,15 @@
   --primary: #1d4ed8;
   --primary-hover: #1e40af;
   --primary-fg: #ffffff;
+  /* The brand blue as text or an icon on a surface; --primary is the fill behind --primary-fg. */
+  --primary-ink: #1d4ed8;
   --primary-soft: #eff6ff;
   --accent: #65a30d;
   --accent-soft: #f7fee7;
   --success: #15803d;
   --success-bg: #ecfdf5;
   --success-border: #bbf7d0;
-  --warning: #d97706;
+  --warning: #a95704;
   --warning-bg: #fffbeb;
   --warning-border: #fde68a;
   --danger: #b91c1c;
@@ -51,15 +53,16 @@
   --surface-2: #162038;
   --sidebar: #050811;
   --sidebar-fg: #f8fafc;
-  --sidebar-muted: #64748b;
+  --sidebar-muted: #94a3b8;
   --sidebar-border: #1e293b;
   --sidebar-surface: #0f172a;
   --border: #1e293b;
   --fg: #f8fafc;
   --muted: #94a3b8;
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
+  --primary: #1f6cea;
+  --primary-hover: #145ed7;
   --primary-fg: #ffffff;
+  --primary-ink: #5995f7;
   --primary-soft: #172554;
   --accent: #a3e635;
   --accent-soft: #1a2e05;
@@ -96,6 +99,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-fg: var(--primary-fg);
+  --color-primary-ink: var(--primary-ink);
   --color-primary-soft: var(--primary-soft);
   --color-accent: var(--accent);
   --color-success: var(--success);
@@ -113,6 +117,18 @@
    ========================================================================== */
 html {
   scrollbar-gutter: stable;
+}
+
+/*
+ * Opening a select, a row menu or a dialog never moves the page: the scroll lock hides the page's
+ * scrollbar and pads <body> by its width, on top of the gutter kept above. The lock still stops
+ * wheel and touch scrolling behind the overlay.
+ */
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
 }
 
 * {
@@ -136,11 +152,17 @@ body {
   line-height: 1.6;
 }
 
+/* Arabic text in the English screens (a list's Arabic names, their inputs) is all in the Arabic face. */
+[lang='ar'] {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
+}
+
+/* Digits and codes in the mono face; it has no Arabic, so Arabic words fall through to theirs. */
 .mono,
 bdi,
 .count,
 .calRoot {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -208,7 +230,7 @@ button {
   border-radius: var(--radius-control);
   padding: 9px 13px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-ink);
   white-space: nowrap;
   transition:
     background-color 150ms ease-out,
@@ -216,8 +238,9 @@ button {
     color 150ms ease-out;
 }
 
-button:hover,
-.choice:hover {
+/* :where keeps this rule as weak as before; a disabled button never reacts to the pointer. */
+button:where(:not(:disabled)):hover,
+.choice:where(:not(:disabled)):hover {
   background: var(--surface-2);
 }
 
@@ -260,14 +283,17 @@ aside {
   overflow: hidden;
   border-radius: 8px;
   background: #ffffff;
-  padding: 2px 8px;
+  padding: 0 14px;
   justify-content: center;
 }
 
+/* The wordmark fills the middle 80% of a square image, so 125% puts its ends on the box's edges. */
 .brand img {
-  width: 100%;
-  height: 140px;
-  object-fit: cover;
+  flex: none;
+  width: 125%;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 1;
   display: block;
 }
 
@@ -282,25 +308,11 @@ small {
   font-size: 0.85em;
 }
 
-aside small {
-  margin: 28px 12px 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: 1.2px;
-  color: var(--sidebar-muted);
-}
-
 nav {
   padding: 12px 14px;
   gap: 10px;
   color: var(--sidebar-muted);
   font-weight: 600;
-}
-
-nav.selected {
-  color: var(--sidebar-fg);
-  font-weight: 700;
 }
 
 .group {
@@ -397,7 +409,7 @@ main {
 }
 
 .crumbLink:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: underline;
 }
 
@@ -436,7 +448,7 @@ main {
 
 .themeBtn:hover {
   background: var(--surface-2);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 h1,
@@ -472,6 +484,12 @@ h3 {
 .head p {
   margin: 0;
   color: var(--muted);
+}
+
+/* A screen's header buttons are one height side by side, whatever each one's text size. */
+.head .actionLink,
+.head .nhBackLink {
+  min-height: 44px;
 }
 
 /* ==========================================================================
@@ -538,6 +556,27 @@ textarea::placeholder {
   overflow-y: auto;
 }
 
+/*
+ * A select's list: never narrower than its field, and tall enough for nine 44px rows when the
+ * screen has the room. A longer list ends in a caret on the side that has more (Radix hides the
+ * scrollbar inside it).
+ */
+.selMenu {
+  min-width: var(--radix-select-trigger-width);
+  max-width: calc(100vw - 2rem);
+  max-height: min(410px, var(--radix-select-content-available-height));
+  overflow: hidden;
+}
+
+.selMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 24px;
+  color: var(--muted);
+}
+
 .option {
   padding: 8px 11px;
   border-radius: 7px;
@@ -551,7 +590,7 @@ textarea::placeholder {
 
 .option[data-highlighted] {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .primary {
@@ -610,7 +649,7 @@ textarea::placeholder {
   height: 34px;
   border-radius: var(--radius-control);
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
   display: grid;
   place-items: center;
 }
@@ -619,8 +658,17 @@ textarea::placeholder {
   display: grid;
   grid-template-columns: minmax(170px, 1fr) minmax(150px, 1fr) minmax(240px, 2fr) auto;
   gap: 12px;
-  align-items: end;
+  align-items: start;
   margin-top: 14px;
+}
+
+.filtersHead {
+  margin-top: 18px;
+}
+
+.rule .choice,
+.rule input {
+  min-height: 44px;
 }
 
 .control {
@@ -655,9 +703,19 @@ textarea::placeholder {
   gap: 8px;
 }
 
+.value {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .values input {
   flex: 1;
   min-width: 0;
+}
+
+.value[data-wrong] input {
+  border-color: var(--danger);
 }
 
 .values b {
@@ -666,9 +724,24 @@ textarea::placeholder {
   font-weight: 700;
 }
 
+/* Only the stacked dates of a phone need the first one named too. */
+.values .from {
+  display: none;
+}
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* Beside the boxes, not their labels: down by one label (12px text) and its gap. */
 .remove {
   color: var(--muted);
-  padding: 9px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 12px;
+  margin-top: calc(1lh + 6px);
 }
 
 .remove:hover {
@@ -684,7 +757,7 @@ textarea::placeholder {
 }
 
 .add {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 #notice:not(:empty) {
@@ -702,7 +775,7 @@ textarea::placeholder {
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: 12px;
   font-weight: 700;
 }
@@ -711,6 +784,21 @@ textarea::placeholder {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+  transition: opacity 150ms ease-out;
+}
+
+/* The cards on screen while the next page loads. */
+.grid.dim {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.grid .skeleton {
+  min-height: 226px;
+}
+
+.results {
+  scroll-margin-top: 12px;
 }
 
 .card {
@@ -742,6 +830,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 14px 16px 26px;
   font-size: 12px;
   font-weight: 700;
@@ -762,6 +851,12 @@ textarea::placeholder {
 .band bdi {
   position: relative;
   z-index: 1;
+}
+
+/* A long department gives way; the employee code never breaks. */
+.band bdi {
+  flex: none;
+  white-space: nowrap;
 }
 
 .shade0 .band {
@@ -803,7 +898,7 @@ textarea::placeholder {
   border: 2px solid var(--surface);
 }
 
-aside .avatar {
+.account .avatar {
   width: 34px;
   height: 34px;
   border-color: var(--sidebar-border);
@@ -878,7 +973,7 @@ article.card {
 }
 
 .cardName:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: underline;
 }
 
@@ -892,7 +987,7 @@ article.card {
   padding: 4px 8px;
   margin-inline-end: -8px;
   border-radius: var(--radius-control);
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   text-decoration: none;
 }
@@ -1024,19 +1119,6 @@ article.card {
   }
 }
 
-/* The top bar (logo, theme, language, sign out) fits 320 px only with a smaller logo. */
-@media (max-width: 360px) {
-  .top {
-    gap: 6px;
-  }
-  .top .brand {
-    width: 100px;
-  }
-  .top .brand img {
-    height: 110px;
-  }
-}
-
 /* Phones: avatar and pill on the first row, the name and its line full width below. */
 @media (max-width: 620px) {
   .edHead > .grow {
@@ -1060,13 +1142,10 @@ article.card {
   }
 }
 
-.pager {
-  justify-content: center;
-  margin-top: 22px;
-  gap: 16px;
-}
-
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 36px 20px;
   text-align: center;
 }
@@ -1121,6 +1200,7 @@ article.card {
 .signin {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
 }
@@ -1182,6 +1262,19 @@ article.card {
   font-weight: 600;
 }
 
+.bannerOk > .grow {
+  overflow-wrap: anywhere;
+}
+
+.bannerLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .nhMobileSeg {
   display: none;
 }
@@ -1217,7 +1310,7 @@ article.card {
 
 .nhBadge.soft {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .nhBadge.ok {
@@ -1336,7 +1429,7 @@ article.card {
   border-radius: 8px;
 }
 
-.nhSmallBtn:hover {
+.nhSmallBtn:where(:not(:disabled)):hover {
   background: var(--surface-2);
 }
 
@@ -1386,6 +1479,11 @@ article.card {
   width: 100%;
 }
 
+/* Digits read left to right, but the field lines up with its Arabic neighbours. */
+[dir='rtl'] .nhField input[dir='ltr'] {
+  text-align: end;
+}
+
 .nhField.conflict input {
   border-color: var(--warning);
   background: var(--warning-bg);
@@ -1401,6 +1499,67 @@ article.card {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.nhConflictBox[data-resolved] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.nhConflictBox[data-resolved] .nhPick:not(.selected) {
+  border-color: var(--border);
+}
+
+.nhLink {
+  color: var(--primary-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nhVerify {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 280px;
+}
+
+/* In a field's column, growing would push the date away from its label. */
+.nhField .dpWrap {
+  flex: none;
+}
+
+/* The lines under a field: its problem, a warning, and the document its value was read from. */
+.nhNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.nhNote svg {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+.nhNote[data-kind='problem'] {
+  color: var(--danger);
+}
+
+.nhNote[data-kind='warning'] {
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--fg);
+}
+
+.nhField[data-invalid] .epTrigger,
+.chkBox[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 
 .nhPickRow {
@@ -1424,8 +1583,14 @@ article.card {
   text-align: start;
 }
 
+/* A scanned name reads in the text face; an ID or a date in the mono one. */
+.nhPick bdi {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+
 .nhPick bdi[dir='ltr'] {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1455,20 +1620,36 @@ article.card {
   border-top: 1px solid var(--border);
 }
 
+/* Docked to the screen edge and as wide as its card, so no field shows below or beside it. */
 .nhConfirmBar {
   position: sticky;
-  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  bottom: 0;
   z-index: 5;
   background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-top: 16px;
-  padding-bottom: 6px;
-  margin-top: 16px;
+  padding: 16px 20px max(12px, env(safe-area-inset-bottom));
+  margin: 16px -20px 0;
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
+}
+
+/* Fields fade out as they pass under the bar instead of being sliced by its edge. */
+.nhConfirmBar::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 1px);
+  height: 16px;
+  background: linear-gradient(to top, var(--surface), transparent);
+  pointer-events: none;
+}
+
+.nhConfirmBar .nhAlert {
+  flex: 1 0 100%;
+  margin-top: 0;
 }
 
 .nhCheck {
@@ -1493,6 +1674,11 @@ article.card {
   border-radius: 50%;
   background: var(--warning);
   display: inline-block;
+}
+
+/* On the chosen tab's blue the amber alone would vanish; the white ring keeps it seen. */
+.nhMobileSeg .on > .nhDotWarn {
+  box-shadow: 0 0 0 2px var(--primary-fg);
 }
 
 .req {
@@ -1562,13 +1748,15 @@ article.card {
 
 .dpBtn:hover {
   background: var(--surface-2);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .dpPop {
   z-index: 60;
-  width: fit-content;
-  max-width: calc(100vw - 2rem);
+  width: min(320px, calc(100vw - 2rem));
+  max-height: min(var(--radix-popover-content-available-height, 100dvh), calc(100dvh - 2rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   background: var(--surface);
   box-shadow: var(--shadow-pop);
@@ -1635,8 +1823,16 @@ article.card {
   display: flex;
 }
 
+/* Seven days share the card's width, so the last column never leaves it (320 px screens). */
+.calMonth table {
+  table-layout: fixed;
+  width: 100%;
+}
+
 .calWeekday {
-  width: 40px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
   text-align: center;
   font-size: 12px;
   font-weight: 700;
@@ -1649,14 +1845,15 @@ article.card {
 }
 
 .calDayCell {
-  width: 40px;
+  flex: 1 1 0;
+  min-width: 0;
   height: 40px;
   padding: 0;
   text-align: center;
 }
 
 .calDayBtn {
-  width: 40px;
+  width: 100%;
   height: 40px;
   padding: 0;
   border-radius: 9px;
@@ -1665,9 +1862,9 @@ article.card {
   color: var(--fg);
 }
 
-.calDayBtn:hover {
+.calDayBtn:where(:not(:disabled)):hover {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .calSelected .calDayBtn {
@@ -1677,7 +1874,7 @@ article.card {
 
 .calToday .calDayBtn {
   font-weight: 800;
-  color: var(--primary);
+  color: var(--primary-ink);
   border: 1px solid var(--primary);
 }
 
@@ -1712,11 +1909,7 @@ article.card {
    Responsive & Reduced Motion
    ========================================================================== */
 @media (max-width: 1080px) {
-  aside {
-    display: none;
-  }
   main {
-    margin-inline-start: 0;
     padding: 16px 18px 40px;
   }
   .mobile {
@@ -1728,11 +1921,19 @@ article.card {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* The value goes under its column and condition; the X stays beside them, and a line parts the filters. */
   .rule {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
   .rule > :nth-child(3) {
-    grid-column: 1 / -1;
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .remove {
+    grid-area: 1 / 3;
+  }
+  .rule + .rule {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
   }
 }
 
@@ -1744,6 +1945,9 @@ article.card {
   }
   .nhSplit {
     grid-template-columns: 1fr;
+  }
+  .option {
+    min-height: 44px;
   }
   .nhMobileSeg {
     display: grid;
@@ -1775,6 +1979,18 @@ article.card {
     flex-direction: column;
     align-items: stretch;
   }
+  .nhConfirmBar > * {
+    flex: none;
+  }
+  .nhCheck {
+    min-height: 44px;
+  }
+  /* A 44 px tap area around the small button. */
+  .dpBtn::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
   .nhActions {
     width: 100%;
   }
@@ -1784,11 +2000,28 @@ article.card {
 }
 
 @media (max-width: 767px) {
+  /* 44 px a day. */
+  .dpPop {
+    width: min(338px, calc(100vw - 2rem));
+  }
   .calWeekday,
   .calDayCell,
   .calDayBtn {
-    width: 44px;
     height: 44px;
+  }
+}
+
+/* The month and year lists keep clear of the arrows. */
+@media (max-width: 374px) {
+  .calCaption {
+    padding-inline: 38px;
+  }
+  .calDropdowns {
+    gap: 4px;
+  }
+  .calDropdowns .choice {
+    gap: 4px;
+    padding-inline: 6px;
   }
 }
 
@@ -1796,8 +2029,40 @@ article.card {
   .grid {
     grid-template-columns: 1fr;
   }
+  #filters {
+    padding: 16px;
+  }
+  .rule {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rule > :nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .rule > :nth-child(3) {
+    grid-area: 3 / 1 / auto / -1;
+  }
+  .remove {
+    grid-area: 1 / 2;
+  }
+  /* A whole date never fits half a phone: From and To take a line each. */
+  .values.range {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .values .from {
+    display: block;
+  }
+  #filters .choice.match,
+  #filters .actions button,
+  .cardView {
+    min-height: 44px;
+  }
+  #filters .actions [type='submit'] {
+    flex: 1 0 100%;
+  }
   .brand {
     width: 124px;
+    padding: 0 10px;
   }
   .signin > .box {
     padding: 18px;
@@ -1822,7 +2087,7 @@ article.card {
   gap: 0.3em;
   max-width: 100%;
   flex-wrap: wrap;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
 }
@@ -1834,9 +2099,12 @@ article.card {
 .moneyLabel {
   font-family: var(--font-sans), var(--font-arabic), sans-serif;
   font-size: 0.85em;
-  font-weight: 700;
-  opacity: 0.75;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+[dir='rtl'] .moneyLabel {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
 }
 
 .moneyNeg {
@@ -1876,7 +2144,7 @@ article.card {
   min-width: 0;
   direction: ltr;
   text-align: start;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1974,7 +2242,7 @@ article.card {
 }
 
 .mpYear {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   font-size: 15px;
 }
@@ -1998,7 +2266,7 @@ article.card {
 
 .mpCell:hover {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .mpSelected,
@@ -2013,8 +2281,20 @@ article.card {
   flex-direction: column;
   gap: 6px;
   width: max(var(--radix-popover-trigger-width), 300px);
+  /* Never taller than the room on its side of the field: the list scrolls, the search box stays. */
+  max-height: var(--radix-popover-content-available-height, calc(100dvh - 2rem));
   padding: 6px;
   overflow: hidden;
+}
+
+/* Opened upwards it keeps one height, so the search box stays put while the results narrow. */
+.epPop[data-side='top'] {
+  height: 361px;
+}
+
+.epPop[data-side='top'] .epList {
+  flex: 1;
+  max-height: none;
 }
 
 .epSearch {
@@ -2041,6 +2321,10 @@ article.card {
 
 .epSearch input::-webkit-search-cancel-button {
   appearance: none;
+}
+
+.epSearch input::placeholder {
+  text-overflow: ellipsis;
 }
 
 .epList {
@@ -2071,10 +2355,9 @@ article.card {
 
 .epOption[data-active] {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
-.epText,
 .epValue {
   display: flex;
   align-items: baseline;
@@ -2083,6 +2366,20 @@ article.card {
   overflow: hidden;
 }
 
+/* A row stacks the name over the department, so neither squeezes the other. */
+.epText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.epText > * {
+  max-width: 100%;
+}
+
+/* The name and the department each run in their own direction: a cut one loses its end, not its start. */
 .epName {
   min-width: 0;
   overflow: hidden;
@@ -2159,13 +2456,10 @@ article.card {
   }
 }
 
+/* The search box is 16px on phones so iOS does not zoom; its example may be smaller, to fit. */
 @media (max-width: 620px) {
-  .epOption .epText {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .epOption .epDept {
-    flex-basis: 100%;
+  .epSearch input::placeholder {
+    font-size: 14px;
   }
 }
 
@@ -2248,10 +2542,21 @@ article.card {
 }
 
 .ppField > label,
+.ppRowLabel,
 .ppLineHead {
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
+}
+
+.ppField[data-invalid] :is(.epTrigger, .mpTrigger) {
+  border-color: var(--danger);
+}
+
+/* The step buttons take the height of the month field between them, in either font. */
+.ppField .mpStep {
+  align-self: stretch;
+  height: auto;
 }
 
 .ppErr {
@@ -2270,8 +2575,34 @@ article.card {
 .ppRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 168px 44px;
-  gap: 8px;
-  align-items: start;
+  column-gap: 8px;
+}
+
+/* Each error sits under its own field. No row gap: an area with nothing in it takes no space. */
+.ppRow {
+  grid-template-areas:
+    'type amount remove'
+    'type-error amount-error amount-error';
+}
+
+.ppRowLabel {
+  display: none;
+}
+
+.ppRow .ppErr {
+  margin-block-start: 6px;
+}
+
+.ppRow .ppErr[data-field='type'] {
+  grid-area: type-error;
+}
+
+.ppRow .ppErr[data-field='amount'] {
+  grid-area: amount-error;
+}
+
+.ppRowAmount {
+  grid-area: amount;
 }
 
 .ppLineHead > :last-child {
@@ -2279,6 +2610,7 @@ article.card {
 }
 
 .ppRowType {
+  grid-area: type;
   min-width: 0;
 }
 
@@ -2291,7 +2623,7 @@ article.card {
 }
 
 .ppNoTypes a {
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
@@ -2300,8 +2632,9 @@ article.card {
 }
 
 .ppRemove {
+  grid-area: remove;
   width: 44px;
-  height: 40px;
+  min-height: 40px;
   padding: 0;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -2312,13 +2645,6 @@ article.card {
   color: var(--danger);
   border-color: var(--danger-border);
   background: var(--danger-bg);
-}
-
-.ppRowErrs {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 2px;
-  margin-block-start: -2px;
 }
 
 .ppNone {
@@ -2482,15 +2808,19 @@ article.card {
 }
 
 .ppSummary .ppNet {
-  font-size: 32px;
+  font-size: min(32px, 8vw);
   font-weight: 800;
   line-height: 1.15;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
+/* A net and its currency share one line from 320 px up, to the longest (22 characters, negative). */
 .ppSummary .ppNet[data-size='long'] {
-  font-size: 22px;
+  font-size: clamp(14px, 4.8vw, 20px);
+}
+
+.ppNet .money {
+  flex-wrap: nowrap;
 }
 
 .ppGo {
@@ -2531,22 +2861,40 @@ article.card {
     display: none;
   }
   .ppLineHead {
-    display: flex;
-    gap: 14px;
+    display: none;
+  }
+  .ppLines {
+    gap: 16px;
   }
   .ppRow {
     grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas:
+      'type-label type-label'
+      'type type'
+      'type-error type-error'
+      'amount-label amount-label'
+      'amount remove'
+      'amount-error amount-error';
   }
-  .ppRowType {
-    grid-column: 1 / -1;
+  .ppRow + .ppRow {
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--border);
+  }
+  .ppRowLabel {
+    display: block;
+    margin-block-end: 6px;
+  }
+  .ppRowLabel[data-field='type'] {
+    grid-area: type-label;
+  }
+  .ppRowLabel[data-field='amount'] {
+    grid-area: amount-label;
+    margin-block-start: 10px;
   }
   .ppRemove,
   .ppAdd,
   .ppRowType .epTrigger {
     min-height: 44px;
-  }
-  .ppRemove {
-    height: 44px;
   }
   .ppBar {
     position: sticky;
@@ -2560,7 +2908,10 @@ article.card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-pop);
+    /* The first shadow paints the page over the strip below the bar, so no field shows there. */
+    box-shadow:
+      0 2.5rem 0 0 var(--bg),
+      var(--shadow-pop);
   }
   .ppBarNet {
     display: grid;
@@ -2577,16 +2928,25 @@ article.card {
     color: var(--fg);
   }
   .ppBar .ppNet {
-    font-size: 20px;
+    font-size: min(20px, 5vw);
     font-weight: 800;
     min-width: 0;
-    overflow-wrap: anywhere;
   }
   .ppBar .ppNet[data-size='long'] {
     font-size: 14px;
   }
   .ppBar .ppGo {
     flex: none;
+  }
+}
+
+/* The smallest phones: a net too long to sit beside the button takes the line above it. */
+@media (max-width: 360px) {
+  .ppBar:has(.ppNet[data-size='long']) {
+    flex-wrap: wrap;
+  }
+  .ppBar:has(.ppNet[data-size='long']) .ppGo {
+    flex: 1 0 100%;
   }
 }
 
@@ -2607,6 +2967,66 @@ article.card {
 
 .lmPanel {
   overflow: hidden;
+  scroll-margin-top: 12px;
+}
+
+.lmAlert {
+  margin: 0 0 16px;
+}
+
+.lmTools {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lmTools .sbBox {
+  max-width: 380px;
+}
+
+/* The search box above a list or the directory's filters. */
+.sbBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sbBox > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* Padded by the page's direction, not the text's: Arabic typed on the English screen keeps clear
+   of the magnifier and the clear button. */
+.sbBox input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 38px 12px;
+  appearance: none;
+}
+
+[dir='ltr'] .sbBox input[dir] {
+  padding-left: 38px;
+  padding-right: 46px;
+}
+
+[dir='rtl'] .sbBox input[dir] {
+  padding-left: 46px;
+  padding-right: 38px;
+}
+
+.sbBox input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.sbBox button {
+  position: absolute;
+  inset-inline-end: 1px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  color: var(--muted);
 }
 
 .lmScroll {
@@ -2640,6 +3060,19 @@ article.card {
   vertical-align: middle;
 }
 
+/* A kind or an amount is one piece: the names give way, never "9,999,999.99" and its currency. */
+.lmTable td.lmExtra {
+  white-space: nowrap;
+}
+.lmTable td.lmExtra .money {
+  flex-wrap: nowrap;
+}
+@media (max-width: 768px) {
+  .lmTable th,
+  .lmTable td {
+    padding-inline: 10px;
+  }
+}
 .lmTable tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -2749,6 +3182,28 @@ article.card {
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
+}
+
+.pgSummarySkeleton {
+  width: 120px;
+}
+
+/* A card grid's page bar has a panel of its own. */
+.pgPanel {
+  margin-top: 16px;
+}
+
+.pgPanel .pgBar {
+  border-top: 0;
+}
+
+/* Phones only: the page in words, between the steps, in place of the numbers. */
+.pgNow {
+  display: none;
+  padding-inline: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .pgPages {
@@ -2887,6 +3342,9 @@ article.card {
   .lmSkeletonRow td {
     height: 24px;
   }
+  .lmTools .sbBox {
+    max-width: none;
+  }
   .pgBar {
     justify-content: center;
   }
@@ -2894,12 +3352,72 @@ article.card {
     width: 100%;
     text-align: center;
   }
+  .pgSummarySkeleton {
+    margin-inline: auto;
+  }
+  .pgPages .pgNumber {
+    display: none;
+  }
+  .pgNow {
+    display: inline;
+  }
+  .pgBtn {
+    min-width: 44px;
+    height: 44px;
+  }
+  .pgSize .choice.match {
+    min-height: 44px;
+  }
   .head > .grow {
     flex-basis: 100%;
   }
   .head .nhBackLink,
   .head .actionLink {
     flex: 1;
+  }
+}
+
+/* Narrow phones: a long name gets the row's whole width; the pills and the amount wrap below it. */
+@media (max-width: 400px) {
+  .lmTable tbody tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  /* The ⋯ menu keeps its corner, beside both names. */
+  .lmTable td.lmActions {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 8px;
+    width: 44px;
+  }
+  .lmTable td.lmName {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  [dir='ltr'] .lmTable td.lmName {
+    padding-right: 44px;
+  }
+  [dir='rtl'] .lmTable td.lmName {
+    padding-left: 44px;
+  }
+  [dir='ltr'] .lmTable td.lmAr,
+  [dir='rtl'] .lmTable td.lmEn {
+    order: 2;
+  }
+  .lmTable td.lmExtra,
+  .lmTable td.lmStatus {
+    order: 3;
+    padding-block-start: 6px;
+  }
+  .lmTable td.lmExtra ~ td.lmExtra {
+    order: 4;
+    margin-inline-start: auto;
+  }
+  .lmSkeletonRow td.lmExtra,
+  .lmSkeletonRow td.lmStatus {
+    width: 72px;
   }
 }
 
@@ -2926,8 +3444,23 @@ article.card {
   color: var(--danger);
 }
 
+/* The label never leaves its figure, and the decimals line up down the column in both languages. */
 .ptAmount {
+  flex-wrap: nowrap;
   white-space: nowrap;
+}
+
+.lmTable .lmMoney {
+  text-align: end;
+}
+
+[dir='rtl'] .lmTable .lmMoney {
+  text-align: start;
+}
+
+.lmMoney .lmSkeleton {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .ptLabel {
@@ -2952,15 +3485,19 @@ article.card {
 
 .ptSeg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .ptSeg button {
   display: grid;
   gap: 2px;
+  align-content: start;
+  justify-content: stretch;
   justify-items: start;
+  min-width: 0;
   min-height: 44px;
+  white-space: normal;
   padding: 8px 12px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -2986,4 +3523,366 @@ article.card {
 .ptSegHint {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* ==========================================================================
+   Shell · menu (sidebar, icon rail, drawer) and the pages outside it
+   ========================================================================== */
+.menuTitle {
+  margin: 28px 12px 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  color: var(--sidebar-muted);
+}
+
+.menuNav {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+}
+
+.groupHead {
+  padding: 12px 14px;
+  color: var(--sidebar-muted);
+  font-weight: 600;
+}
+
+.groupHead.on {
+  color: var(--sidebar-fg);
+  font-weight: 700;
+}
+
+.navText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The longest page name fits beside the dot of the current page, on one line. */
+.navLink.sub.active {
+  gap: 4px;
+  padding-inline-end: 9px;
+}
+
+.navLink .dot {
+  flex: none;
+}
+
+.navIcon {
+  display: none;
+}
+
+aside > .brand,
+aside .account {
+  flex: none;
+}
+
+aside *:focus-visible,
+.drawer *:focus-visible {
+  outline-color: var(--sidebar-fg);
+  outline-offset: -2px;
+}
+
+.menuBtn {
+  display: none;
+}
+
+/* Tablets: the sidebar narrows to one icon per page. Its words stay for screen readers. */
+@media (min-width: 621px) and (max-width: 1080px) {
+  aside {
+    width: 72px;
+    padding: 14px 11px;
+  }
+  main {
+    margin-inline-start: 72px;
+  }
+  aside .brand,
+  aside .menuTitle,
+  aside .navLink .dot {
+    display: none;
+  }
+  aside .groupHead,
+  aside .navText,
+  aside .account b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  aside .group {
+    position: relative;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+  aside .group + .group {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sidebar-border);
+  }
+  aside .navLink,
+  aside .navLink.sub.active {
+    justify-content: center;
+    height: 48px;
+    padding: 0;
+  }
+  aside .navLink + .navLink {
+    margin-top: 4px;
+  }
+  aside .navIcon {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  aside .account {
+    position: relative;
+    flex-direction: column;
+  }
+  aside .account button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Phones: no sidebar; the menu button opens the drawer. Controls are 44 px for a finger. */
+@media (max-width: 620px) {
+  aside {
+    display: none;
+  }
+  main {
+    margin-inline-start: 0;
+  }
+  .menuBtn {
+    display: flex;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .top,
+  .signin > .box > .flex,
+  .statusPage > header {
+    gap: 8px;
+  }
+  .top .mobile {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .themeBtn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .language {
+    flex: none;
+    padding: 0 3px;
+  }
+  .language button {
+    position: relative;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  /* The finger gets the full 44 px; the pill drawn for the eye is smaller. */
+  .language button.on {
+    background: none;
+    isolation: isolate;
+  }
+  .language button.on::before {
+    content: '';
+    position: absolute;
+    inset: 5px 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  /* What is left at 320 px goes to the wordmark, not to the white around it. */
+  .top .brand {
+    padding-inline: min(10px, 2vw);
+  }
+  .signin input,
+  .signin form button,
+  .statusPage button.primary,
+  .notFound .actionLink,
+  .notFound .nhBackLink,
+  .notFound .primary {
+    min-height: 44px;
+  }
+}
+
+.drawerBack {
+  animation: drawerFadeIn 200ms ease-out;
+}
+
+.drawerBack[data-state='closed'] {
+  animation: drawerFadeOut 150ms ease-out forwards;
+}
+
+.drawer {
+  --drawer-away: -100%;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 86vw);
+  height: 100dvh;
+  padding: 16px;
+  background: var(--sidebar);
+  color: var(--sidebar-fg);
+  border-inline-end: 1px solid var(--sidebar-border);
+  animation: drawerIn 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[dir='rtl'] .drawer {
+  --drawer-away: 100%;
+}
+
+.drawer[data-state='closed'] {
+  animation: drawerOut 150ms ease-out forwards;
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(var(--drawer-away));
+  }
+}
+
+@keyframes drawerOut {
+  to {
+    transform: translateX(var(--drawer-away));
+  }
+}
+
+@keyframes drawerFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drawerFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.drawerHead button,
+.drawer .account button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--sidebar-fg);
+}
+
+.drawerHead button:hover {
+  background: var(--sidebar-surface);
+}
+
+.drawer .menuTitle {
+  margin-top: 20px;
+}
+
+.drawer .navLink {
+  min-height: 44px;
+}
+
+.drawer > [role='alert'] {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--danger-bg);
+}
+
+/* Sign-in: on the white card the wordmark's own white edge does not show, so it goes and the
+   wordmark lines up with the heading. The dark card shows it as a chip. */
+html:not(.dark) .signin .brand {
+  padding-inline: 0;
+  border-radius: 0;
+}
+
+/* Email and password read left to right in both languages, from the page's own start side. */
+[dir='rtl'] .signin input {
+  text-align: end;
+}
+
+/* Pages outside the shell: opening, no access, not found, error. */
+.statusPage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 20px;
+}
+
+.statusPage > main {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  width: min(460px, 100%);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 24px 0;
+}
+
+.statusPage > main > .box {
+  margin: 0;
+}
+
+/* A quick answer shows nothing at all; a slow one says what it is doing. */
+.opening {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  animation: openingIn 200ms ease-out 400ms backwards;
+}
+
+@keyframes openingIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.empty .statusCode {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: var(--primary-ink);
+}
+
+.notFound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.notFound h1:focus {
+  outline: none;
+}
+
+.notFound > small {
+  margin-top: 14px;
+}
+
+.statusActions {
+  flex-wrap: wrap;
+  justify-content: center;
 }

@@ -1,4 +1,4 @@
-import { checkDigit, decodeEgyptianIdBirthDate, isValidEgyptianId } from './egyptian-id.pure';
+import { checkDigit, decodeEgyptianIdBirthDate, isValidEgyptianId } from '@cottonil/shared';
 
 // Synthetic IDs only: never a real card number.
 const withCheck = (first13: string) => first13 + checkDigit(first13);

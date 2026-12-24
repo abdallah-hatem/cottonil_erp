@@ -10,16 +10,20 @@ import {
   Min,
   ValidateNested,
   IsObject,
+  ValidateIf,
 } from 'class-validator';
 import {
   employeeFields,
+  employeesPageSize,
   maxRules,
   maxValues,
+  searchQueryMax,
   type EmployeeRule,
   type EmployeeSearch,
   type EmployeeField,
   type Condition,
 } from '@cottonil/shared';
+import { trim } from './employee.dto';
 
 class RuleDto implements EmployeeRule {
   @IsIn(employeeFields) field: EmployeeField;
@@ -31,6 +35,12 @@ class RuleDto implements EmployeeRule {
   values: string[];
 }
 export class SearchDto implements EmployeeSearch {
+  /** Name or code (§3); refused when null or too long, like the payroll lookup's. */
+  @ValidateIf((_, v) => v !== undefined)
+  @trim()
+  @IsString()
+  @MaxLength(searchQueryMax)
+  q?: string;
   @IsIn(['all', 'any']) match: 'all' | 'any';
   @IsArray()
   @ArrayMaxSize(maxRules)
@@ -39,5 +49,5 @@ export class SearchDto implements EmployeeSearch {
   @Type(() => RuleDto)
   rules: RuleDto[];
   @IsInt() @Min(1) @Max(1000000) page = 1;
-  @IsInt() @Min(1) @Max(100) limit = 12;
+  @IsInt() @Min(1) @Max(100) limit = employeesPageSize;
 }

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { submitSignIn } from './support/sign-in';
-import { departmentId } from './support/departments';
+import { chooseDepartment, departmentId } from './support/departments';
+import { choose } from './support/directory';
 
 const employees = '/api/v1/hr/employees';
 const nationalId = (group: string, index: number) => group + String(1234567810 + index);
@@ -15,7 +16,7 @@ async function signIn(page: Page) {
   await page.getByLabel('Email').fill('hr@cottonil.example');
   await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!);
   await submitSignIn(page, button(page, 'Sign in'));
-  await expect(page.locator('[aria-busy="false"] .pager')).toBeVisible();
+  await expect(page.locator('[aria-busy="false"] .pgBar')).toBeVisible();
 }
 
 async function seed(page: Page, group: string, count: number) {
@@ -40,11 +41,6 @@ async function seed(page: Page, group: string, count: number) {
   }
 }
 
-async function choose(page: Page, label: string, option: string) {
-  await page.getByRole('combobox', { name: label, exact: true }).last().click();
-  await page.getByRole('option', { name: option, exact: true }).click();
-}
-
 async function search(page: Page, action: string) {
   const pending = page.waitForResponse((r) => new URL(r.url()).pathname === employees + '/search');
   await button(page, action).click();
@@ -53,7 +49,7 @@ async function search(page: Page, action: string) {
   expect(response.request().method()).toBe('POST');
   expect(response.url()).toBe(new URL(employees + '/search', page.url()).href);
   expect(await response.text()).not.toMatch(/nationalId|777\d{11}/);
-  await expect(page.locator('[aria-busy="false"] .pager')).toBeVisible();
+  await expect(page.locator('[aria-busy="false"] .pgBar')).toBeVisible();
   return response.request().postDataJSON();
 }
 
@@ -85,12 +81,12 @@ for (const ar of [false, true]) {
         if (r.url().includes(employees + '/search')) requests++;
       });
       await choose(page, column, ar ? 'القسم' : 'Department');
-      await value.fill('Spinning ' + group);
+      await chooseDepartment(page, (ar ? 'الغزل ' : 'Spinning ') + group, ar);
       await search(page, apply);
       await expect(names(page)).toHaveText(people.slice(0, 2));
       await button(page, ar ? 'إضافة شرط' : 'Add filter').click();
       await choose(page, column, ar ? 'المسمى الوظيفي' : 'Job title');
-      await value.last().fill('Spinner ' + group);
+      await value.fill('Spinner ' + group);
       await expect(names(page)).toHaveText(people.slice(0, 2));
       expect(requests).toBe(1);
       await search(page, apply);
@@ -114,7 +110,7 @@ for (const ar of [false, true]) {
       await expect(card).toContainText('•••• 7811');
       await expect(card).toContainText(/EMP-\d+/);
       await expect(card).not.toContainText(nationalId(group, 1));
-      await expect(page).toHaveURL(ar ? '/ar/hr/employees' : '/en/hr/employees');
+      await expect(page).toHaveURL((url) => url.pathname === `/${ar ? 'ar' : 'en'}/hr/employees`);
       // The full profile opens on its own page (employee-details.spec.ts), in the page's language.
       await expect(
         card.getByRole('link', { name: (ar ? 'عرض ' : 'View ') + people[1] }),
@@ -136,15 +132,17 @@ test('paging keeps applied rules and invalid lists preserve the last result', as
   await seed(page, '7774', 1);
   const people = Array.from({ length: 13 }, (_, i) => name(group, i));
   const value = page.getByLabel('Value', { exact: true });
+  await choose(page, 'Column', 'National ID');
+  await choose(page, 'Condition', 'Starts with');
   await value.fill(group);
   await search(page, 'Search');
   await expect(names(page)).toHaveText(people.slice(0, 12));
-  await expect(button(page, 'Previous')).toBeDisabled();
+  await expect(button(page, 'Previous page')).toBeDisabled();
   await value.fill('7774');
-  await search(page, 'Next');
+  await search(page, 'Next page');
   await expect(names(page)).toHaveText([people[12]]);
-  await expect(button(page, 'Next')).toBeDisabled();
-  await search(page, 'Previous');
+  await expect(button(page, 'Next page')).toBeDisabled();
+  await search(page, 'Previous page');
   await expect(names(page)).toHaveText(people.slice(0, 12));
   await search(page, 'Search');
   await expect(names(page)).toHaveText([name('7774', 0)]);
@@ -159,7 +157,11 @@ test('paging keeps applied rules and invalid lists preserve the last result', as
   for (const invalid of [',،,', ids.join(',')]) {
     await list.fill(invalid);
     await button(page, 'Search').click();
-    await expect(page.getByRole('status')).toContainText('Check the values and range in filter 1');
+    await expect(page.locator('#filters [role=alert]')).toHaveText(
+      'Check the values and range in filter 1',
+    );
+    await expect(list).toHaveAttribute('aria-invalid', 'true');
+    await expect(list).toBeFocused();
     await expect(names(page)).toHaveText([name('7774', 0)]);
     expect(searches).toBe(0);
   }
@@ -175,5 +177,6 @@ test('paging keeps applied rules and invalid lists preserve the last result', as
   expect(query.rules).toHaveLength(12);
   expect(query.rules[0].values).toEqual(ids.slice(0, 50));
   await expect(names(page)).toHaveText(people.slice(0, 12));
-  await expect(page).toHaveURL(/\/en\/hr\/employees$/);
+  // Fifty national IDs, and none of them in the address.
+  expect(decodeURIComponent(page.url())).not.toMatch(/\d{10}/);
 });

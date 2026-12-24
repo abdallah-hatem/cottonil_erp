@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { compare, hash } from 'bcryptjs';
 import type { Session } from '@cottonil/shared';
 import { AuthRepository } from './auth.repository';
@@ -7,6 +7,7 @@ import { LoginDto } from './login.dto';
 
 export const ACCESS_MS = 15 * 60 * 1000;
 export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+const PURGE_MS = 60 * 60 * 1000;
 function userSession(user: { id: string; displayName: string; permissions: string[] }): Session {
   return {
     userId: user.id,
@@ -45,11 +46,26 @@ function issue() {
 }
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit, OnModuleDestroy {
   // Keep password verification work comparable for unknown and known accounts.
   private readonly dummyHash = hash(randomBytes(32).toString('hex'), 12);
 
+  private timer?: NodeJS.Timeout;
+
   constructor(private readonly sessions: AuthRepository) {}
+
+  onModuleInit() {
+    // Housekeeping only: every session lookup checks expiry itself.
+    this.timer = setInterval(() => {
+      void this.sessions
+        .purgeExpired()
+        .catch(() => Logger.warn('Expired session cleanup failed', 'AuthService'));
+    }, PURGE_MS).unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
 
   async login({ email, password }: LoginDto) {
     const user = await this.sessions.findUser(email);

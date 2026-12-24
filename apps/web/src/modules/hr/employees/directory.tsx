@@ -1,12 +1,17 @@
 'use client';
-import { useState, useEffect, useId } from 'react';
+import { useId } from 'react';
 import Link from 'next/link';
-import type { EmployeeCard, EmployeeSearch } from '@cottonil/shared';
+import { employeesPageSize, type DirectoryFilters, type EmployeeCard } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { localName } from '@/shared/locale';
+import { Pagination } from '@/shared/pagination';
+import { usePagedList } from '@/shared/use-paged-list';
+import { CreatedBanner } from './created-banner';
+import { useDirectorySearch } from './directory-search';
 import { useLabels } from './labels';
 import { Filters } from './filters';
-import { employeesPath, Failure, initials, StartPill, useRecords } from './parts';
+import { employeesPath, Failure, initials, StartPill } from './parts';
+
 function Card({ person: p }: { person: EmployeeCard }) {
   const { fields, date, t, ar, employeeHref } = useLabels();
   const nameId = useId();
@@ -40,14 +45,15 @@ function Card({ person: p }: { person: EmployeeCard }) {
           </div>
           <StartPill status={p.status} />
         </div>
-        <h3 id={nameId} dir="auto">
+        {/* A name or job title in the other language keeps its direction, not its side of the card. */}
+        <h3 id={nameId}>
           {/* The name's link covers the card body, so the whole card opens the details page. */}
           <Link className="cardName" href={href}>
-            {p.fullName}
+            <bdi className="words">{p.fullName}</bdi>
           </Link>
         </h3>
-        <div className="muted" dir="auto">
-          {p.jobTitle}
+        <div className="muted">
+          <bdi className="words">{p.jobTitle}</bdi>
         </div>
         <div className="flex facts">
           <div className="grow">
@@ -67,85 +73,66 @@ function Card({ person: p }: { person: EmployeeCard }) {
     </article>
   );
 }
-function Results({ query, go }: { query: EmployeeSearch; go: (page: number) => void }) {
-  const { t } = useLabels();
-  const { response, error, again } = useRecords<EmployeeCard[]>(employeesPath + '/search', query);
-  if (error) return <Failure again={again} />;
-  const pages = Math.max(1, Math.ceil((response?.meta?.total ?? 0) / query.limit));
+
+function NewHireLink() {
+  const { t, ar } = useLabels();
   return (
-    <section aria-live="polite" aria-busy={!response}>
-      <div className="flex resultHead">
-        <h2>{t('Search results', 'نتائج البحث')}</h2>
-        <div className="count">{response?.meta?.total ?? '…'}</div>
-      </div>
-      {!response ? (
-        <div className="grid">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="skeleton box" />
-          ))}
-        </div>
-      ) : !response.data.length ? (
-        <div className="box empty">
-          <h3>{t('No matching employees', 'لا توجد نتائج مطابقة')}</h3>
-          <p>{t('Try clearing filters and pressing Search.', 'جرّب مسح الشروط ثم اضغط على بحث.')}</p>
-        </div>
-      ) : (
-        <div className="grid">
-          {response.data.map((p) => (
-            <Card key={p.id} person={p} />
-          ))}
-        </div>
-      )}
-      <div className="flex pager">
-        <button disabled={query.page <= 1 || !response} onClick={() => go(query.page - 1)}>
-          {t('Previous', 'السابق')}
-        </button>
-        <bdi>
-          {query.page} / {pages}
-        </bdi>
-        <button disabled={query.page >= pages || !response} onClick={() => go(query.page + 1)}>
-          {t('Next', 'التالي')}
-        </button>
-      </div>
-    </section>
+    <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
+      <Icon name="plus" />
+      {t('New hire', 'تعيين موظف جديد')}
+    </Link>
   );
 }
+
+/** Nothing to show: nobody was found, or nobody has been hired yet. */
+function Empty({ searched, clear }: { searched: boolean; clear: () => void }) {
+  const { t } = useLabels();
+  return (
+    <div className="box empty">
+      {searched ? (
+        <>
+          <h3>{t('No matching employees', 'لا توجد نتائج مطابقة')}</h3>
+          <p>
+            {t(
+              'Try another name or code, or change the filters.',
+              'جرّب اسمًا أو كودًا آخر، أو غيّر شروط البحث.',
+            )}
+          </p>
+          <button type="button" onClick={clear}>
+            {t('Clear search and filters', 'مسح البحث والشروط')}
+          </button>
+        </>
+      ) : (
+        <>
+          <h3>{t('No employees yet', 'لا يوجد موظفون بعد')}</h3>
+          <p>
+            {t('Register the first new hire and they appear here.', 'سجّل أول موظف جديد ليظهر هنا.')}
+          </p>
+          <NewHireLink />
+        </>
+      )}
+    </div>
+  );
+}
+
+const everyone: DirectoryFilters = { q: '', match: 'all', rules: [] };
+
 export function Directory() {
   const { t, ar } = useLabels();
-  const [query, setQuery] = useState<EmployeeSearch>({
-    page: 1,
-    limit: 12,
-    match: 'all',
-    rules: [],
+  const { ready, filters, page, apply, goTo } = useDirectorySearch();
+  const { q, ...rest } = filters;
+  const size = employeesPageSize;
+  const list = usePagedList<EmployeeCard>({
+    path: ready ? employeesPath + '/search' : null,
+    body: { ...(q ? { q } : {}), ...rest, page, limit: size },
+    page,
+    size,
   });
-  const [revision, setRevision] = useState(0);
-  const [createdBanner, setCreatedBanner] = useState<{ code: string; fullName: string } | null>(
-    () => {
-      if (typeof window === 'undefined') return null;
-      try {
-        const raw = window.sessionStorage.getItem('cottonil-created-employee');
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as { code?: string; fullName?: string };
-        return parsed.code && parsed.fullName
-          ? { code: parsed.code, fullName: parsed.fullName }
-          : null;
-      } catch {
-        return null;
-      }
-    },
-  );
-  useEffect(() => {
-    if (!createdBanner) return;
-    try {
-      window.sessionStorage.removeItem('cottonil-created-employee');
-    } catch {
-      // Ignore storage errors
-    }
-  }, [createdBanner]);
-  function apply(q: EmployeeSearch) {
-    setQuery(q);
-    setRevision((r) => r + 1);
-  }
+  const { rows, total, loading, failed } = list;
+  const search = (next: DirectoryFilters) => {
+    // The same search again asks again: someone may have been hired since.
+    if (!apply(next)) list.reload();
+  };
   return (
     <>
       <div className="flex head">
@@ -153,8 +140,8 @@ export function Directory() {
           <h1>{t('Employees', 'الموظفون')}</h1>
           <p>
             {t(
-              'Find employees by personal details, department or hire date.',
-              'ابحث عن الموظفين بالبيانات الشخصية أو القسم أو تاريخ التعيين.',
+              'Find employees by name or code, or by personal details, department or hire date.',
+              'ابحث عن الموظفين بالاسم أو الكود، أو بالبيانات الشخصية أو القسم أو تاريخ التعيين.',
             )}
           </p>
         </div>
@@ -162,30 +149,39 @@ export function Directory() {
           <Icon name="building" />
           {t('Departments', 'الأقسام')}
         </Link>
-        <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
-          <Icon name="plus" />
-          {t('New hire', 'إضافة موظف')}
-        </Link>
+        <NewHireLink />
       </div>
-      {createdBanner && (
-        <div role="status" className="bannerOk flex">
-          <span className="grow">
-            {t(
-              `Employee ${createdBanner.fullName} registered (${createdBanner.code}).`,
-              `تم تسجيل الموظف ${createdBanner.fullName} بنجاح (${createdBanner.code}).`,
-            )}
-          </span>
-          <button
-            type="button"
-            aria-label={t('Dismiss', 'إغلاق')}
-            onClick={() => setCreatedBanner(null)}
-          >
-            <Icon name="close" />
-          </button>
+      <CreatedBanner />
+      <Filters key={ready ? 'ready' : 'pending'} applied={filters} apply={search} />
+      <section className="results" aria-busy={loading}>
+        <div className="flex resultHead">
+          <h2>{t('Search results', 'نتائج البحث')}</h2>
+          {failed && total === null ? null : <div className="count">{total ?? '…'}</div>}
         </div>
-      )}
-      <Filters apply={apply} />
-      <Results key={revision} query={query} go={(page) => apply({ ...query, page })} />
+        {failed ? (
+          <Failure again={list.reload} />
+        ) : loading && !rows?.length ? (
+          <div className="grid" aria-hidden="true">
+            {Array.from({ length: size }, (_, i) => (
+              <div key={i} className="skeleton box" />
+            ))}
+          </div>
+        ) : !rows?.length ? (
+          <Empty searched={Boolean(q) || rest.rules.length > 0} clear={() => search(everyone)} />
+        ) : (
+          <div className={'grid' + (loading ? ' dim' : '')}>
+            {rows.map((p) => (
+              <Card key={p.id} person={p} />
+            ))}
+          </div>
+        )}
+        {/* Nothing has loaded, so there is nothing to page through: Retry is the only way on. */}
+        {failed && total === null ? null : (
+          <div className="box pgPanel">
+            <Pagination page={page} size={size} total={total} busy={loading} onPage={goTo} />
+          </div>
+        )}
+      </section>
     </>
   );
 }

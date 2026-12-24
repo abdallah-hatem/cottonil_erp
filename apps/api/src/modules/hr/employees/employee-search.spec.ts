@@ -1,3 +1,9 @@
+import {
+  validRule,
+  type Condition,
+  type EmployeeRule,
+  type EmployeeSearch,
+} from '@cottonil/shared';
 import { ageOn, cairoDay, searchWhere, startState } from './employee-search';
 const today = new Date('2026-02-28');
 test('leap-day birthdays advance on March 1 in ordinary years', () => {
@@ -77,4 +83,61 @@ test('§4 the department filter matches either name, folded, with wildcards kept
       today,
     ),
   ).toEqual({ OR: [{ NOT: { department: { OR: [{ foldEn: 'qa' }, { foldAr: 'qa' }] } } }] });
+});
+
+const search = (extra: Partial<EmployeeSearch>): EmployeeSearch => ({
+  match: 'all',
+  page: 1,
+  limit: 12,
+  rules: [],
+  ...extra,
+});
+
+test('§1 the name and job title filters compare folded text, with wildcards kept literal', () => {
+  const where = (field: 'fullName' | 'jobTitle', condition: Condition, ...values: string[]) =>
+    searchWhere(search({ rules: [{ field, condition, values }] }), today);
+  expect(where('fullName', 'contains', 'أحمد')).toEqual({
+    AND: [{ foldName: { contains: 'احمد' } }],
+  });
+  expect(where('fullName', 'equals', '  Mona  ADEL ')).toEqual({
+    AND: [{ foldName: 'mona adel' }],
+  });
+  expect(where('jobTitle', 'endsWith', 'فنيّ ٣')).toEqual({
+    AND: [{ foldJobTitle: { endsWith: 'فني 3' } }],
+  });
+  expect(where('jobTitle', 'startsWith', '50%_')).toEqual({
+    AND: [{ foldJobTitle: { startsWith: '50\\%\\_' } }],
+  });
+  expect(where('fullName', 'notEquals', 'منى')).toEqual({ AND: [{ NOT: { foldName: 'مني' } }] });
+  expect(where('fullName', 'oneOf', 'منى', 'Sara')).toEqual({
+    AND: [{ OR: [{ foldName: 'مني' }, { foldName: 'sara' }] }],
+  });
+});
+
+test('§1 a chosen department is matched by its id', () => {
+  const id = '3f2b8c1a-0000-4000-8000-000000000001';
+  const rule = { field: 'departmentId', condition: 'equals', values: [id] } as const;
+  expect(searchWhere(search({ rules: [{ ...rule, values: [id] }] }), today)).toEqual({
+    AND: [{ departmentId: id }],
+  });
+  expect(validRule({ ...rule, values: [id] })).toBe(true);
+  expect(validRule({ ...rule, values: ['QA'] })).toBe(false);
+  expect(validRule({ ...rule, condition: 'contains', values: [id] })).toBe(false);
+});
+
+test('§1 the search box and the filters must both match, also when any filter may', () => {
+  const box = { searchCompact: { contains: 'mona' } };
+  const rules: EmployeeRule[] = [
+    { field: 'fullName', condition: 'equals', values: ['Mona'] },
+    { field: 'jobTitle', condition: 'equals', values: ['Operator'] },
+  ];
+  const parts = [{ foldName: 'mona' }, { foldJobTitle: 'operator' }];
+  expect(searchWhere(search({ q: 'Mona' }), today)).toEqual(box);
+  expect(searchWhere(search({ q: 'Mona', rules }), today)).toEqual({ AND: [box, { AND: parts }] });
+  expect(searchWhere(search({ q: 'Mona', match: 'any', rules }), today)).toEqual({
+    AND: [box, { OR: parts }],
+  });
+  // Nothing left to search for: every employee, or the filters alone.
+  expect(searchWhere(search({ q: ' ـ ' }), today)).toEqual({});
+  expect(searchWhere(search({ q: ' ', rules }), today)).toEqual({ AND: parts });
 });

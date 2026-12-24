@@ -65,11 +65,20 @@ model Employee {
   searchText    String? @default(dbgenerated()) @map("search_text")
   /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
   searchCompact String? @default(dbgenerated()) @map("search_compact")
+  /// search_fold(fullName) / search_fold(jobTitle), kept by the database: the directory's name and
+  /// job title filters compare against these (§1). Read-only, never written or returned by the app.
+  foldName      String? @default(dbgenerated()) @map("fold_name")
+  foldJobTitle  String? @default(dbgenerated()) @map("fold_job_title")
+  /// The number at the end of the code, so EMP-10000 is ordered after EMP-9999 (§3 payroll lookup).
+  codeNumber    BigInt? @default(dbgenerated()) @map("code_number")
 
   @@unique([createdBy, requestKey])
   @@index([departmentId])
+  @@index([codeNumber])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
+  @@index([foldName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_fold_name_idx")
+  @@index([foldJobTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_fold_job_title_idx")
 }
 
 // ── hr ──
@@ -88,6 +97,10 @@ model Department {
   /// and the directory's department filter. Read-only, never written or returned by the app.
   foldEn String? @unique(map: "Department_fold_en_key") @default(dbgenerated()) @map("fold_en")
   foldAr String? @unique(map: "Department_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
+
+  /// The folds with every space removed, for the list's search (عبد الرحمن finds عبدالرحمن).
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
 
   @@index([sortOrder, nameEn])
 }
@@ -118,6 +131,10 @@ model PayItemType {
   foldEn String? @default(dbgenerated()) @map("fold_en")
   foldAr String? @default(dbgenerated()) @map("fold_ar")
 
+  /// The folds with every space removed, for the list's search.
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
   @@unique([kind, foldEn], map: "PayItemType_kind_fold_en_key")
   @@unique([kind, foldAr], map: "PayItemType_kind_fold_ar_key")
   @@index([sortOrder, nameEn])
@@ -130,6 +147,8 @@ model Audit {
   user      User     @relation(fields: [userId], references: [id])
   action    String
   recordId  String   @db.Uuid
+  /// An edit's changed fields, `[{ field, before, after }]` (§1). Null on every other entry.
+  changes   Json?
   createdAt DateTime @default(now())
 
   @@index([recordId, createdAt])

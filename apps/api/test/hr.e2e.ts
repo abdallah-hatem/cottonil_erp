@@ -130,9 +130,11 @@ test('S1 separate HR and payroll access', async () => {
 test('S2 confirm manual entry', async () => {
   await post({ ...hire, confirmed: false }).expect(400);
   await api.post(people).send(hire).expect(400);
+  // A hire is not an account. Counted around it: other suites share this database.
+  const accounts = await db.user.count();
   const created = await post(hire).expect(201);
   expect(created.body.data.code).toMatch(/^EMP-\d+$/);
-  expect(await db.user.count()).toBe(3);
+  expect(await db.user.count()).toBe(accounts);
 });
 test('S3 reject foreign and expired scans', async () => {
   for (const [userId, offset] of [
@@ -1006,13 +1008,15 @@ describe('payroll employee lookup', () => {
     expect(blank.body.data).toEqual(body.data);
   });
 
-  test('lookup finds and preview accepts an employee who starts after the chosen month', async () => {
+  test('lookup finds an employee who starts after the chosen month; preview refuses that month and accepts the start month', async () => {
     const found = await find('?q=future').expect(200);
     expect(found.body.data).toEqual([future]);
-    const res = await payroll
-      .post(preview)
-      .send({ ...pay(), employeeId: future.id, month: '2026-12' })
-      .expect(200);
+    const run = (month: string) =>
+      payroll.post(preview).send({ ...pay(), employeeId: future.id, month });
+    const refused = await run('2026-12').expect(400);
+    expect(refused.body.error).toBe('MONTH_BEFORE_START');
+    expect(refused.body.data).toBeUndefined();
+    const res = await run('2027-03').expect(200);
     expect(res.body.data).toMatchObject({ employeeId: future.id, net: 837450 });
   });
 
@@ -1030,6 +1034,7 @@ describe('payroll employee lookup', () => {
       { additions: rows(101) },
       { deductions: rows(101, deduction) },
       { base: -1 },
+      { base: 0 },
       { additions: [line(-1)] },
       { deductions: [deduction(0.5)] },
     ]) {
@@ -1039,7 +1044,8 @@ describe('payroll employee lookup', () => {
     }
     const full = await send({ additions: rows(100), deductions: rows(100, deduction) }).expect(200);
     expect(full.body.data).toMatchObject({ totalAdditions: 10000, totalDeductions: 10000 });
-    const zero = await send({ base: 0, additions: [], deductions: [] }).expect(200);
+    // The base must be above zero (§3), but deductions may still take the net to zero.
+    const zero = await send({ base: 100, additions: [], deductions: [deduction(100)] }).expect(200);
     expect(zero.body.data.net).toBe(0);
     const unchanged = await send({ additions: [line(0)], deductions: [] }).expect(200);
     expect(unchanged.body.data.net).toBe(800000);

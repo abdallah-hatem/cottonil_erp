@@ -1,13 +1,18 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
-import type { ListItem, Meta } from '@cottonil/shared';
+import type { ListItem } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
+import { changeAddress, pageFrom, pageValue } from './address';
 import { Icon } from './icon';
+import { LoadFailure } from './load-failure';
 import { localName, useText } from './locale';
 import { NamesDialog, type Names, type NamesDialogFields, type NamesResult } from './names-dialog';
 import { Pagination, pageSizes, type PageSize } from './pagination';
+import { SearchBox } from './search-box';
+import { useAddressSearch } from './use-address-search';
+import { usePagedList } from './use-paged-list';
 
 /** What a managed list's screen says — the rest (columns, actions, paging) is the same for all. */
 export interface ListCopy {
@@ -17,6 +22,12 @@ export interface ListCopy {
   add: string;
   /** "Edit Sewing". */
   edit: (name: string) => string;
+  /** The search box: "Search departments", and a name it would find. */
+  search: string;
+  searchPlaceholder: string;
+  /** "No matching departments". */
+  noMatch: string;
+  /** Nothing in the list yet. */
   emptyTitle: string;
   emptyBody: string;
   /** "Another department already has this name." */
@@ -31,6 +42,8 @@ export interface ListColumn<T> {
   key: string;
   header: string;
   cell: (item: T) => ReactNode;
+  /** An amount: the figures' decimals line up down the column. */
+  money?: boolean;
 }
 
 /**
@@ -48,8 +61,8 @@ export interface ListForm<T, V extends Names> {
 /**
  * One managed list (§4) — departments, pay addition / deduction types: a page of the list in its
  * order (English name, Arabic name, shown or hidden, plus the list's own columns), Add, and per
- * row Edit and Hide / Show. Nothing is ever deleted. The API pages the list (`?page=&size=` in the
- * URL); the browser only shows that page. `path` is the list's API route, `code` its error-code
+ * row Edit and Hide / Show. Nothing is ever deleted. The API searches and pages the list (`?q=`,
+ * `page` and `size` in the address); the browser only shows that page. `path` is the list's API route, `code` its error-code
  * prefix (`DEPARTMENT`).
  */
 export function ListManager<T extends ListItem = ListItem, V extends Names = Names>({
@@ -70,58 +83,29 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
   form?: ListForm<T, V>;
 }) {
   const { ar, t } = useText();
-  const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
-  const urlPage = Number(params.get('page'));
-  const page = Number.isInteger(urlPage) && urlPage >= 1 ? urlPage : 1;
+  const page = pageFrom(params);
   const urlSize = Number(params.get('size'));
-  const size: PageSize = (pageSizes as readonly number[]).includes(urlSize)
-    ? (urlSize as PageSize)
-    : 20;
-  const [version, setVersion] = useState(0);
-  const [result, setResult] = useState<{ key: string; rows: T[]; meta?: Meta } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<T | 'new' | null>(null);
-  const [toggling, setToggling] = useState<string | null>(null);
-  const [toggleFailed, setToggleFailed] = useState(false);
-  const key = `${page}:${size}:${version}`;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const query = new URLSearchParams({
+  const size = pageSizes.find((n) => n === urlSize) ?? 20;
+  const { q, text, setText, clear } = useAddressSearch();
+  const list = usePagedList<T>({
+    path: `${path}?${new URLSearchParams({
       includeHidden: 'true',
       page: String(page),
       limit: String(size),
-    });
-    api<T[]>(`${path}?${query}`, undefined, controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setFailed(false);
-        setResult({ key, rows: res.data, meta: res.meta });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [path, page, size, key]);
+      ...(q ? { q } : {}),
+    })}`,
+    page,
+    size,
+  });
+  const [editing, setEditing] = useState<T | 'new' | null>(null);
+  const [toggling, setToggling] = useState<string | null>(null);
+  const [toggleFailed, setToggleFailed] = useState(false);
+  const { rows, total, loading } = list;
 
-  function go(next: { page?: number; size?: PageSize }) {
-    const query = new URLSearchParams(params.toString());
-    const nextPage = next.page ?? page;
-    const nextSize = next.size ?? size;
-    if (nextPage > 1) query.set('page', String(nextPage));
-    else query.delete('page');
-    if (nextSize !== 20) query.set('size', String(nextSize));
-    else query.delete('size');
-    const s = query.toString();
-    // Paging never moves the viewport (building-frontends: tables and pagination).
-    router.replace(`${pathname}${s ? `?${s}` : ''}`, { scroll: false });
+  function resize(next: PageSize) {
+    changeAddress({ page: null, size: next === 20 ? null : String(next) }, 'replace');
   }
-
-  const rows = result?.rows;
-  const total = result?.meta?.total ?? 0;
-  const refreshing = Boolean(result) && result?.key !== key;
 
   const leading = columns?.leading ?? [];
   const trailing = columns?.trailing ?? [];
@@ -130,14 +114,10 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
     ...leading.map(() => 'lmExtra'),
     'lmEn',
     'lmAr',
-    ...trailing.map(() => 'lmExtra'),
+    ...trailing.map((column) => 'lmExtra' + (column.money ? ' lmMoney' : '')),
     'lmStatus',
     'lmActions',
   ];
-
-  function replace(item: T) {
-    setResult((r) => r && { ...r, rows: r.rows.map((i) => (i.id === item.id ? item : i)) });
-  }
 
   async function toggle(item: T) {
     if (toggling) return;
@@ -147,7 +127,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
       const res = await api<T>(`${path}/${item.id}`, { isActive: !item.isActive }, undefined, {
         method: 'PATCH',
       });
-      replace(res.data);
+      list.replace(res.data);
     } catch {
       setToggleFailed(true);
     } finally {
@@ -161,12 +141,15 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
     try {
       if (editing === 'new') {
         await api<T>(path, body, undefined, { method: 'POST' });
-        // A new item goes last: show the last page, where it landed.
-        const last = Math.max(1, Math.ceil((total + 1) / size));
-        if (last !== page) go({ page: last });
-        else setVersion((v) => v + 1);
+        // A new item goes last: show the last page of the whole list, where it landed. A search
+        // hides how long that list is, so ask for a page past its end (usePagedList goes back).
+        const last = q || total === null ? 999_999 : Math.ceil((total + 1) / size);
+        if (last !== page) clear(pageValue(last));
+        else list.reload();
       } else if (editing) {
-        replace((await api<T>(`${path}/${editing.id}`, body, undefined, { method: 'PATCH' })).data);
+        list.replace(
+          (await api<T>(`${path}/${editing.id}`, body, undefined, { method: 'PATCH' })).data,
+        );
       }
       return 'saved';
     } catch (err) {
@@ -194,28 +177,45 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
         {addButton}
       </div>
       {toggleFailed ? (
-        <p role="alert" className="nhAlert">
+        <p role="alert" className="nhAlert lmAlert">
           {t('Could not change the item. Please retry.', 'تعذر تعديل العنصر. حاول مرة أخرى.')}
         </p>
       ) : null}
-      <section className="box lmPanel" aria-busy={!rows || refreshing}>
-        {failed && !rows ? (
-          <div role="alert" className="empty">
-            <p>{copy.failed}</p>
-            <button type="button" onClick={() => setVersion((v) => v + 1)}>
-              <Icon name="retry" />
-              {t('Retry', 'إعادة المحاولة')}
-            </button>
-          </div>
-        ) : rows && !rows.length && total === 0 ? (
-          <div className="empty">
-            <h3>{copy.emptyTitle}</h3>
-            <p>{copy.emptyBody}</p>
-            {addButton}
-          </div>
+      <section className="box lmPanel" aria-busy={loading}>
+        <div className="lmTools">
+          <SearchBox
+            label={copy.search}
+            placeholder={copy.searchPlaceholder}
+            value={text}
+            onChange={setText}
+          />
+        </div>
+        {list.failed ? (
+          <LoadFailure text={copy.failed} again={list.reload} />
+        ) : !loading && !rows?.length ? (
+          q ? (
+            <div className="empty">
+              <h3>{copy.noMatch}</h3>
+              <p>
+                {t(
+                  'Try part of the English or the Arabic name.',
+                  'جرّب جزءًا من الاسم بالعربية أو بالإنجليزية.',
+                )}
+              </p>
+              <button type="button" onClick={() => clear()}>
+                {t('Clear search', 'مسح البحث')}
+              </button>
+            </div>
+          ) : (
+            <div className="empty">
+              <h3>{copy.emptyTitle}</h3>
+              <p>{copy.emptyBody}</p>
+              {addButton}
+            </div>
+          )
         ) : (
           <div className="lmScroll scrollbar-clean">
-            <table className={'lmTable' + (refreshing ? ' lmDim' : '')}>
+            <table className={'lmTable' + (loading && rows?.length ? ' lmDim' : '')}>
               <caption className="srOnly">{copy.title}</caption>
               <thead>
                 <tr>
@@ -227,7 +227,11 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                   <th scope="col">{t('English name', 'الاسم بالإنجليزية')}</th>
                   <th scope="col">{t('Arabic name', 'الاسم بالعربية')}</th>
                   {trailing.map((column) => (
-                    <th key={column.key} scope="col">
+                    <th
+                      key={column.key}
+                      scope="col"
+                      className={column.money ? 'lmMoney' : undefined}
+                    >
                       {column.header}
                     </th>
                   ))}
@@ -240,7 +244,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                 </tr>
               </thead>
               <tbody>
-                {rows
+                {rows?.length
                   ? rows.map((item) => (
                       <tr key={item.id} data-hidden={!item.isActive || undefined}>
                         {leading.map((column) => (
@@ -255,7 +259,11 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                           <bdi className="words">{item.nameAr}</bdi>
                         </td>
                         {trailing.map((column) => (
-                          <td key={column.key} className="lmExtra" data-column={column.key}>
+                          <td
+                            key={column.key}
+                            className={'lmExtra' + (column.money ? ' lmMoney' : '')}
+                            data-column={column.key}
+                          >
                             {column.cell(item)}
                           </td>
                         ))}
@@ -307,14 +315,17 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
             </table>
           </div>
         )}
-        <Pagination
-          page={page}
-          size={size}
-          total={total}
-          busy={!rows || refreshing}
-          onPage={(next) => go({ page: next })}
-          onSize={(next) => go({ page: 1, size: next })}
-        />
+        {/* Nothing has loaded, so there is nothing to page through: Retry is the only way on. */}
+        {list.failed && total === null ? null : (
+          <Pagination
+            page={page}
+            size={size}
+            total={total}
+            busy={loading}
+            onPage={(next) => changeAddress({ page: pageValue(next) }, 'replace')}
+            onSize={resize}
+          />
+        )}
       </section>
       {editing ? (
         <NamesDialog<V>

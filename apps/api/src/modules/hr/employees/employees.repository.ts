@@ -26,8 +26,10 @@ export class EmployeesRepository {
     private db: DatabaseService,
     private departments: DepartmentsRepository,
   ) {}
-  async exists(id: string) {
-    return Boolean(await this.db.employee.findUnique({ where: { id }, select: { id: true } }));
+  /** The employee's start date, or null when there is no such employee. */
+  async startDate(id: string) {
+    const row = await this.db.employee.findUnique({ where: { id }, select: { startDate: true } });
+    return row && iso(row.startDate);
   }
   async create(createdBy: string, requestKey: string, input: EmployeeDto): Promise<Employee> {
     const { fullName, nationalId, birthDate, departmentId, jobTitle, startDate, scanIds } = input;
@@ -120,8 +122,8 @@ export class EmployeesRepository {
           select: option,
           take: limit,
           skip: (page - 1) * limit,
-          // Codes come from one sequence, so code order is creation order.
-          orderBy: [{ code: 'asc' }],
+          // By the code's number: as text, EMP-10000 would come before EMP-1001.
+          orderBy: [{ codeNumber: 'asc' }, { code: 'asc' }],
         }),
       ],
       { isolationLevel: 'RepeatableRead' },

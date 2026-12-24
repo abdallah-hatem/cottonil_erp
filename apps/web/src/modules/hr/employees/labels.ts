@@ -7,6 +7,7 @@ export function useLabels() {
     fullName: t('Employee name', 'اسم الموظف'),
     code: t('Employee code', 'كود الموظف'),
     department: t('Department', 'القسم'),
+    departmentId: t('Department', 'القسم'),
     jobTitle: t('Job title', 'المسمى الوظيفي'),
     startDate: t('Hire date', 'تاريخ التعيين'),
     birthDate: t('Date of birth', 'تاريخ الميلاد'),

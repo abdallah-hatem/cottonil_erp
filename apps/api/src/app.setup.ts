@@ -1,40 +1,15 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  INestApplication,
-  ValidationPipe,
-} from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import { json, type Request, type Response, type NextFunction } from 'express';
+import { json, type Express, type Request, type Response, type NextFunction } from 'express';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { ResponseUtil } from './common/utils/response.util';
-const keys: Record<number, string> = {
-  400: 'INVALID_INPUT',
-  401: 'SESSION_REQUIRED',
-  403: 'FORBIDDEN',
-  404: 'NOT_FOUND',
-  413: 'IMAGE_TOO_LARGE',
-  415: 'UNSUPPORTED_IMAGE',
-  429: 'RATE_LIMITED',
-};
-@Catch()
-class Errors implements ExceptionFilter {
-  catch(err: unknown, host: ArgumentsHost) {
-    const http = host.switchToHttp(),
-      res = http.getResponse<Response>();
-    const status = err instanceof HttpException ? err.getStatus() : 500;
-    const reason = err instanceof HttpException ? err.getResponse() : null;
-    const code =
-      typeof reason === 'string' && /^[A-Z_]+$/.test(reason)
-        ? reason
-        : (keys[status] ?? 'INTERNAL_ERROR');
-    res.status(status).json(ResponseUtil.error(code, status, code));
-  }
-}
+import { trustedProxy } from './core/auth';
+import { ErrorsFilter, RefuseNulPipe } from './core/http';
+
 export function setup(app: INestApplication) {
+  const proxy = trustedProxy(process.env.TRUST_PROXY);
+  if (proxy) (app.getHttpAdapter().getInstance() as Express).set('trust proxy', proxy);
   app.setGlobalPrefix('api/v1');
   app.use(helmet(), cookieParser());
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -52,16 +27,13 @@ export function setup(app: INestApplication) {
   const parseSearch = json({ limit: '600kb' });
   app.use('/api/v1/hr/employees/search', (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== 'POST') return next();
-    parseSearch(req, res, (err?: { status?: number }) => {
-      if (!err) return next();
-      const status = err.status === 413 ? 413 : 400;
-      return res.status(status).json(ResponseUtil.error('INVALID_INPUT', status, 'INVALID_INPUT'));
-    });
+    return parseSearch(req, res, next);
   });
   app.useGlobalPipes(
+    new RefuseNulPipe(),
     new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
   );
   app.useGlobalInterceptors(new ResponseInterceptor());
-  app.useGlobalFilters(new Errors());
+  app.useGlobalFilters(new ErrorsFilter());
   return app;
 }

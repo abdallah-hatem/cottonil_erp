@@ -55,6 +55,8 @@ export interface SearchPickerProps<T extends { id: string }> {
   searchPlaceholder: string;
   id?: string;
   ariaLabel?: string;
+  /** Ids of the notes under the picker (its problem), read out with the trigger. */
+  ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
   /**
@@ -76,6 +78,7 @@ export function SearchPicker<T extends { id: string }>({
   searchPlaceholder,
   id,
   ariaLabel,
+  ariaDescribedBy,
   required = false,
   disabled = false,
   items,
@@ -195,6 +198,7 @@ export function SearchPicker<T extends { id: string }>({
           aria-label={
             ariaLabel ? `${ariaLabel}: ${value ? describe(value) : placeholder}` : undefined
           }
+          aria-describedby={ariaDescribedBy}
           aria-haspopup="listbox"
           aria-expanded={open}
           data-required={required || undefined}
@@ -290,8 +294,9 @@ export function SearchPicker<T extends { id: string }>({
                   </li>
                 );
               })}
+              {/* As tall as a full list, so the panel opens on the side that has room for the rows. */}
               {loading && !options.length
-                ? [0, 1, 2].map((n) => (
+                ? [0, 1, 2, 3, 4, 5].map((n) => (
                     <li key={n} role="presentation" className="epSkeleton" aria-hidden="true" />
                   ))
                 : null}

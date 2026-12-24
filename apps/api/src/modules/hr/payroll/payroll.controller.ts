@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
+  payBaseMax,
   payLineAmountMax,
   payLinesMax,
   type Adjustment,
@@ -20,7 +21,7 @@ import {
 import { RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { EmployeesService } from '../employees/employees.service';
-import { preview } from './domain/preview';
+import { monthBeforeStart, preview } from './domain/preview';
 import { LookupQuery } from './lookup.dto';
 import { PayItemTypesService } from '../lists/pay-item-types.service';
 /** One line: a shown type of the line's kind (§4, checked by the service) and an amount. */
@@ -31,7 +32,7 @@ class AdjustmentDto implements Adjustment {
 class PayrollDto implements PreviewInput {
   @IsUUID('4') employeeId: string;
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month: string;
-  @IsInt() @Min(0) @Max(payLineAmountMax) base: number;
+  @IsInt() @Min(1) @Max(payBaseMax) base: number;
   @IsArray()
   @ArrayMaxSize(payLinesMax)
   @IsObject({ each: true })
@@ -60,7 +61,10 @@ export class PayrollController {
     // Each line's type must exist, be shown and match its kind (§4) — 400 with its own code.
     const result = preview({ ...input, ...(await this.types.lines(input)) });
     if (!result) throw new HttpException('INVALID_INPUT', 400);
-    await this.employees.requireEmployee(input.employeeId);
+    const { startDate } = await this.employees.requireEmployee(input.employeeId);
+    // Refused without saying when they started: the lookup never tells payroll that (§3).
+    if (monthBeforeStart(input.month, startDate))
+      throw new HttpException('MONTH_BEFORE_START', 400);
     return result;
   }
 }
