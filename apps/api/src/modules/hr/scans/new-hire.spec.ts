@@ -1,20 +1,34 @@
 import {
+  ageOn,
+  applyScans,
+  cairoDay,
   chooseConflictValue,
+  confirmHire,
   conflictChoices,
   documentsInConflict,
   editField,
   emptyHireDraft,
+  emptyHireForm,
   fieldsRead,
+  hireDateProblems,
   hirePayloadSignature,
+  isoDay,
+  latestStart,
   nextIdempotencyKey,
   normalizeDigits,
+  otherBirthDateInId,
+  readFrom,
   reconcileSuggestions,
   validateHireDraft,
+  type HireForm,
+  type HireScans,
   type ScanResult,
 } from '@cottonil/shared';
 
 // A department id from HR's list (§4); the draft holds the id, never typed text.
 const DEPARTMENT = '5d1f6a52-3c2b-4e5f-9a1b-2c3d4e5f6a7b';
+// The Cairo day the drafts below are checked on: their fixed start dates stay inside the year ahead.
+const TODAY = new Date('2026-12-24');
 
 function scan(
   kind: ScanResult['kind'],
@@ -65,18 +79,24 @@ test('Scenario 2: zero-scan draft requires all six fields and explicit confirmat
     jobTitle: 'مراقب جودة',
     startDate: '',
   };
-  expect(validateHireDraft(partial, {}, false)).toEqual({
+  expect(validateHireDraft(partial, {}, false, TODAY)).toEqual({
     valid: false,
-    issues: ['startDate', 'confirmed'],
+    problems: { startDate: 'REQUIRED', confirmed: 'NOT_CONFIRMED' },
   });
   const complete = { ...partial, startDate: '2026-12-21' };
-  expect(validateHireDraft(complete, {}, false)).toEqual({
+  expect(validateHireDraft(complete, {}, false, TODAY)).toEqual({
     valid: false,
-    issues: ['confirmed'],
+    problems: { confirmed: 'NOT_CONFIRMED' },
   });
-  expect(validateHireDraft(complete, {}, true)).toEqual({
-    valid: true,
-    issues: [],
+  expect(validateHireDraft(complete, {}, true, TODAY)).toEqual({ valid: true, problems: {} });
+  expect(validateHireDraft(emptyHireDraft, {}, false, TODAY).problems).toEqual({
+    fullName: 'REQUIRED',
+    nationalId: 'REQUIRED',
+    birthDate: 'REQUIRED',
+    departmentId: 'REQUIRED',
+    jobTitle: 'REQUIRED',
+    startDate: 'REQUIRED',
+    confirmed: 'NOT_CONFIRMED',
   });
   expect(normalizeDigits(complete.nationalId)).toBe('30108221201984');
 });
@@ -120,8 +140,9 @@ test('Scenario 3: cross-document conflicts flag both sources and block submit un
       },
       unresolved.conflicts,
       true,
-    ).issues,
-  ).toContain('conflicts');
+      TODAY,
+    ).problems,
+  ).toEqual({ fullName: 'CONFLICT', birthDate: 'CONFLICT' });
 
   const resolved = reconcileSuggestions(
     {
@@ -150,6 +171,7 @@ test('Scenario 3: cross-document conflicts flag both sources and block submit un
       },
       resolved.conflicts,
       true,
+      TODAY,
     ).valid,
   ).toBe(true);
 });
@@ -355,12 +377,12 @@ test('choosing a source resolves the conflict, marks that source selected and un
   const conflict = before.conflicts.nationalId!;
   expect(conflictChoices(conflict, '').every(({ selected }) => !selected)).toBe(true);
   const chosen = chooseConflictValue(
-    { values: before.values, resolved: {} },
+    { ...blank, values: before.values },
     conflict,
     '٢٩٨٠٦١٧٠١٠٤٥٢١',
   );
   expect(chosen.values.nationalId).toBe(back);
-  const after = reconcileSuggestions({ ...chosen, touched: {} }, scans);
+  const after = reconcileSuggestions(chosen, scans);
   expect(after.values.nationalId).toBe(back);
   expect(after.conflicts.nationalId?.resolved).toBe(true);
   expect(conflictChoices(after.conflicts.nationalId!, back)).toEqual([
@@ -375,8 +397,10 @@ test('choosing a source resolves the conflict, marks that source selected and un
     jobTitle: 'Inspector',
     startDate: '2027-01-02',
   };
-  expect(validateHireDraft(draft, after.conflicts, true).valid).toBe(true);
-  expect(validateHireDraft(draft, before.conflicts, true).issues).toContain('conflicts');
+  expect(validateHireDraft(draft, after.conflicts, true, TODAY).valid).toBe(true);
+  expect(validateHireDraft(draft, before.conflicts, true, TODAY).problems).toEqual({
+    nationalId: 'CONFLICT',
+  });
 });
 
 test('ID failing the check digit typed by HR: accepted (manual entry checks 14 digits only)', () => {
@@ -388,16 +412,16 @@ test('ID failing the check digit typed by HR: accepted (manual entry checks 14 d
     jobTitle: 'Inspector',
     startDate: '2027-01-02',
   };
-  expect(validateHireDraft(draft, {}, true)).toEqual({ valid: true, issues: [] });
-  expect(validateHireDraft({ ...draft, nationalId: '2980617010451' }, {}, true).issues).toEqual([
-    'nationalId',
-  ]);
+  expect(validateHireDraft(draft, {}, true, TODAY)).toEqual({ valid: true, problems: {} });
+  expect(
+    validateHireDraft({ ...draft, nationalId: '2980617010451' }, {}, true, TODAY).problems,
+  ).toEqual({ nationalId: 'NOT_14_DIGITS' });
 });
 
 test('a resolved conflict reopens when a later scan brings a value HR has not seen', () => {
   const twoSides = { nationalId: frontScan(front), nationalIdBack: backScan(back) };
   const conflict = reconcileSuggestions(blank, twoSides).conflicts.nationalId!;
-  const chosen = { ...chooseConflictValue(blank, conflict, back), touched: {} };
+  const chosen = chooseConflictValue(blank, conflict, back);
   expect(reconcileSuggestions(chosen, twoSides).conflicts.nationalId?.resolved).toBe(true);
 
   const withCertificate = { ...twoSides, birthCertificate: certScan(certificate) };
@@ -409,9 +433,9 @@ test('a resolved conflict reopens when a later scan brings a value HR has not se
     'nationalIdBack',
     'birthCertificate',
   ]);
-  expect(validateHireDraft(reopened.values, reopened.conflicts, true).issues).toContain(
-    'conflicts',
-  );
+  expect(
+    validateHireDraft(reopened.values, reopened.conflicts, true, TODAY).problems,
+  ).toMatchObject({ nationalId: 'CONFLICT' });
 
   // A certificate that repeats a value HR already saw keeps the conflict resolved.
   const repeat = reconcileSuggestions(chosen, { ...twoSides, birthCertificate: certScan(front) });
@@ -427,9 +451,247 @@ test('§4 the draft needs a department chosen from the list, and changing it rot
     jobTitle: 'Inspector',
     startDate: '2027-01-02',
   };
-  expect(validateHireDraft(draft, {}, true)).toEqual({ valid: false, issues: ['departmentId'] });
+  expect(validateHireDraft(draft, {}, true, TODAY)).toEqual({
+    valid: false,
+    problems: { departmentId: 'REQUIRED' },
+  });
   const chosen = { ...draft, departmentId: DEPARTMENT };
-  expect(validateHireDraft(chosen, {}, true).valid).toBe(true);
+  expect(validateHireDraft(chosen, {}, true, TODAY).valid).toBe(true);
   const other = { ...draft, departmentId: '7e2a1b3c-4d5e-4f60-8a1b-2c3d4e5f6a7c' };
   expect(hirePayloadSignature(other, [])).not.toBe(hirePayloadSignature(chosen, []));
+});
+
+// Audit fixes 2026-12-24 (§2). Card A and card B are two different people; synthetic IDs only.
+const cardA = {
+  fullName: 'Karim Adel Mansour',
+  nationalId: '29511030102316',
+  birthDate: '1995-11-03',
+};
+const cardB = { fullName: 'Laila Samir Fahmy', nationalId: front, birthDate: '1998-06-17' };
+const frontOf = (read: Parameters<typeof scan>[2]) =>
+  scan('nationalId', '11111111-1111-4111-8111-111111111111', read);
+const certificateOf = (read: Parameters<typeof scan>[2]) =>
+  scan('birthCertificate', '22222222-2222-4222-8222-222222222222', read);
+/** The form after each step's documents, one after the other. */
+const after = (form: HireForm, ...steps: HireScans[]) => steps.reduce(applyScans, form);
+const identity = ({ values: { fullName, nationalId, birthDate } }: HireForm) => ({
+  fullName,
+  nationalId,
+  birthDate,
+});
+const nothing = { fullName: '', nationalId: '', birthDate: '' };
+
+describe('a value read from a scan leaves with it', () => {
+  test('scan A, remove: its values are gone', () => {
+    const filled = after(emptyHireForm, { nationalId: frontOf(cardA) });
+    expect(identity(filled)).toEqual(cardA);
+    expect(identity(after(filled, {}))).toEqual(nothing);
+  });
+
+  test('scan A, replace with B that reads only an ID: no name or birth date left', () => {
+    const filled = after(emptyHireForm, { nationalId: frontOf(cardA) });
+    // The screen empties the slot while B is read, then fills it.
+    const replaced = after(filled, {}, { nationalId: frontOf({ nationalId: cardB.nationalId }) });
+    expect(identity(replaced)).toEqual({ ...nothing, nationalId: cardB.nationalId });
+    // The same holds when the readings swap in one step.
+    const swapped = after(filled, { nationalId: frontOf({ nationalId: cardB.nationalId }) });
+    expect(identity(swapped)).toEqual({ ...nothing, nationalId: cardB.nationalId });
+  });
+
+  test('scan A, replace with an unreadable image: nothing of A is left', () => {
+    const filled = after(emptyHireForm, { nationalId: frontOf(cardA) });
+    expect(identity(after(filled, {}, { nationalId: frontOf({}) }))).toEqual(nothing);
+  });
+
+  test("A's name typed over, remove A: the typed name stays, A's other values go", () => {
+    const filled = after(emptyHireForm, { nationalId: frontOf(cardA) });
+    const typed = editField(filled, 'fullName', 'Karim Adel M. Mansour');
+    expect(identity(after(typed, {}))).toEqual({ ...nothing, fullName: 'Karim Adel M. Mansour' });
+  });
+
+  test('two scans agree, remove one: the value stays', () => {
+    const both = after(
+      emptyHireForm,
+      { nationalId: frontOf(cardA) },
+      { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardA) },
+    );
+    expect(identity(after(both, { birthCertificate: certificateOf(cardA) }))).toEqual(cardA);
+    expect(identity(after(both, { nationalId: frontOf(cardA) }))).toEqual(cardA);
+    expect(identity(after(both, {}))).toEqual(nothing);
+  });
+
+  test('two scans disagree, remove the one that filled the field: the other fills it', () => {
+    const disagreeing = after(
+      emptyHireForm,
+      { nationalId: frontOf(cardA) },
+      { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardB) },
+    );
+    // Until HR chooses, the first reading stays in the field beside the open conflict.
+    expect(identity(disagreeing)).toEqual(cardA);
+    expect(identity(after(disagreeing, { birthCertificate: certificateOf(cardB) }))).toEqual(cardB);
+  });
+
+  test('three scans disagree on the ID, remove the one that filled it: the field is emptied', () => {
+    const others = { nationalIdBack: backScan(back), birthCertificate: certScan(certificate) };
+    const all = after(
+      emptyHireForm,
+      { nationalId: frontOf(cardA) },
+      { nationalId: frontOf(cardA), ...others },
+    );
+    expect(all.values.nationalId).toBe(cardA.nationalId);
+    expect(after(all, others).values.nationalId).toBe('');
+  });
+
+  test('conflict picked, then the source removed: the picked value stays', () => {
+    const scans = { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardB) };
+    const filled = after(emptyHireForm, { nationalId: scans.nationalId }, scans);
+    const conflict = reconcileSuggestions(filled, scans).conflicts.fullName!;
+    const picked = chooseConflictValue(filled, conflict, cardB.fullName);
+    const left = after(picked, { nationalId: scans.nationalId });
+    expect(left.values.fullName).toBe(cardB.fullName);
+    expect(after(left, {}).values).toEqual({ ...emptyHireDraft, fullName: cardB.fullName });
+  });
+
+  test('in-flight scan finishing after an edit: the edit stays, the other fields fill', () => {
+    const typed = editField(emptyHireForm, 'fullName', 'Typed While Reading');
+    expect(identity(after(typed, { nationalId: frontOf(cardA) }))).toEqual({
+      ...cardA,
+      fullName: 'Typed While Reading',
+    });
+  });
+});
+
+describe('what a scan filled is marked until HR has looked at it', () => {
+  const scans = { nationalId: frontOf(cardA) };
+  const filled = after(emptyHireForm, scans);
+
+  test('marked with every document that read it; an empty or typed field is not', () => {
+    expect(readFrom(filled, 'fullName', scans)).toEqual(['nationalId']);
+    const both = { ...scans, birthCertificate: certificateOf({ ...cardB, ...cardA }) };
+    expect(readFrom(after(filled, both), 'birthDate', both)).toEqual([
+      'nationalId',
+      'birthCertificate',
+    ]);
+    expect(readFrom(emptyHireForm, 'fullName', {})).toEqual([]);
+    const typed = editField(filled, 'fullName', cardA.fullName);
+    expect(readFrom(typed, 'fullName', scans)).toEqual([]);
+    expect(readFrom(typed, 'nationalId', scans)).toEqual(['nationalId']);
+  });
+
+  test('picking a source removes the mark', () => {
+    const two = { ...scans, birthCertificate: certificateOf(cardB) };
+    const conflict = reconcileSuggestions(filled, two).conflicts.birthDate!;
+    const picked = chooseConflictValue(after(filled, two), conflict, cardA.birthDate);
+    expect(readFrom(picked, 'birthDate', two)).toEqual([]);
+  });
+
+  test('ticking the confirmation removes the marks; unticking it does not bring them back', () => {
+    const ticked = confirmHire(filled, true);
+    for (const field of ['fullName', 'nationalId', 'birthDate'] as const) {
+      expect(readFrom(ticked, field, scans)).toEqual([]);
+      expect(readFrom(confirmHire(ticked, false), field, scans)).toEqual([]);
+    }
+  });
+
+  test('tick, then scan: unticked, and only the values that changed are marked again', () => {
+    const ticked = confirmHire(filled, true);
+    const next = { nationalId: frontOf({ ...cardA, fullName: 'Karim Adel El-Mansour' }) };
+    const rescanned = after(ticked, next);
+    expect(rescanned.confirmed).toBe(false);
+    expect(readFrom(rescanned, 'fullName', next)).toEqual(['nationalId']);
+    expect(readFrom(rescanned, 'nationalId', next)).toEqual([]);
+  });
+
+  test('tick, then a scan that changes no value: still ticked', () => {
+    const ticked = confirmHire(filled, true);
+    const agreeing = { ...scans, birthCertificate: certificateOf(cardA) };
+    expect(after(ticked, agreeing)).toBe(ticked);
+  });
+
+  test('tick, then remove the scan: unticked', () => {
+    expect(after(confirmHire(filled, true), {}).confirmed).toBe(false);
+  });
+});
+
+describe('§2 date rules, on the Cairo day', () => {
+  const on = (birthDate: string, startDate: string, today = TODAY) =>
+    hireDateProblems(birthDate, startDate, today);
+
+  test('born tomorrow: refused as in the future; born today: refused by age', () => {
+    expect(on('2026-12-25', '2026-12-24')).toEqual({ birthDate: 'BIRTH_IN_FUTURE' });
+    expect(on('2026-12-24', '2026-12-24')).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+    expect(on('2026-12-24', '2027-12-24')).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+  });
+
+  test('15th birthday on the start date: accepted; a day short: refused', () => {
+    expect(on('2012-01-10', '2027-01-10')).toEqual({});
+    expect(on('2012-01-10', '2027-01-09')).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+    expect(on('2030-01-01', '2031-01-01')).toEqual({
+      birthDate: 'BIRTH_IN_FUTURE',
+      startDate: 'START_TOO_FAR',
+    });
+    expect(on('1998-06-17', '1998-06-16')).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+  });
+
+  test('born on 29 February: 15 on 1 March of an ordinary year, as ageOn counts it', () => {
+    expect(on('2012-02-29', '2027-02-28')).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+    expect(on('2012-02-29', '2027-03-01')).toEqual({});
+    expect(ageOn(new Date('2012-02-29'), new Date('2027-02-28'))).toBe(14);
+  });
+
+  test('start in one year: accepted; a day more: refused', () => {
+    expect(on('1998-06-17', '2027-12-24')).toEqual({});
+    expect(on('1998-06-17', '2027-12-25')).toEqual({ startDate: 'START_TOO_FAR' });
+    // A year after 29 February is 28 February.
+    expect(isoDay(latestStart(new Date('2028-02-29')))).toBe('2029-02-28');
+  });
+
+  test('today is the Cairo day, not the UTC one', () => {
+    // 22:30 UTC on the 24th is already the 25th in Cairo.
+    const night = cairoDay(new Date('2026-12-24T22:30:00.000Z'));
+    expect(on('1998-06-17', '2027-12-25', night)).toEqual({});
+    expect(on('2026-12-25', '2027-01-01', night)).toEqual({ birthDate: 'UNDER_MIN_AGE' });
+  });
+
+  test('the screen names one problem for each date, and judges age without a start date', () => {
+    const draft = {
+      ...cardA,
+      departmentId: DEPARTMENT,
+      jobTitle: 'Inspector',
+      startDate: '2027-12-25',
+    };
+    const problems = (changes: Partial<typeof draft>) =>
+      validateHireDraft({ ...draft, ...changes }, {}, true, TODAY).problems;
+    expect(problems({})).toEqual({ startDate: 'START_TOO_FAR' });
+    expect(problems({ birthDate: '2026-12-25', startDate: '2027-01-01' })).toEqual({
+      birthDate: 'BIRTH_IN_FUTURE',
+    });
+    expect(problems({ startDate: '' })).toEqual({ startDate: 'REQUIRED' });
+    expect(problems({ birthDate: '2020-01-01', startDate: '' })).toEqual({
+      birthDate: 'UNDER_MIN_AGE',
+      startDate: 'REQUIRED',
+    });
+    expect(problems({ birthDate: '1995-02-29', startDate: '2027-1-2' })).toEqual({
+      birthDate: 'NOT_A_DATE',
+      startDate: 'NOT_A_DATE',
+    });
+  });
+});
+
+test('ID and birth date differ: the ID’s date is reported, and the hire stays valid', () => {
+  expect(otherBirthDateInId(front, '1998-06-18')).toBe('1998-06-17');
+  expect(otherBirthDateInId('٢٩٨٠٦١٧٠١٠٤٥١٣', '1998-06-18')).toBe('1998-06-17');
+  expect(otherBirthDateInId(front, '1998-06-17')).toBeNull();
+  // An ID that fails the check digit, or a date still being typed, says nothing.
+  expect(otherBirthDateInId('29806170104514', '1998-06-18')).toBeNull();
+  expect(otherBirthDateInId(front, '1998-06')).toBeNull();
+  const draft = {
+    fullName: cardB.fullName,
+    nationalId: front,
+    birthDate: '1998-06-18',
+    departmentId: DEPARTMENT,
+    jobTitle: 'Inspector',
+    startDate: '2027-01-02',
+  };
+  expect(validateHireDraft(draft, {}, true, TODAY).valid).toBe(true);
 });

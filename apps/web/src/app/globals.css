@@ -1386,6 +1386,11 @@ article.card {
   width: 100%;
 }
 
+/* Digits read left to right, but the field lines up with its Arabic neighbours. */
+[dir='rtl'] .nhField input[dir='ltr'] {
+  text-align: end;
+}
+
 .nhField.conflict input {
   border-color: var(--warning);
   background: var(--warning-bg);
@@ -1401,6 +1406,67 @@ article.card {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.nhConflictBox[data-resolved] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.nhConflictBox[data-resolved] .nhPick:not(.selected) {
+  border-color: var(--border);
+}
+
+.nhLink {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nhVerify {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 280px;
+}
+
+/* In a field's column, growing would push the date away from its label. */
+.nhField .dpWrap {
+  flex: none;
+}
+
+/* The lines under a field: its problem, a warning, and the document its value was read from. */
+.nhNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.nhNote svg {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+.nhNote[data-kind='problem'] {
+  color: var(--danger);
+}
+
+.nhNote[data-kind='warning'] {
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--fg);
+}
+
+.nhField[data-invalid] .epTrigger,
+.chkBox[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 
 .nhPickRow {
@@ -1455,20 +1521,36 @@ article.card {
   border-top: 1px solid var(--border);
 }
 
+/* Docked to the screen edge and as wide as its card, so no field shows below or beside it. */
 .nhConfirmBar {
   position: sticky;
-  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  bottom: 0;
   z-index: 5;
   background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-top: 16px;
-  padding-bottom: 6px;
-  margin-top: 16px;
+  padding: 16px 20px max(12px, env(safe-area-inset-bottom));
+  margin: 16px -20px 0;
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
+}
+
+/* Fields fade out as they pass under the bar instead of being sliced by its edge. */
+.nhConfirmBar::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 1px);
+  height: 16px;
+  background: linear-gradient(to top, var(--surface), transparent);
+  pointer-events: none;
+}
+
+.nhConfirmBar .nhAlert {
+  flex: 1 0 100%;
+  margin-top: 0;
 }
 
 .nhCheck {
@@ -1659,14 +1741,15 @@ article.card {
 }
 
 .calDayCell {
-  width: 40px;
+  flex: 1 1 0;
+  min-width: 0;
   height: 40px;
   padding: 0;
   text-align: center;
 }
 
 .calDayBtn {
-  width: 40px;
+  width: 100%;
   height: 40px;
   padding: 0;
   border-radius: 9px;
@@ -1784,6 +1867,18 @@ article.card {
   .nhConfirmBar {
     flex-direction: column;
     align-items: stretch;
+  }
+  .nhConfirmBar > * {
+    flex: none;
+  }
+  .nhCheck {
+    min-height: 44px;
+  }
+  /* A 44 px tap area around the small button. */
+  .dpBtn::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
   }
   .nhActions {
     width: 100%;
@@ -2587,7 +2682,10 @@ article.card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-pop);
+    /* The first shadow paints the page over the strip below the bar, so no field shows there. */
+    box-shadow:
+      0 2.5rem 0 0 var(--bg),
+      var(--shadow-pop);
   }
   .ppBarNet {
     display: grid;

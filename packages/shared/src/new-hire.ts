@@ -1,3 +1,6 @@
+import { ageOn, cairoDay, yearsBefore } from './cairo-day';
+import { decodeEgyptianIdBirthDate, isValidEgyptianId } from './egyptian-id';
+
 export type IdentityField = 'fullName' | 'nationalId' | 'birthDate';
 export type DocumentKind = 'nationalId' | 'nationalIdBack' | 'birthCertificate';
 
@@ -34,6 +37,7 @@ export interface FieldConflict {
 
 export interface ReconcileState {
   values: HireDraft;
+  /** Fields HR typed or picked a value for: theirs, so no scan overwrites or clears them (§2). */
   touched: Partial<Record<keyof HireDraft, boolean>>;
   /**
    * Per identity field, the normalised values HR had in front of them when they last picked or
@@ -49,8 +53,6 @@ export interface ReconcileOutput {
   matched: Partial<Record<IdentityField, boolean>>;
 }
 
-export type ValidationIssue = keyof HireDraft | 'conflicts' | 'confirmed';
-
 export const emptyHireDraft: HireDraft = {
   fullName: '',
   nationalId: '',
@@ -61,6 +63,9 @@ export const emptyHireDraft: HireDraft = {
 };
 
 const identityFields: readonly IdentityField[] = ['fullName', 'nationalId', 'birthDate'];
+
+/** What each scanned document said, by document. */
+export type HireScans = Partial<Record<DocumentKind, ScanFieldsSource | undefined>>;
 
 /** Every document kind, in the order the screen shows them and conflicts list them. */
 export const documentKinds: readonly DocumentKind[] = [
@@ -108,28 +113,49 @@ export function fieldsRead(kind: DocumentKind, scan: ScanFieldsSource): number {
   return readableFields[kind].filter((field) => extractField(scan, field) !== null).length;
 }
 
+/** The documents that read `field`, with what each said, in the order front, back, certificate. */
+function sourcesOf(field: IdentityField, scans: HireScans): ConflictSource[] {
+  const sources: ConflictSource[] = [];
+  for (const kind of documentKinds) {
+    if (!readableFields[kind].includes(field)) continue;
+    const value = extractField(scans[kind], field);
+    if (value) sources.push({ kind, value });
+  }
+  return sources;
+}
+
 /**
- * Fills the identity fields from up to three scans. Sources that agree fill the field (and mark it
- * matched when there are two or more); a lone source fills it; sources that disagree raise one
- * conflict listing every source. A field HR has edited is never overwritten.
+ * What the scans at hand leave in a field HR has not typed or picked: its value while one of them
+ * still reads it, else the value they agree on, else nothing. A value whose scan was removed or
+ * replaced is therefore never kept beside another person's (§2).
  */
-export function reconcileSuggestions(
-  state: ReconcileState,
-  scans: Partial<Record<DocumentKind, ScanFieldsSource | undefined>>,
-): ReconcileOutput {
+function scannedValue(
+  field: IdentityField,
+  current: string,
+  sources: readonly ConflictSource[],
+): string {
+  const held = normalizeForCompare(field, current);
+  const readings = new Set(sources.map(({ value }) => normalizeForCompare(field, value)));
+  if (readings.has(held)) return current;
+  return readings.size === 1 ? fillValue(field, sources[0].value) : '';
+}
+
+/**
+ * Reads the identity fields from up to three scans. Sources that agree fill the field (and mark it
+ * matched when there are two or more); a lone source fills it; sources that disagree raise one
+ * conflict listing every source; with no source left the field is emptied. A field HR has typed or
+ * picked is never changed.
+ */
+export function reconcileSuggestions(state: ReconcileState, scans: HireScans): ReconcileOutput {
   const nextValues: HireDraft = { ...state.values };
   const conflicts: Partial<Record<IdentityField, FieldConflict>> = {};
   const matched: Partial<Record<IdentityField, boolean>> = {};
 
   for (const field of identityFields) {
-    const values: ConflictSource[] = [];
-    for (const kind of documentKinds) {
-      if (!readableFields[kind].includes(field)) continue;
-      const value = extractField(scans[kind], field);
-      if (value) values.push({ kind, value });
+    const values = sourcesOf(field, scans);
+    if (!state.touched[field]) {
+      nextValues[field] = scannedValue(field, state.values[field], values);
     }
-    if (!values.length) continue;
-
     const distinct = new Set(values.map(({ value }) => normalizeForCompare(field, value)));
     if (distinct.size > 1) {
       const seen = new Set(state.resolved[field] ?? []);
@@ -138,13 +164,63 @@ export function reconcileSuggestions(
         values,
         resolved: field in state.resolved && [...distinct].every((value) => seen.has(value)),
       };
-      continue;
+    } else if (values.length > 1) {
+      matched[field] = true;
     }
-    if (values.length > 1) matched[field] = true;
-    if (!state.touched[field]) nextValues[field] = fillValue(field, values[0].value);
   }
 
   return { values: nextValues, conflicts, matched };
+}
+
+/** The new-hire form's record: its values, which of them are HR's own, and what HR has confirmed. */
+export interface HireForm extends ReconcileState {
+  /** Identity fields whose scanned value HR has confirmed; cleared when a scan changes the value. */
+  reviewed: Partial<Record<IdentityField, boolean>>;
+  /** The "I verified" tick. */
+  confirmed: boolean;
+}
+
+export const emptyHireForm: HireForm = {
+  values: emptyHireDraft,
+  touched: {},
+  resolved: {},
+  reviewed: {},
+  confirmed: false,
+};
+
+/**
+ * The form once the scans at hand change (one was read, replaced or removed). When that changes any
+ * value, the confirmation is unticked: HR never submits a value they have not confirmed (§2).
+ */
+export function applyScans(form: HireForm, scans: HireScans): HireForm {
+  const { values } = reconcileSuggestions(form, scans);
+  const changed = identityFields.filter((field) => values[field] !== form.values[field]);
+  if (!changed.length) return form;
+  const reviewed = { ...form.reviewed };
+  for (const field of changed) delete reviewed[field];
+  return { ...form, values, reviewed, confirmed: false };
+}
+
+/** HR ticks or unticks "I verified": ticking confirms every value the scans had filled. */
+export function confirmHire(form: HireForm, confirmed: boolean): HireForm {
+  if (!confirmed) return { ...form, confirmed };
+  return {
+    ...form,
+    confirmed,
+    reviewed: Object.fromEntries(identityFields.map((field) => [field, true])),
+  };
+}
+
+/**
+ * The documents a field's value was read from, until HR edits the field, picks a source or ticks
+ * the confirmation; empty for a value that is HR's own or already confirmed (§2).
+ */
+export function readFrom(form: HireForm, field: IdentityField, scans: HireScans): DocumentKind[] {
+  if (form.touched[field] || form.reviewed[field] || !form.values[field]) return [];
+  const value = normalizeForCompare(field, form.values[field]);
+  return sourcesOf(field, scans)
+    .filter((source) => normalizeForCompare(field, source.value) === value)
+    .map(({ kind }) => kind);
 }
 
 /** One button on the conflict card: the source, its value, and whether HR picked that value. */
@@ -171,8 +247,6 @@ export function documentsInConflict(
   return documentKinds.filter((kind) => kinds.has(kind));
 }
 
-type EditState = Pick<ReconcileState, 'values' | 'touched' | 'resolved'>;
-
 /** The normalised values HR has seen once they act on a field: its sources plus their own value. */
 function seenValues(
   field: IdentityField,
@@ -183,18 +257,20 @@ function seenValues(
 }
 
 /**
- * HR picks one source's value: the field takes it and the conflict counts as resolved until a
- * later scan brings a value HR has not seen.
+ * HR picks one source's value: the field takes it and keeps it, even when that source is removed,
+ * and the conflict counts as resolved until a later scan brings a value HR has not seen.
  */
-export function chooseConflictValue(
-  state: Pick<ReconcileState, 'values' | 'resolved'>,
+export function chooseConflictValue<S extends ReconcileState>(
+  state: S,
   conflict: FieldConflict,
   value: string,
-): Pick<ReconcileState, 'values' | 'resolved'> {
+): S {
   const { field } = conflict;
   const sources = conflict.values.map((source) => source.value);
   return {
+    ...state,
     values: { ...state.values, [field]: fillValue(field, value) },
+    touched: { ...state.touched, [field]: true },
     resolved: { ...state.resolved, [field]: seenValues(field, sources, value) },
   };
 }
@@ -204,15 +280,16 @@ export function chooseConflictValue(
  * scan. For an identity field, `conflict` is the field's current conflict, if any: typing resolves
  * it until a later scan brings a value HR has not seen.
  */
-export function editField(
-  state: EditState,
+export function editField<S extends ReconcileState>(
+  state: S,
   field: keyof HireDraft,
   raw: string,
   conflict?: FieldConflict,
-): EditState {
+): S {
   const identity = (identityFields as readonly string[]).includes(field);
   const sources = conflict?.values.map((source) => source.value) ?? [];
   return {
+    ...state,
     values: { ...state.values, [field]: raw },
     touched: { ...state.touched, [field]: true },
     resolved: identity
@@ -228,28 +305,123 @@ function isValidIsoDate(value: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+/** The youngest age, in full years on the start date, at which someone may be hired (§2). */
+export const minHireAge = 15;
+export const hireNameMax = 150;
+export const hireJobTitleMax = 100;
+
+/** The latest start date HR may enter: one year ahead of `today` (§2). */
+export function latestStart(today: Date = cairoDay()): Date {
+  return yearsBefore(today, -1);
+}
+
+/** What is wrong with a hire's dates (§2). The API answers 400 with the same code. */
+export interface HireDateProblems {
+  birthDate?: 'BIRTH_IN_FUTURE' | 'UNDER_MIN_AGE';
+  startDate?: 'START_TOO_FAR';
+}
+
+/**
+ * §2's date rules on real `YYYY-MM-DD` dates, judged on the Cairo day; one code per date. Without a
+ * start date (null) the age is judged on the latest one HR may enter: too young then is too young
+ * on any.
+ */
+export function hireDateProblems(
+  birthDate: string | null,
+  startDate: string | null,
+  today: Date = cairoDay(),
+): HireDateProblems {
+  const latest = latestStart(today);
+  const start = startDate ? new Date(startDate) : latest;
+  const problems: HireDateProblems = {};
+  if (birthDate) {
+    const birth = new Date(birthDate);
+    if (birth > today) problems.birthDate = 'BIRTH_IN_FUTURE';
+    else if (ageOn(birth, start) < minHireAge) problems.birthDate = 'UNDER_MIN_AGE';
+  }
+  if (start > latest) problems.startDate = 'START_TOO_FAR';
+  return problems;
+}
+
+/**
+ * The birth date inside a valid national ID when it differs from the one entered, else null. Only a
+ * warning: §2 lets HR confirm the hire anyway.
+ */
+export function otherBirthDateInId(nationalId: string, birthDate: string): string | null {
+  const id = normalizeForCompare('nationalId', nationalId);
+  if (!isValidEgyptianId(id) || !isValidIsoDate(birthDate.trim())) return null;
+  const encoded = decodeEgyptianIdBirthDate(id);
+  return encoded === birthDate.trim() ? null : encoded;
+}
+
+/** The form's parts in screen order: the first with a problem is where HR is taken. */
+export const hireFields = [
+  'fullName',
+  'nationalId',
+  'birthDate',
+  'departmentId',
+  'jobTitle',
+  'startDate',
+  'confirmed',
+] as const;
+export type HireFormField = (typeof hireFields)[number];
+
+export type HireProblem =
+  | 'REQUIRED'
+  | 'TOO_LONG'
+  | 'NOT_14_DIGITS'
+  | 'NOT_A_DATE'
+  | 'CONFLICT'
+  | 'NOT_CONFIRMED'
+  | NonNullable<HireDateProblems[keyof HireDateProblems]>;
+export type HireProblems = Partial<Record<HireFormField, HireProblem>>;
+
+function textProblem(value: string, max: number): HireProblem | undefined {
+  if (!value.trim()) return 'REQUIRED';
+  return value.trim().length > max ? 'TOO_LONG' : undefined;
+}
+
+function dateProblem(value: string): HireProblem | undefined {
+  if (!value.trim()) return 'REQUIRED';
+  return isValidIsoDate(value.trim()) ? undefined : 'NOT_A_DATE';
+}
+
+/** Everything that stops the hire being saved, at most one problem for each part of the form. */
 export function validateHireDraft(
   draft: HireDraft,
   conflicts: Partial<Record<IdentityField, FieldConflict>>,
   confirmed: boolean,
-): { valid: boolean; issues: ValidationIssue[] } {
-  const issues: ValidationIssue[] = [];
-  const fullName = draft.fullName.trim();
+  today: Date = cairoDay(),
+): { valid: boolean; problems: HireProblems } {
   const nationalId = normalizeDigits(draft.nationalId.trim());
-  const jobTitle = draft.jobTitle.trim();
+  const found: HireProblems = {
+    fullName: textProblem(draft.fullName, hireNameMax),
+    nationalId: !nationalId
+      ? 'REQUIRED'
+      : /^[0-9]{14}$/.test(nationalId)
+        ? undefined
+        : 'NOT_14_DIGITS',
+    birthDate: dateProblem(draft.birthDate),
+    departmentId: draft.departmentId ? undefined : 'REQUIRED',
+    jobTitle: textProblem(draft.jobTitle, hireJobTitleMax),
+    startDate: dateProblem(draft.startDate),
+    confirmed: confirmed ? undefined : 'NOT_CONFIRMED',
+  };
+  const dates = hireDateProblems(
+    found.birthDate ? null : draft.birthDate.trim(),
+    found.startDate ? null : draft.startDate.trim(),
+    today,
+  );
+  found.birthDate ??= dates.birthDate;
+  found.startDate ??= dates.startDate;
+  // Settling the conflict fills the field, so it is the one thing to say about it.
+  for (const field of identityFields) {
+    if (conflicts[field] && !conflicts[field].resolved) found[field] = 'CONFLICT';
+  }
 
-  if (!fullName || fullName.length > 150) issues.push('fullName');
-  if (!/^[0-9]{14}$/.test(nationalId)) issues.push('nationalId');
-  if (!isValidIsoDate(draft.birthDate.trim())) issues.push('birthDate');
-  if (!draft.departmentId) issues.push('departmentId');
-  if (!jobTitle || jobTitle.length > 100) issues.push('jobTitle');
-  if (!isValidIsoDate(draft.startDate.trim())) issues.push('startDate');
-
-  const hasUnresolvedConflict = Object.values(conflicts).some((c) => c && !c.resolved);
-  if (hasUnresolvedConflict) issues.push('conflicts');
-  if (!confirmed) issues.push('confirmed');
-
-  return { valid: issues.length === 0, issues };
+  const problems: HireProblems = {};
+  for (const field of hireFields) if (found[field]) problems[field] = found[field];
+  return { valid: !Object.keys(problems).length, problems };
 }
 
 export function hirePayloadSignature(draft: HireDraft, scanIds: readonly string[]): string {

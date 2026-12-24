@@ -13,6 +13,7 @@ import { useNewHireLabels, type ScanErrorKind } from './labels';
 export interface SlotState {
   file: File | null;
   previewUrl: string | null;
+  /** `expired`: the server dropped the scan's reference, but its readings still stand in the form. */
   status: 'idle' | 'uploading' | 'ready' | 'error' | 'expired';
   scan: ScanResult | null;
   error: ScanErrorKind | null;
@@ -56,7 +57,11 @@ export function DocumentPane({
     const slot = slots[kind];
     if (slot.status === 'uploading') return t('Scanning locally…', 'جار المسح محلياً…');
     if (slot.status === 'expired') return t('Expired', 'منتهي الصلاحية');
-    if (slot.status === 'error') return t('Scan failed', 'فشل المسح');
+    if (slot.status === 'error') {
+      return slot.error === 'busy'
+        ? t('Scanner busy', 'القارئ مشغول')
+        : t('Scan failed', 'فشل المسح');
+    }
     if (slot.status === 'ready' && slot.scan) {
       if (inConflict.includes(kind)) return t('Scanned · conflict', 'تم المسح · تعارض');
       const read = fieldsRead(kind, slot.scan);
@@ -165,7 +170,8 @@ export function DocumentPane({
             <Icon name="upload" />
             {t('Replace image', 'استبدال الصورة')}
           </button>
-          {current.file && (
+          {/* A failed scan has its Retry beside the message above. */}
+          {current.file && current.status !== 'error' && (
             <button
               type="button"
               className="nhSmallBtn"

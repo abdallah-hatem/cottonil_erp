@@ -164,7 +164,7 @@ export function Directory() {
         </Link>
         <Link className="primary actionLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/employees/new'}>
           <Icon name="plus" />
-          {t('New hire', 'إضافة موظف')}
+          {t('New hire', 'تعيين موظف جديد')}
         </Link>
       </div>
       {createdBanner && (
