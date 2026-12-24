@@ -1,12 +1,15 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import { json, type Request, type Response, type NextFunction } from 'express';
+import { json, type Express, type Request, type Response, type NextFunction } from 'express';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { ResponseUtil } from './common/utils/response.util';
+import { trustedProxy } from './core/auth';
 import { ErrorsFilter, RefuseNulPipe } from './core/http';
 
 export function setup(app: INestApplication) {
+  const proxy = trustedProxy(process.env.TRUST_PROXY);
+  if (proxy) (app.getHttpAdapter().getInstance() as Express).set('trust proxy', proxy);
   app.setGlobalPrefix('api/v1');
   app.use(helmet(), cookieParser());
   app.use((req: Request, res: Response, next: NextFunction) => {

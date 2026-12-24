@@ -21,6 +21,21 @@ export const RequirePermission = (key: Permission) => SetMetadata(accessKey, key
 export interface AuthRequest extends Request {
   actor: Session;
   sessionId: string;
+  /** The lookup of the caller's session, kept so the guards ask the database once. */
+  liveSession?: ReturnType<AuthService['authenticate']>;
+}
+
+/** The caller's session, or a rejection with 401 `SESSION_REQUIRED` when none is live. */
+export function liveSession(auth: AuthService, request: AuthRequest) {
+  return (request.liveSession ??= auth.authenticate(request.cookies?.cottonil_access));
+}
+
+/** Who may use a route, from its handler's declaration, else its controller's. */
+export function routeAccess(reflector: Reflector, context: ExecutionContext) {
+  return reflector.getAllAndOverride<Access | undefined>(accessKey, [
+    context.getHandler(),
+    context.getClass(),
+  ]);
 }
 
 export const Actor = createParamDecorator(
@@ -36,13 +51,10 @@ export class SessionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext) {
-    const access = this.reflector.getAllAndOverride<Access>(accessKey, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const access = routeAccess(this.reflector, context);
     if (access === 'public') return true;
     const request = context.switchToHttp().getRequest<AuthRequest>();
-    const { actor, sessionId } = await this.auth.authenticate(request.cookies?.cottonil_access);
+    const { actor, sessionId } = await liveSession(this.auth, request);
     if (!access || (access !== 'authenticated' && !actor.permissions.includes(access))) {
       throw new HttpException('FORBIDDEN', 403);
     }
