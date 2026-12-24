@@ -64,6 +64,8 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
   ).toBeVisible();
   await expect(card).toBeVisible();
   await page.screenshot({ path: info.outputPath('phone.jpg'), fullPage: true });
+  // Phones keep sign out in the menu drawer (§1).
+  await page.getByRole('button', { name: 'فتح القائمة' }).click();
   await page.getByRole('button', { name: 'خروج' }).click();
   await expect(page.getByLabel('كلمة المرور')).toBeVisible();
 });
