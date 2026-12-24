@@ -260,14 +260,17 @@ aside {
   overflow: hidden;
   border-radius: 8px;
   background: #ffffff;
-  padding: 2px 8px;
+  padding: 0 14px;
   justify-content: center;
 }
 
+/* The wordmark fills the middle 80% of a square image, so 125% puts its ends on the box's edges. */
 .brand img {
-  width: 100%;
-  height: 140px;
-  object-fit: cover;
+  flex: none;
+  width: 125%;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 1;
   display: block;
 }
 
@@ -282,25 +285,11 @@ small {
   font-size: 0.85em;
 }
 
-aside small {
-  margin: 28px 12px 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: 1.2px;
-  color: var(--sidebar-muted);
-}
-
 nav {
   padding: 12px 14px;
   gap: 10px;
   color: var(--sidebar-muted);
   font-weight: 600;
-}
-
-nav.selected {
-  color: var(--sidebar-fg);
-  font-weight: 700;
 }
 
 .group {
@@ -803,7 +792,7 @@ textarea::placeholder {
   border: 2px solid var(--surface);
 }
 
-aside .avatar {
+.account .avatar {
   width: 34px;
   height: 34px;
   border-color: var(--sidebar-border);
@@ -1024,19 +1013,6 @@ article.card {
   }
 }
 
-/* The top bar (logo, theme, language, sign out) fits 320 px only with a smaller logo. */
-@media (max-width: 360px) {
-  .top {
-    gap: 6px;
-  }
-  .top .brand {
-    width: 100px;
-  }
-  .top .brand img {
-    height: 110px;
-  }
-}
-
 /* Phones: avatar and pill on the first row, the name and its line full width below. */
 @media (max-width: 620px) {
   .edHead > .grow {
@@ -1121,6 +1097,7 @@ article.card {
 .signin {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
 }
@@ -1712,11 +1689,7 @@ article.card {
    Responsive & Reduced Motion
    ========================================================================== */
 @media (max-width: 1080px) {
-  aside {
-    display: none;
-  }
   main {
-    margin-inline-start: 0;
     padding: 16px 18px 40px;
   }
   .mobile {
@@ -1798,6 +1771,7 @@ article.card {
   }
   .brand {
     width: 124px;
+    padding: 0 10px;
   }
   .signin > .box {
     padding: 18px;
@@ -2986,4 +2960,366 @@ article.card {
 .ptSegHint {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* ==========================================================================
+   Shell · menu (sidebar, icon rail, drawer) and the pages outside it
+   ========================================================================== */
+.menuTitle {
+  margin: 28px 12px 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  color: var(--sidebar-muted);
+}
+
+.menuNav {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+}
+
+.groupHead {
+  padding: 12px 14px;
+  color: var(--sidebar-muted);
+  font-weight: 600;
+}
+
+.groupHead.on {
+  color: var(--sidebar-fg);
+  font-weight: 700;
+}
+
+.navText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The longest page name fits beside the dot of the current page, on one line. */
+.navLink.sub.active {
+  gap: 4px;
+  padding-inline-end: 9px;
+}
+
+.navLink .dot {
+  flex: none;
+}
+
+.navIcon {
+  display: none;
+}
+
+aside > .brand,
+aside .account {
+  flex: none;
+}
+
+aside *:focus-visible,
+.drawer *:focus-visible {
+  outline-color: var(--sidebar-fg);
+  outline-offset: -2px;
+}
+
+.menuBtn {
+  display: none;
+}
+
+/* Tablets: the sidebar narrows to one icon per page. Its words stay for screen readers. */
+@media (min-width: 621px) and (max-width: 1080px) {
+  aside {
+    width: 72px;
+    padding: 14px 11px;
+  }
+  main {
+    margin-inline-start: 72px;
+  }
+  aside .brand,
+  aside .menuTitle,
+  aside .navLink .dot {
+    display: none;
+  }
+  aside .groupHead,
+  aside .navText,
+  aside .account b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  aside .group {
+    position: relative;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+  aside .group + .group {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sidebar-border);
+  }
+  aside .navLink,
+  aside .navLink.sub.active {
+    justify-content: center;
+    height: 48px;
+    padding: 0;
+  }
+  aside .navLink + .navLink {
+    margin-top: 4px;
+  }
+  aside .navIcon {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  aside .account {
+    position: relative;
+    flex-direction: column;
+  }
+  aside .account button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Phones: no sidebar; the menu button opens the drawer. Controls are 44 px for a finger. */
+@media (max-width: 620px) {
+  aside {
+    display: none;
+  }
+  main {
+    margin-inline-start: 0;
+  }
+  .menuBtn {
+    display: flex;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .top,
+  .signin > .box > .flex,
+  .statusPage > header {
+    gap: 8px;
+  }
+  .top .mobile {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .themeBtn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .language {
+    flex: none;
+    padding: 0 3px;
+  }
+  .language button {
+    position: relative;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  /* The finger gets the full 44 px; the pill drawn for the eye is smaller. */
+  .language button.on {
+    background: none;
+    isolation: isolate;
+  }
+  .language button.on::before {
+    content: '';
+    position: absolute;
+    inset: 5px 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  /* What is left at 320 px goes to the wordmark, not to the white around it. */
+  .top .brand {
+    padding-inline: min(10px, 2vw);
+  }
+  .signin input,
+  .signin form button,
+  .statusPage button.primary,
+  .notFound .actionLink,
+  .notFound .nhBackLink,
+  .notFound .primary {
+    min-height: 44px;
+  }
+}
+
+.drawerBack {
+  animation: drawerFadeIn 200ms ease-out;
+}
+
+.drawerBack[data-state='closed'] {
+  animation: drawerFadeOut 150ms ease-out forwards;
+}
+
+.drawer {
+  --drawer-away: -100%;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 86vw);
+  height: 100dvh;
+  padding: 16px;
+  background: var(--sidebar);
+  color: var(--sidebar-fg);
+  border-inline-end: 1px solid var(--sidebar-border);
+  animation: drawerIn 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[dir='rtl'] .drawer {
+  --drawer-away: 100%;
+}
+
+.drawer[data-state='closed'] {
+  animation: drawerOut 150ms ease-out forwards;
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(var(--drawer-away));
+  }
+}
+
+@keyframes drawerOut {
+  to {
+    transform: translateX(var(--drawer-away));
+  }
+}
+
+@keyframes drawerFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drawerFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.drawerHead button,
+.drawer .account button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--sidebar-fg);
+}
+
+.drawerHead button:hover {
+  background: var(--sidebar-surface);
+}
+
+.drawer .menuTitle {
+  margin-top: 20px;
+}
+
+.drawer .navLink {
+  min-height: 44px;
+}
+
+.drawer > [role='alert'] {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--danger-bg);
+}
+
+/* Sign-in: on the white card the wordmark's own white edge does not show, so it goes and the
+   wordmark lines up with the heading. The dark card shows it as a chip. */
+html:not(.dark) .signin .brand {
+  padding-inline: 0;
+  border-radius: 0;
+}
+
+/* Email and password read left to right in both languages, from the page's own start side. */
+[dir='rtl'] .signin input {
+  text-align: end;
+}
+
+/* Pages outside the shell: opening, no access, not found, error. */
+.statusPage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 20px;
+}
+
+.statusPage > main {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  width: min(460px, 100%);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 24px 0;
+}
+
+.statusPage > main > .box {
+  margin: 0;
+}
+
+/* A quick answer shows nothing at all; a slow one says what it is doing. */
+.opening {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  animation: openingIn 200ms ease-out 400ms backwards;
+}
+
+@keyframes openingIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.empty .statusCode {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: var(--primary);
+}
+
+.notFound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.notFound h1:focus {
+  outline: none;
+}
+
+.notFound > small {
+  margin-top: 14px;
+}
+
+.statusActions {
+  flex-wrap: wrap;
+  justify-content: center;
 }

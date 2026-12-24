@@ -24,6 +24,9 @@ const mono = JetBrains_Mono({
   display: 'swap',
 });
 
+/** Pages name themselves (`core/navigation.ts` → `titled`); this is for the ways in. */
+export const metadata = { title: 'Cottonil' };
+
 export default async function Layout({
   children,
   params,
