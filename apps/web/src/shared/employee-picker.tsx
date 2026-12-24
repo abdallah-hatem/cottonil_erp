@@ -26,6 +26,7 @@ export function EmployeePicker(props: {
   searchPlaceholder: string;
   id?: string;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
 }) {

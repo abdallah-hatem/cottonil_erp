@@ -321,6 +321,7 @@ function Calculator() {
                   id="pp-employee"
                   value={employee}
                   required
+                  ariaDescribedBy={checked && problems.employee ? 'pp-employee-error' : undefined}
                   placeholder={L.employeePlaceholder}
                   searchPlaceholder={L.employeeSearch}
                   onChange={(next) => {

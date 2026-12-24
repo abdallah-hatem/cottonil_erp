@@ -29,6 +29,7 @@ export function Choice<T extends string>({
         <Select.Content
           position="popper"
           sideOffset={5}
+          align={compact ? 'end' : 'start'}
           className="menu selMenu box"
           dir={ar ? 'rtl' : 'ltr'}
         >

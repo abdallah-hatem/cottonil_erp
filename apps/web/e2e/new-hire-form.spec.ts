@@ -146,6 +146,23 @@ test("a name picked from A's card goes with it: B's card fills the whole record"
   await expectIdentity(page, personB);
 });
 
+test('a message under Job title leaves the Department box as tall as its neighbour', async ({
+  page,
+}) => {
+  await openNewHire(page);
+  const jobTitle = page.getByLabel('Job title');
+  const department = page.locator('.nhField .epTrigger');
+  const before = (await box(department)).height;
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.locator('#nh-jobTitle-problem')).toBeVisible();
+  await department.click();
+  await page.getByRole('option', { name: 'Sewing' }).first().click();
+  await expect(page.locator('#nh-departmentId-problem')).toHaveCount(0);
+  await expect(page.locator('#nh-jobTitle-problem')).toBeVisible();
+  expect((await box(department)).height).toBeCloseTo(before, 0);
+  expect((await box(department)).height).toBeCloseTo((await box(jobTitle)).height, 0);
+});
+
 test("a typed name stays, and the form says what B's card reads", async ({ page }) => {
   await openNewHire(page);
   await routeReads(page, personB);
@@ -419,7 +436,10 @@ for (const [width, height] of [
     expect(pop.y).toBeGreaterThanOrEqual(0);
     expect(pop.x + pop.width).toBeLessThanOrEqual(width);
     expect(pop.y + pop.height).toBeLessThanOrEqual(height);
-    // Every day column is inside the card, and the last row can be reached.
+    // The whole month and both buttons are in view, without scrolling.
+    await expect(calendar.getByRole('grid')).toBeInViewport({ ratio: 1 });
+    await expect(calendar.getByRole('button', { name: 'مسح' })).toBeInViewport({ ratio: 1 });
+    // Every day column is inside the card.
     const sideways = await calendar.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways).toBeLessThanOrEqual(0);
     await calendar.getByRole('button', { name: 'مسح' }).click();

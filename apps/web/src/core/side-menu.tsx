@@ -28,38 +28,37 @@ export function SideMenu({
   const { t, ar } = useText();
   const here = locate(usePathname());
   const lang = ar ? 'ar' : 'en';
+  const usable = areas.filter((area) => actor.permissions.includes(area.grant));
   return (
     <>
-      <small className="menuTitle">{t('Workspace', 'مساحة العمل')}</small>
+      {usable.length ? <small className="menuTitle">{t('Workspace', 'مساحة العمل')}</small> : null}
       <nav className="menuNav scrollbar-clean" aria-label={t('Main menu', 'القائمة الرئيسية')}>
-        {areas
-          .filter((area) => actor.permissions.includes(area.grant))
-          .map((area) => (
-            <div className="group" key={area.grant}>
-              <div className={'flex groupHead' + (area === here?.area ? ' on' : '')}>
-                <Icon name={area.icon} />
-                <div className="grow">{area.label[lang]}</div>
-              </div>
-              {area.pages.map((page) => {
-                const on = page === here?.page;
-                const label = page.label[lang];
-                return (
-                  <Link
-                    key={page.path}
-                    className={'navLink sub' + (on ? ' active' : '')}
-                    href={`/${lang}${page.path}`}
-                    title={label}
-                    aria-current={on ? 'page' : undefined}
-                    onClick={onNavigate}
-                  >
-                    <Icon name={page.icon} className="navIcon" />
-                    <span className="navText">{label}</span>
-                    {on && <i className="dot" />}
-                  </Link>
-                );
-              })}
+        {usable.map((area) => (
+          <div className="group" key={area.grant}>
+            <div className={'flex groupHead' + (area === here?.area ? ' on' : '')}>
+              <Icon name={area.icon} />
+              <div className="grow">{area.label[lang]}</div>
             </div>
-          ))}
+            {area.pages.map((page) => {
+              const on = page === here?.page;
+              const label = page.label[lang];
+              return (
+                <Link
+                  key={page.path}
+                  className={'navLink sub' + (on ? ' active' : '')}
+                  href={`/${lang}${page.path}`}
+                  title={label}
+                  aria-current={on ? 'page' : undefined}
+                  onClick={onNavigate}
+                >
+                  <Icon name={page.icon} className="navIcon" />
+                  <span className="navText">{label}</span>
+                  {on && <i className="dot" />}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
       <div className="flex account">
         <div className="avatar" aria-hidden="true">
@@ -75,7 +74,7 @@ export function SideMenu({
           title={t('Sign out', 'خروج')}
           onClick={onSignOut}
         >
-          <Icon name="logout" />
+          <Icon name="logout" className="arrow" />
         </button>
       </div>
     </>
