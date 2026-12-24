@@ -22,6 +22,7 @@ import {
   normalizeDigits,
   otherBirthDateInId,
   readFrom,
+  readOtherwise,
   reconcileSuggestions,
   validateHireDraft,
   type DocumentKind,
@@ -70,7 +71,7 @@ const refusals: Record<string, { field: keyof HireDraft; code: FieldProblem }> =
 /** A line under a field, read out with it (`aria-describedby`). */
 interface Note {
   id: string;
-  kind: 'problem' | 'warning' | 'read';
+  kind: 'problem' | 'warning' | 'read' | 'differs';
   text: string;
 }
 
@@ -115,7 +116,8 @@ function generateUuid(): string {
 
 export function NewHire() {
   const router = useRouter();
-  const { ar, t, docs, fields, problem, readFromDocs, idBirthDate } = useNewHireLabels();
+  const { ar, t, docs, fields, problem, readFromDocs, readOtherwiseBy, idBirthDate } =
+    useNewHireLabels();
   const [activeDoc, setActiveDoc] = useState<DocumentKind>('nationalId');
   const [mobileTab, setMobileTab] = useState<'docs' | 'form'>('docs');
   const [slots, setSlots] = useState<Slots>({
@@ -415,6 +417,8 @@ export function NewHire() {
     if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
       const kinds = readFrom(form, field, scans);
       if (kinds.length) notes.push({ kind: 'read', text: readFromDocs(kinds) });
+      const other = readOtherwise(form, field, scans);
+      if (other) notes.push({ kind: 'differs', text: readOtherwiseBy(other.kinds, other.value) });
     }
     return notes.map((note) => ({ ...note, id: `${fieldIds[field]}-${note.kind}` }));
   }
@@ -427,7 +431,9 @@ export function NewHire() {
       describedBy: notes.map((note) => note.id).join(' ') || undefined,
       lines: notes.map((note) => (
         <p key={note.id} id={note.id} className="nhNote" data-kind={note.kind}>
-          {note.kind === 'read' ? <Icon name="idCard" size={14} /> : null}
+          {note.kind === 'read' || note.kind === 'differs' ? (
+            <Icon name="idCard" size={14} />
+          ) : null}
           <span>{note.text}</span>
         </p>
       )),

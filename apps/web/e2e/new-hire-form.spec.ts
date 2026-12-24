@@ -126,6 +126,54 @@ test("A's name typed over, remove A: the typed name stays", async ({ page }) => 
   await expectIdentity(page, { ...nothing, fullName: 'Karim Adel M. Mansour' });
 });
 
+const personB = { fullName: 'Hala Nabil Farouk', nationalId: idB, birthDate: '1998-06-17' };
+
+test("a name picked from A's card goes with it: B's card fills the whole record", async ({
+  page,
+}) => {
+  await openNewHire(page);
+  await routeReads(page, personA, personB, personB);
+  await upload(page, 'a.png');
+  await page.getByRole('tab', { name: /Birth certificate/ }).click();
+  await upload(page, 'certificate.png');
+  await page.getByRole('button', { name: new RegExp(personA.fullName) }).click();
+  await expect(name(page)).toHaveValue(personA.fullName);
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('tab', { name: /ID card · front/ }).click();
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expectIdentity(page, nothing);
+  await upload(page, 'b.png');
+  await expectIdentity(page, personB);
+});
+
+test("a typed name stays, and the form says what B's card reads", async ({ page }) => {
+  await openNewHire(page);
+  await routeReads(page, personB);
+  await name(page).fill(personA.fullName);
+  await upload(page, 'b.png');
+  await expect(nationalId(page)).toHaveValue(idB);
+  await expect(name(page)).toHaveValue(personA.fullName);
+  await expect(page.locator('#nh-fullName-differs')).toContainText(personB.fullName);
+  await expect(name(page)).toHaveAttribute('aria-describedby', /nh-fullName-differs/);
+});
+
+test('scan A, replace with an image that cannot be read: nothing of A is left', async ({
+  page,
+}) => {
+  await openNewHire(page);
+  await routeScanDeletes(page);
+  let uploads = 0;
+  await page.route('**/api/v1/hr/scans', (route) =>
+    route.fulfill(
+      uploads++ ? refusal(422, 'UNREADABLE_IMAGE') : scanRead(uploadedKind(route), personA),
+    ),
+  );
+  await upload(page, 'a.png');
+  await expectIdentity(page, personA);
+  await upload(page, 'blank.png');
+  await expectIdentity(page, nothing);
+});
+
 test('two scans agree, remove one: the value stays and names the document left', async ({
   page,
 }) => {

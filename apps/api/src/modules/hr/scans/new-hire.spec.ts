@@ -18,6 +18,7 @@ import {
   normalizeDigits,
   otherBirthDateInId,
   readFrom,
+  readOtherwise,
   reconcileSuggestions,
   validateHireDraft,
   type HireForm,
@@ -542,14 +543,64 @@ describe('a value read from a scan leaves with it', () => {
     expect(after(all, others).values.nationalId).toBe('');
   });
 
-  test('conflict picked, then the source removed: the picked value stays', () => {
+  test('conflict picked, then the source removed: the picked value goes and the scan left fills the field', () => {
     const scans = { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardB) };
     const filled = after(emptyHireForm, { nationalId: scans.nationalId }, scans);
     const conflict = reconcileSuggestions(filled, scans).conflicts.fullName!;
-    const picked = chooseConflictValue(filled, conflict, cardB.fullName);
+    const picked = confirmHire(chooseConflictValue(filled, conflict, cardB.fullName), true);
+    // Removing the other source changes nothing: the certificate still reads the picked name.
+    expect(after(picked, { birthCertificate: scans.birthCertificate }).values.fullName).toBe(
+      cardB.fullName,
+    );
     const left = after(picked, { nationalId: scans.nationalId });
-    expect(left.values.fullName).toBe(cardB.fullName);
-    expect(after(left, {}).values).toEqual({ ...emptyHireDraft, fullName: cardB.fullName });
+    expect(left.values.fullName).toBe(cardA.fullName);
+    expect(left.confirmed).toBe(false);
+    expect(readFrom(left, 'fullName', { nationalId: scans.nationalId })).toEqual(['nationalId']);
+    expect(identity(after(left, {}))).toEqual(nothing);
+  });
+
+  test("a name picked from A never stays beside B's ID", () => {
+    const first = { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardB) };
+    const filled = after(emptyHireForm, { nationalId: first.nationalId }, first);
+    const conflict = reconcileSuggestions(filled, first).conflicts.fullName!;
+    const picked = chooseConflictValue(filled, conflict, cardA.fullName);
+    expect(identity(after(picked, {}, { nationalId: frontOf(cardB) }))).toEqual(cardB);
+    // Typing first and then picking is still a pick.
+    const typedThenPicked = chooseConflictValue(
+      editField(filled, 'fullName', 'Someone Else', conflict),
+      conflict,
+      cardA.fullName,
+    );
+    expect(identity(after(typedThenPicked, {}))).toEqual(nothing);
+  });
+
+  test('a disagreement settled by a pick is open again once the picked scan has left and come back', () => {
+    const scans = { nationalId: frontOf(cardA), birthCertificate: certificateOf(cardB) };
+    const filled = after(emptyHireForm, { nationalId: scans.nationalId }, scans);
+    const conflict = reconcileSuggestions(filled, scans).conflicts.fullName!;
+    const picked = chooseConflictValue(filled, conflict, cardA.fullName);
+    expect(reconcileSuggestions(picked, scans).conflicts.fullName?.resolved).toBe(true);
+    const back = after(picked, { birthCertificate: scans.birthCertificate }, scans);
+    expect(back.values.fullName).toBe(cardB.fullName);
+    expect(reconcileSuggestions(back, scans).conflicts.fullName?.resolved).toBe(false);
+  });
+
+  test("a typed value stays, and the form can say that B's card reads something else", () => {
+    const typed = editField(emptyHireForm, 'fullName', cardA.fullName);
+    const scans = { nationalId: frontOf(cardB) };
+    const scanned = after(typed, scans);
+    expect(identity(scanned)).toEqual({ ...cardB, fullName: cardA.fullName });
+    expect(readOtherwise(scanned, 'fullName', scans)).toEqual({
+      kinds: ['nationalId'],
+      value: cardB.fullName,
+    });
+    // Not for a value a scan filled, one that agrees, or scans that disagree among themselves.
+    expect(readOtherwise(scanned, 'nationalId', scans)).toBeNull();
+    const agreeing = { nationalId: frontOf(cardA) };
+    expect(readOtherwise(after(typed, agreeing), 'fullName', agreeing)).toBeNull();
+    const disagreeing = { ...scans, birthCertificate: certificateOf(cardA) };
+    expect(readOtherwise(after(typed, disagreeing), 'fullName', disagreeing)).toBeNull();
+    expect(readOtherwise(typed, 'fullName', {})).toBeNull();
   });
 
   test('in-flight scan finishing after an edit: the edit stays, the other fields fill', () => {

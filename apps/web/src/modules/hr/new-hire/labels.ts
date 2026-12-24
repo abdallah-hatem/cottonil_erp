@@ -171,6 +171,17 @@ export function useNewHireLabels() {
     return t(`Read from ${names}`, `مقروء من ${names}`);
   };
 
+  /** HR typed a value the documents do not read: theirs stays, and the reading is shown (§2). */
+  const readOtherwiseBy = (kinds: readonly DocumentKind[], value: string) => {
+    const names = new Intl.ListFormat(ar ? 'ar' : 'en').format(kinds.map((kind) => docs[kind]));
+    // First-strong isolate: a name may be in either language.
+    const read = `\u2068${value}\u2069`;
+    return t(
+      `Your entry is kept. ${names} reads: ${read}`,
+      `أُبقي على ما كتبته. المقروء من ${names}: ${read}`,
+    );
+  };
+
   /** The birth date and the one inside the national ID differ: a warning, never a block (§2). */
   const idBirthDate = (inId: string) =>
     t(
@@ -178,5 +189,16 @@ export function useNewHireLabels() {
       `الرقم القومي يدل على ${ltr(inId)}. راجع القيمتين، ويمكنك التأكيد مع ذلك.`,
     );
 
-  return { ar, t, docs, docHints, fields, scanError, problem, readFromDocs, idBirthDate };
+  return {
+    ar,
+    t,
+    docs,
+    docHints,
+    fields,
+    scanError,
+    problem,
+    readFromDocs,
+    readOtherwiseBy,
+    idBirthDate,
+  };
 }

@@ -37,7 +37,7 @@ export interface FieldConflict {
 
 export interface ReconcileState {
   values: HireDraft;
-  /** Fields HR typed or picked a value for: theirs, so no scan overwrites or clears them (§2). */
+  /** Fields HR typed: theirs, so no scan overwrites or clears them (§2). A picked value is a scan's. */
   touched: Partial<Record<keyof HireDraft, boolean>>;
   /**
    * Per identity field, the normalised values HR had in front of them when they last picked or
@@ -125,7 +125,7 @@ function sourcesOf(field: IdentityField, scans: HireScans): ConflictSource[] {
 }
 
 /**
- * What the scans at hand leave in a field HR has not typed or picked: its value while one of them
+ * What the scans at hand leave in a field HR has not typed: its value (filled or picked) while one of them
  * still reads it, else the value they agree on, else nothing. A value whose scan was removed or
  * replaced is therefore never kept beside another person's (§2).
  */
@@ -143,8 +143,8 @@ function scannedValue(
 /**
  * Reads the identity fields from up to three scans. Sources that agree fill the field (and mark it
  * matched when there are two or more); a lone source fills it; sources that disagree raise one
- * conflict listing every source; with no source left the field is emptied. A field HR has typed or
- * picked is never changed.
+ * conflict listing every source; with no source left the field is emptied. A field HR has typed is
+ * never changed.
  */
 export function reconcileSuggestions(state: ReconcileState, scans: HireScans): ReconcileOutput {
   const nextValues: HireDraft = { ...state.values };
@@ -197,8 +197,13 @@ export function applyScans(form: HireForm, scans: HireScans): HireForm {
   const changed = identityFields.filter((field) => values[field] !== form.values[field]);
   if (!changed.length) return form;
   const reviewed = { ...form.reviewed };
-  for (const field of changed) delete reviewed[field];
-  return { ...form, values, reviewed, confirmed: false };
+  const resolved = { ...form.resolved };
+  // HR's pick left with its scan, so a disagreement they once settled is open again.
+  for (const field of changed) {
+    delete reviewed[field];
+    delete resolved[field];
+  }
+  return { ...form, values, reviewed, resolved, confirmed: false };
 }
 
 /** HR ticks or unticks "I verified": ticking confirms every value the scans had filled. */
@@ -221,6 +226,24 @@ export function readFrom(form: HireForm, field: IdentityField, scans: HireScans)
   return sourcesOf(field, scans)
     .filter((source) => normalizeForCompare(field, source.value) === value)
     .map(({ kind }) => kind);
+}
+
+/**
+ * What the scans at hand agree on when it is not the value HR typed, and which documents read it.
+ * HR's own value stays (§2), so the form has to say that the documents read something else. Null
+ * while the scans disagree among themselves: the conflict card then lists every reading.
+ */
+export function readOtherwise(
+  form: HireForm,
+  field: IdentityField,
+  scans: HireScans,
+): { kinds: DocumentKind[]; value: string } | null {
+  if (!form.touched[field]) return null;
+  const sources = sourcesOf(field, scans);
+  const readings = new Set(sources.map(({ value }) => normalizeForCompare(field, value)));
+  if (readings.size !== 1 || readings.has(normalizeForCompare(field, form.values[field])))
+    return null;
+  return { kinds: sources.map(({ kind }) => kind), value: fillValue(field, sources[0].value) };
 }
 
 /** One button on the conflict card: the source, its value, and whether HR picked that value. */
@@ -257,10 +280,11 @@ function seenValues(
 }
 
 /**
- * HR picks one source's value: the field takes it and keeps it, even when that source is removed,
- * and the conflict counts as resolved until a later scan brings a value HR has not seen.
+ * HR picks one source's value: the conflict counts as resolved until a later scan brings a value HR
+ * has not seen. The value still belongs to the scans: when none of them reads it any more it leaves
+ * the field, so a picked name never outlives its card beside another person's ID (§2).
  */
-export function chooseConflictValue<S extends ReconcileState>(
+export function chooseConflictValue<S extends ReconcileState & Partial<Pick<HireForm, 'reviewed'>>>(
   state: S,
   conflict: FieldConflict,
   value: string,
@@ -270,7 +294,8 @@ export function chooseConflictValue<S extends ReconcileState>(
   return {
     ...state,
     values: { ...state.values, [field]: fillValue(field, value) },
-    touched: { ...state.touched, [field]: true },
+    touched: { ...state.touched, [field]: false },
+    reviewed: { ...state.reviewed, [field]: true },
     resolved: { ...state.resolved, [field]: seenValues(field, sources, value) },
   };
 }
