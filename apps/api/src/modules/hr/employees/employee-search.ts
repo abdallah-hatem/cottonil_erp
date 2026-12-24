@@ -40,6 +40,16 @@ export function textSearch(query: string | undefined): Where | undefined {
     OR: [{ AND: terms.words.map((w) => ({ searchText: { contains: literal(w) } })) }, compact],
   };
 }
+/** The columns the database folds with `search_fold`, by the filter that compares against them. */
+const foldColumn = { fullName: 'foldName', jobTitle: 'foldJobTitle' } as const;
+/**
+ * A text filter against folded columns (§3): `احمد` finds "أحمد", `sewing` finds "Sewing". Equality
+ * is `=` on the fold; the rest are LIKE, so wildcards stay literal.
+ */
+function foldedText(condition: EmployeeRule['condition'], value: string) {
+  const key = searchKey(value);
+  return condition === 'equals' ? key : { [condition]: literal(key) };
+}
 function clause({ field, condition, values }: EmployeeRule, today: Date): Where {
   const [first, last] = values;
   if (condition === 'oneOf')
@@ -68,19 +78,23 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
             : { equals: date };
     return { [field]: filter };
   }
-  // The department's either name, both sides folded (§3 fold, §4): `sewing` finds "Sewing",
-  // `الجوده` finds "الجودة". Equality is `=` on the fold; the rest are LIKE, so wildcards stay literal.
+  // The department itself, chosen from the list; or its either name as text (§4).
+  if (field === 'departmentId') return { departmentId: first };
   if (field === 'department') {
-    const key = searchKey(first);
-    const fold = condition === 'equals' ? key : { [condition]: literal(key) };
+    const fold = foldedText(condition, first);
     return { department: { OR: [{ foldEn: fold }, { foldAr: fold }] } };
   }
+  if (field === 'fullName' || field === 'jobTitle')
+    return { [foldColumn[field]]: foldedText(condition, first) };
   // PostgreSQL insensitive string filters use ILIKE, including equality.
   if (field === 'nationalId' && condition === 'equals') return { nationalId: first };
   return { [field]: { [condition]: literal(first), mode: 'insensitive' } };
 }
-export function searchWhere({ match, rules }: EmployeeSearch, today: Date): Where {
-  if (!rules.length) return {};
+/** The directory's search: the typed name or code (`textSearch`) and the filters, both (§1). */
+export function searchWhere({ q, match, rules }: EmployeeSearch, today: Date): Where {
+  const text = textSearch(q);
+  if (!rules.length) return text ?? {};
   const parts = rules.map((r) => clause(r, today));
-  return match === 'all' ? { AND: parts } : { OR: parts };
+  const filters: Where = match === 'all' ? { AND: parts } : { OR: parts };
+  return text ? { AND: [text, filters] } : filters;
 }

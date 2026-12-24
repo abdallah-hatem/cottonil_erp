@@ -120,8 +120,8 @@ export class EmployeesRepository {
           select: option,
           take: limit,
           skip: (page - 1) * limit,
-          // Codes come from one sequence, so code order is creation order.
-          orderBy: [{ code: 'asc' }],
+          // By the code's number: as text, EMP-10000 would come before EMP-1001.
+          orderBy: [{ codeNumber: 'asc' }, { code: 'asc' }],
         }),
       ],
       { isolationLevel: 'RepeatableRead' },
