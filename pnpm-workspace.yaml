@@ -11,3 +11,10 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+# Prisma 6.19.3, the last 6.x, pins versions of these with known advisories. Only its config tool uses
+# them. Remove both lines when moving to a Prisma that no longer needs them.
+#   deepmerge-ts: GHSA-ggr8-5vv4-36mx, fixed in 8.0.0 · effect: GHSA-7589-6fvf-x4pw, fixed in 3.22.1
+overrides:
+  '@prisma/config>deepmerge-ts': 8.0.2
+  '@prisma/config>effect': 3.22.6
