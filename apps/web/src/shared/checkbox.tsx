@@ -8,12 +8,16 @@ export function Checkbox({
   id,
   disabled = false,
   ariaLabel,
+  ariaInvalid,
+  ariaDescribedBy,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   id?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 }) {
   return (
     <RadixCheckbox.Root
@@ -22,6 +26,8 @@ export function Checkbox({
       checked={checked}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-invalid={ariaInvalid || undefined}
+      aria-describedby={ariaDescribedBy}
       onCheckedChange={(v) => onCheckedChange(v === true)}
     >
       <RadixCheckbox.Indicator className="chkMark">

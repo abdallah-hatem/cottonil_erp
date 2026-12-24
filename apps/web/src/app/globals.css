@@ -1567,8 +1567,10 @@ article.card {
 
 .dpPop {
   z-index: 60;
-  width: fit-content;
-  max-width: calc(100vw - 2rem);
+  width: min(320px, calc(100vw - 2rem));
+  max-height: min(var(--radix-popover-content-available-height, 100dvh), calc(100dvh - 2rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   background: var(--surface);
   box-shadow: var(--shadow-pop);
@@ -1635,8 +1637,16 @@ article.card {
   display: flex;
 }
 
+/* Seven days share the card's width, so the last column never leaves it (320 px screens). */
+.calMonth table {
+  table-layout: fixed;
+  width: 100%;
+}
+
 .calWeekday {
-  width: 40px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
   text-align: center;
   font-size: 12px;
   font-weight: 700;
@@ -1784,11 +1794,28 @@ article.card {
 }
 
 @media (max-width: 767px) {
+  /* 44 px a day. */
+  .dpPop {
+    width: min(338px, calc(100vw - 2rem));
+  }
   .calWeekday,
   .calDayCell,
   .calDayBtn {
-    width: 44px;
     height: 44px;
+  }
+}
+
+/* The month and year lists keep clear of the arrows. */
+@media (max-width: 374px) {
+  .calCaption {
+    padding-inline: 38px;
+  }
+  .calDropdowns {
+    gap: 4px;
+  }
+  .calDropdowns .choice {
+    gap: 4px;
+    padding-inline: 6px;
   }
 }
 
