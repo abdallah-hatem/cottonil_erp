@@ -67,6 +67,7 @@ export function PayItemTypes() {
           {
             key: 'default',
             header: t('Default amount', 'المبلغ الافتراضي'),
+            money: true,
             cell: (item) => <Money value={item.defaultAmount} className="ptAmount" />,
           },
         ],

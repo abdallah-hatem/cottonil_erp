@@ -3013,8 +3013,23 @@ article.card {
   color: var(--danger);
 }
 
+/* The label never leaves its figure, and the decimals line up down the column in both languages. */
 .ptAmount {
+  flex-wrap: nowrap;
   white-space: nowrap;
+}
+
+.lmTable .lmMoney {
+  text-align: end;
+}
+
+[dir='rtl'] .lmTable .lmMoney {
+  text-align: start;
+}
+
+.lmMoney .lmSkeleton {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .ptLabel {
@@ -3039,15 +3054,19 @@ article.card {
 
 .ptSeg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .ptSeg button {
   display: grid;
   gap: 2px;
+  align-content: start;
+  justify-content: stretch;
   justify-items: start;
+  min-width: 0;
   min-height: 44px;
+  white-space: normal;
   padding: 8px 12px;
   border: 1px solid var(--border);
   background: var(--surface);

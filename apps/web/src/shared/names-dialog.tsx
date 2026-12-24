@@ -35,11 +35,20 @@ function cleaned<V extends Names>(value: V): V {
   return { ...value, nameEn: value.nameEn.trim(), nameAr: value.nameAr.trim() };
 }
 
+/** What opened the dialog: the focused button, or the row's ⋯ button when its menu did. */
+function openedFrom(): HTMLElement | null {
+  const active = document.activeElement;
+  const menuButton = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  const from = menuButton ? document.getElementById(menuButton) : active;
+  return from instanceof HTMLElement ? from : null;
+}
+
 /**
  * Add or rename an item of a managed list (§4): English and Arabic names, both required, each up to
  * 100 characters after trimming, with a counter, plus the list's own `fields`. Save stays off until something changed and both
  * names are filled; it shows busy and cannot fire twice. A name another item already has is shown
- * under its field. Mount with a `key` per item so the fields start from that item.
+ * under its field. It opens on its first field and closes back to the button that opened it.
+ * Mount with a `key` per item so the fields start from that item.
  */
 export function NamesDialog<V extends Names = Names>({
   title,
@@ -67,6 +76,8 @@ export function NamesDialog<V extends Names = Names>({
   const { ar, t } = useText();
   const id = useId();
   const busy = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  const [opener] = useState(openedFrom);
   const [names, setNames] = useState<V>(initial ?? blank ?? ({ nameEn: '', nameAr: '' } as V));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Exclude<NamesResult, 'saved'> | null>(null);
@@ -158,6 +169,17 @@ export function NamesDialog<V extends Names = Names>({
           className="profile box ndDialog"
           aria-describedby={undefined}
           dir={ar ? 'rtl' : 'ltr'}
+          onOpenAutoFocus={(e) => {
+            // Radix would land on the first control, the ✕; the first field is where work starts.
+            e.preventDefault();
+            const first = form.current?.querySelector<HTMLElement>('input, [tabindex="0"]');
+            first?.focus();
+            if (first instanceof HTMLInputElement) first.select();
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (opener?.isConnected) opener.focus();
+          }}
         >
           <div className="flex">
             <Dialog.Title className="grow">{title}</Dialog.Title>
@@ -165,7 +187,7 @@ export function NamesDialog<V extends Names = Names>({
               <Icon name="close" />
             </Dialog.Close>
           </div>
-          <form id={id} className="ndBody scrollbar-clean" onSubmit={submit} noValidate>
+          <form ref={form} id={id} className="ndBody scrollbar-clean" onSubmit={submit} noValidate>
             {fields?.before?.(fieldProps)}
             {field('nameEn', 'en')}
             {field('nameAr', 'ar')}

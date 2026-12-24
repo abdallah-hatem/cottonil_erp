@@ -31,6 +31,8 @@ export interface ListColumn<T> {
   key: string;
   header: string;
   cell: (item: T) => ReactNode;
+  /** An amount: the figures' decimals line up down the column. */
+  money?: boolean;
 }
 
 /**
@@ -130,7 +132,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
     ...leading.map(() => 'lmExtra'),
     'lmEn',
     'lmAr',
-    ...trailing.map(() => 'lmExtra'),
+    ...trailing.map((column) => 'lmExtra' + (column.money ? ' lmMoney' : '')),
     'lmStatus',
     'lmActions',
   ];
@@ -227,7 +229,11 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                   <th scope="col">{t('English name', 'الاسم بالإنجليزية')}</th>
                   <th scope="col">{t('Arabic name', 'الاسم بالعربية')}</th>
                   {trailing.map((column) => (
-                    <th key={column.key} scope="col">
+                    <th
+                      key={column.key}
+                      scope="col"
+                      className={column.money ? 'lmMoney' : undefined}
+                    >
                       {column.header}
                     </th>
                   ))}
@@ -255,7 +261,11 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                           <bdi className="words">{item.nameAr}</bdi>
                         </td>
                         {trailing.map((column) => (
-                          <td key={column.key} className="lmExtra" data-column={column.key}>
+                          <td
+                            key={column.key}
+                            className={'lmExtra' + (column.money ? ' lmMoney' : '')}
+                            data-column={column.key}
+                          >
                             {column.cell(item)}
                           </td>
                         ))}
