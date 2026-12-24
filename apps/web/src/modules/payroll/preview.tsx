@@ -116,15 +116,13 @@ function Calculator() {
     deductions: 'loading',
   });
   // Where the keyboard goes once the edit an event handler just made has rendered (a new row's
-  // label, the next remove button, the first field to fix). A ref, so focusing never re-renders.
-  const focusAfterRender = useRef<string | null>(null);
+  // label, the next remove button, the first field to fix). A new object each time, so asking for
+  // the same field twice (Preview pressed again, nothing fixed) moves the keyboard again.
+  const [goTo, setGoTo] = useState<{ id: string } | null>(null);
 
   useEffect(() => {
-    const id = focusAfterRender.current;
-    if (!id) return;
-    focusAfterRender.current = null;
-    document.getElementById(id)?.focus();
-  });
+    if (goTo) document.getElementById(goTo.id)?.focus();
+  }, [goTo]);
 
   // Each kind's shown types, loaded once: the line pickers filter them in the browser, so a
   // hundred lines never send a hundred searches (the API allows 120 requests a minute).
@@ -167,7 +165,7 @@ function Calculator() {
     changeRows(kind, (rows) =>
       rows.length >= MAX_ROWS ? rows : [...rows, { key, type: null, amount: null }],
     );
-    focusAfterRender.current = `pp-${key}-type`;
+    setGoTo({ id: `pp-${key}-type` });
   }
 
   function removeRow(kind: ListKind, index: number) {
@@ -175,7 +173,7 @@ function Calculator() {
     changeRows(kind, (current) => current.filter((_, i) => i !== index));
     // Keep the keyboard in the list: the next row's remove button, else the add button.
     const next = rows[index + 1] ?? rows[index - 1];
-    focusAfterRender.current = next ? `pp-${next.key}-remove` : `pp-${kind}-add`;
+    setGoTo({ id: next ? `pp-${next.key}-remove` : `pp-${kind}-add` });
   }
 
   const problems = {
@@ -212,7 +210,8 @@ function Calculator() {
       // Inline errors block the request; a result already shown stays, marked out of date.
       setChecked(true);
       setStale(true);
-      focusAfterRender.current = firstProblem();
+      const id = firstProblem();
+      if (id) setGoTo({ id });
       return;
     }
     busyRef.current = true;
@@ -248,7 +247,7 @@ function Calculator() {
         const code = err instanceof ApiError ? (err.code ?? '') : '';
         if (code === 'MONTH_BEFORE_START') {
           setMonthRefused(true);
-          focusAfterRender.current = 'pp-month';
+          setGoTo({ id: 'pp-month' });
           return;
         }
         setFailure(
