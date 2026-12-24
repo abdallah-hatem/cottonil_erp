@@ -106,8 +106,11 @@ export interface KeptFilters {
 }
 /** Longer than this, an address may be refused on reload; the rest of the filters are kept. */
 const addressMax = 2000;
-/** Six digits or more in a text box read as (part of) a national ID or a date, not a name or code. */
-const looksPersonal = (text: string) => normalizeDigits(text).replace(/\D/g, '').length >= 6;
+/**
+ * Six digits or more in a text box read as (part of) a national ID or a date, not a name or code:
+ * no page puts such a text in its address.
+ */
+export const looksPersonal = (text: string) => normalizeDigits(text).replace(/\D/g, '').length >= 6;
 function personal({ field, values }: EmployeeRule) {
   if (field === 'nationalId' || field === 'birthDate') return true;
   return (field === 'code' || folded(field)) && values.some(looksPersonal);

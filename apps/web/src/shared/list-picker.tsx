@@ -7,9 +7,12 @@ import { SearchPicker, type SearchPickerCopy } from './search-picker';
 /**
  * Picks one shown item of a managed list (§4) — a new hire's department, a preview line's type. The server searches the
  * list by either name (`GET <path>?q=&limit=20`, shown items only); each row reads in the current
- * language. `emptyBody` says where the list is kept (e.g. a link to the Departments screen).
+ * language, and an item that is hidden (a filter offers those too, §1) says so. `emptyBody` says
+ * where the list is kept (e.g. a link to the Departments screen).
  */
-export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
+export function ListPicker<
+  T extends ListItemRef & { isActive?: boolean } = ListItemRef & { isActive?: boolean },
+>(props: {
   path: string;
   value: T | null;
   onChange: (next: T) => void;
@@ -20,20 +23,24 @@ export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
   ariaLabel?: string;
   required?: boolean;
   disabled?: boolean;
-  /** The whole shown list, already loaded: filtered in the browser, no request per open or keystroke. */
+  /** The whole list, already loaded: filtered in the browser, no request per open or keystroke. */
   items?: readonly T[];
 }) {
-  const { ar } = useText();
+  const { ar, t } = useText();
+  const hidden = t('Hidden', 'مخفي');
   return (
     <SearchPicker<T>
       {...props}
       matches={matchesEitherName}
       render={(item) => (
-        <span className="epName">
-          <bdi className="words">{localName(item, ar)}</bdi>
-        </span>
+        <>
+          <span className="epName">
+            <bdi className="words">{localName(item, ar)}</bdi>
+          </span>
+          {item.isActive === false ? <span className="epDept">{hidden}</span> : null}
+        </>
       )}
-      describe={(item) => localName(item, ar)}
+      describe={(item) => localName(item, ar) + (item.isActive === false ? ` (${hidden})` : '')}
     />
   );
 }
