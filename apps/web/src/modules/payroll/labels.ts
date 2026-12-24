@@ -1,4 +1,4 @@
-import type { PayItemKind } from '@cottonil/shared';
+import { formatAmount, payBaseMax, type PayItemKind } from '@cottonil/shared';
 import { useText } from '@/shared/locale';
 
 export type ListKind = 'additions' | 'deductions';
@@ -130,9 +130,17 @@ export function usePayrollLabels() {
     base: t('Monthly base (EGP)', 'الراتب الأساسي الشهري (ج.م)'),
     basePlaceholder: '8,000.00',
     baseMissing: t('Enter the base salary, like 8,000.00.', 'أدخل الراتب الأساسي، مثل 8,000.00.'),
+    monthBeforeStart: t(
+      'This employee had not started work by the end of this month. Choose a later month.',
+      'لم يكن هذا الموظف قد بدأ العمل حتى نهاية هذا الشهر. اختر شهرًا لاحقًا.',
+    ),
     amountPlaceholder: '300.00',
     columnType: t('Type', 'النوع'),
     typesScreen: t('Additions & deductions', 'الإضافات والخصومات'),
+    baseOutOfRange: t(
+      `Enter a base from 0.01 to ${formatAmount(payBaseMax)}.`,
+      `أدخل راتبًا أساسيًا من 0.01 إلى ${formatAmount(payBaseMax)}.`,
+    ),
     columnAmount: t('Amount (EGP)', 'المبلغ (ج.م)'),
     rowLimit: t('Up to 100 rows.', 'حتى 100 بند.'),
     summary: t('Pay summary', 'ملخص الراتب'),

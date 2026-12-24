@@ -59,6 +59,9 @@ const EN = {
   network: "Couldn't reach the server. Check your connection and preview again.",
   chooseEmployee: 'Choose an employee',
   chooseMonth: 'Choose a month',
+  monthBeforeStart:
+    'This employee had not started work by the end of this month. Choose a later month.',
+  baseOutOfRange: 'Enter a base from 0.01 to 1,000,000.00.',
 };
 const AR: typeof EN = {
   preview: 'معاينة صافي الراتب',
@@ -81,6 +84,8 @@ const AR: typeof EN = {
   network: 'تعذر الاتصال بالخادم. تحقق من الاتصال وأعد المعاينة.',
   chooseEmployee: 'اختر موظفًا',
   chooseMonth: 'اختر الشهر',
+  monthBeforeStart: 'لم يكن هذا الموظف قد بدأ العمل حتى نهاية هذا الشهر. اختر شهرًا لاحقًا.',
+  baseOutOfRange: 'أدخل راتبًا أساسيًا من 0.01 إلى 1,000,000.00.',
 };
 
 async function signIn(page: Page, email: string, path: string) {
@@ -885,7 +890,7 @@ test('P12 100 deductions are accepted and a 101st cannot be added', async ({ pag
   expect(sent[0]!.deductions).toHaveLength(100);
 });
 
-test('P13 the largest safe base previews exactly; +0.01 gives one form message and no figures; …409.92 is refused in the browser', async ({
+test('P13 the largest safe net previews exactly; +0.01 gives one form message and no figures; …409.92 is refused in the browser', async ({
   page,
 }) => {
   await signIn(page, DEMO, '/en/payroll/preview');
@@ -897,18 +902,23 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'December');
   const base = baseField(page);
-  await base.fill('90,071,992,547,409.91');
+  // The base stops at 1,000,000.00 (§3), so an addition carries the net to the largest safe figure.
+  await base.fill('1,000,000.00');
+  await addRow(page, 'addition', 1, T.overtime, '90,071,991,547,409.91');
   await pressPreview(page);
   await expect(figure(page, 'net')).toHaveText('EGP 90,071,992,547,409.91');
-  await expect(figure(page, 'base')).toHaveText('EGP 90,071,992,547,409.91');
-  expect(sent.at(-1)!.base).toBe(9007199254740991);
+  await expect(figure(page, 'base')).toHaveText('EGP 1,000,000.00');
+  expect(sent.at(-1)).toMatchObject({
+    base: 100_000_000,
+    additions: [{ typeId: T.overtime.id, amount: 9007199154740991 }],
+  });
   const overflow = await page.evaluate(() => {
     const summary = document.querySelector('.ppSummary')!;
     return summary.scrollWidth > summary.clientWidth;
   });
   expect(overflow).toBe(false);
 
-  await addRow(page, 'addition', 1, T.bonus, '0.01');
+  await addRow(page, 'addition', 2, T.bonus, '0.01');
   const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/hr/payroll/preview'));
   await pressPreview(page);
   expect((await response).status()).toBe(400);
@@ -918,6 +928,7 @@ test('P13 the largest safe base previews exactly; +0.01 gives one form message a
   await expect(stale(page)).toHaveCount(0);
 
   // One piastre above the limit is refused in the browser: pasted whole, or as the last key.
+  await page.getByRole('button', { name: EN.removeAddition(2) }).click();
   await page.getByRole('button', { name: EN.removeAddition(1) }).click();
   const before = sent.length;
   await base.fill('');
@@ -1388,21 +1399,28 @@ test('P9 P10 Arabic phone: Arabic-Indic entry, Western-digit ج.م figures, stic
   await expect(bar.locator('.moneyNone')).toHaveCount(1);
 });
 
-test('P13 Arabic phone: the largest safe base previews exactly in ج.م, the bar matches and nothing overflows', async ({
+test('P13 Arabic phone: the largest safe net previews exactly in ج.م, the bar matches and nothing overflows', async ({
   page,
 }) => {
   await signIn(page, DEMO, '/ar/payroll/preview');
+  const T = await payTypes(page.request);
+  // The preview loads the shown types when it opens, so open it again to see these.
+  await page.reload();
   const e1 = await hire(page, `P13 Arabic ${randomUUID().slice(0, 6)}`);
   const sent = trackPreviews(page);
   await pickEmployee(page, e1);
   await chooseMonth(page, 2026, 'ديسمبر', AR);
-  await baseField(page).fill('90,071,992,547,409.91');
+  await baseField(page).fill('1,000,000.00');
+  await addRow(page, 'addition', 1, T.overtime, '90,071,991,547,409.91', AR);
   await pressPreview(page, AR);
   const largest = '90,071,992,547,409.91 ج.م';
-  await expect(figure(page, 'base')).toHaveText(largest);
+  await expect(figure(page, 'base')).toHaveText('1,000,000.00 ج.م');
   await expect(figure(page, 'net')).toHaveText(largest);
   await expect(page.locator('.ppBar .ppNet .money')).toHaveText(largest);
-  expect(sent.at(-1)!.base).toBe(9007199254740991);
+  expect(sent.at(-1)).toMatchObject({
+    base: 100_000_000,
+    additions: [{ typeId: T.overtime.id, amount: 9007199154740991 }],
+  });
   const overflow = await page.evaluate(() => {
     const summary = document.querySelector('.ppSummary')!;
     const bar = document.querySelector('.ppBar')!;
@@ -1413,6 +1431,90 @@ test('P13 Arabic phone: the largest safe base previews exactly in ج.م, the bar
     };
   });
   expect(overflow).toEqual({ page: false, summary: false, bar: false });
+});
+
+test('§3 a month before the employee started is refused beside the month, without the start date; the start month previews', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  // Starts 2026-11-01.
+  const e1 = await hire(page, `Early Month ${randomUUID().slice(0, 6)}`);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'December');
+  await baseField(page).fill('8,000.00');
+  await pressPreview(page);
+  await expect(figure(page, 'net')).toHaveText('EGP 8,000.00');
+
+  await chooseMonth(page, 2026, 'October');
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/hr/payroll/preview'));
+  await pressPreview(page);
+  const refused = await response;
+  expect(refused.status()).toBe(400);
+  expect((await refused.json()).error).toBe('MONTH_BEFORE_START');
+  const error = page.locator('#pp-month-error');
+  await expect(error).toHaveText(EN.monthBeforeStart);
+  await expect(monthField(page)).toBeFocused();
+  await expect(monthField(page)).toHaveAttribute('aria-describedby', 'pp-month-error');
+  await expect(monthField(page)).toHaveCSS('border-top-color', await dangerColor(page));
+  // It belongs to the month, so there is no form message, and no figures for a refused month.
+  await expect(formAlert(page)).toHaveCount(0);
+  await expectNoFigures(page);
+
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(monthField(page)).toHaveAttribute('data-value', '2026-11');
+  await expect(error).toHaveCount(0);
+  await pressPreview(page);
+  await expect(figure(page, 'net')).toHaveText('EGP 8,000.00');
+});
+
+test('§3 a base of 0 or above 1,000,000.00 is refused beside the field and never sent; 0.01 and the cap preview', async ({
+  page,
+}) => {
+  await signIn(page, DEMO, '/en/payroll/preview');
+  const e1 = await hire(page, `Base Range ${randomUUID().slice(0, 6)}`);
+  const sent = trackPreviews(page);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'December');
+  const base = baseField(page);
+  for (const amount of ['0', '1,000,000.01']) {
+    await base.fill(amount);
+    await pressPreview(page);
+    await expect(page.locator('#pp-base-error')).toHaveText(EN.baseOutOfRange);
+    await expect(base).toBeFocused();
+    await expect(base).toHaveAttribute('aria-invalid', 'true');
+  }
+  await settle(page);
+  expect(sent).toHaveLength(0);
+  for (const amount of ['0.01', '1,000,000.00']) {
+    await base.fill(amount);
+    await expect(page.locator('#pp-base-error')).toHaveCount(0);
+    await pressPreview(page);
+    await expect(figure(page, 'net')).toHaveText('EGP ' + amount);
+  }
+  expect(sent.map((body) => body.base)).toEqual([1, 100_000_000]);
+});
+
+test('§3 Arabic phone: the month and base messages read in Arabic beside their fields and nothing overflows', async ({
+  page,
+}, info) => {
+  await signIn(page, DEMO, '/ar/payroll/preview');
+  const e1 = await hire(page, `شهر مبكر ${randomUUID().slice(0, 6)}`);
+  await pickEmployee(page, e1);
+  await chooseMonth(page, 2026, 'أكتوبر', AR);
+  await baseField(page).fill('0');
+  await pressPreview(page, AR);
+  await expect(page.locator('#pp-base-error')).toHaveText(AR.baseOutOfRange);
+  await baseField(page).fill('8,000.00');
+  await pressPreview(page, AR);
+  await expect(page.locator('#pp-month-error')).toHaveText(AR.monthBeforeStart);
+  await expect(monthField(page)).toBeInViewport();
+  await expectNoFigures(page);
+  await expectTapTargets(page);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(overflow).toBe(false);
+  await page.screenshot({ path: info.outputPath('pay-preview-ar-phone-month.jpg') });
 });
 
 test('Month picker steps are disabled at 1940-01 and 2100-12; with no month a step starts from this month', async ({

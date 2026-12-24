@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   formatAmount,
+  payBaseMax,
   payLinesMax,
   type Adjustment,
   type PayItemType,
@@ -106,6 +107,9 @@ function Calculator() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [stale, setStale] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // The server refused the month as before this employee started (§3). It never says when they did,
+  // so the message stays until the month or the employee changes, or the next Preview answers.
+  const [monthRefused, setMonthRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [available, setAvailable] = useState<Record<ListKind, Availability>>({
     additions: 'loading',
@@ -177,7 +181,7 @@ function Calculator() {
   const problems = {
     employee: employee === null,
     month: month === '',
-    base: base === null,
+    base: base === null || base < 1 || base > payBaseMax,
     rows: Object.fromEntries(
       [...lists.additions, ...lists.deductions].map((row) => [row.key, rowProblems(row)]),
     ) as Record<string, RowProblem[]>,
@@ -215,6 +219,7 @@ function Calculator() {
     setBusy(true);
     setChecked(false);
     setFailure(null);
+    setMonthRefused(false);
     const sent = version.current;
     const chosen = employee;
     const body: PreviewInput = {
@@ -241,6 +246,11 @@ function Calculator() {
       if (status === 400 || status === 404 || status === 403) {
         setShown(null);
         const code = err instanceof ApiError ? (err.code ?? '') : '';
+        if (code === 'MONTH_BEFORE_START') {
+          setMonthRefused(true);
+          focusAfterRender.current = 'pp-month';
+          return;
+        }
         setFailure(
           status === 400
             ? code.startsWith('PAY_ITEM_TYPE_')
@@ -272,6 +282,8 @@ function Calculator() {
       </p>
     ) : null;
 
+  const monthError =
+    checked && problems.month ? L.monthMissing : monthRefused ? L.monthBeforeStart : null;
   const message = failure ? L.failure(failure) : null;
   const goLabel = busy ? L.previewing : L.preview;
 
@@ -315,6 +327,7 @@ function Calculator() {
                   onChange={(next) => {
                     if (next.id === employee?.id) return;
                     setEmployee(next);
+                    setMonthRefused(false);
                     edited();
                   }}
                 />
@@ -332,13 +345,15 @@ function Calculator() {
                   value={month}
                   required
                   placeholder={L.monthPlaceholder}
+                  ariaDescribedBy={monthError ? 'pp-month-error' : undefined}
                   onChange={(next) => {
                     if (next === month) return;
                     setMonth(next);
+                    setMonthRefused(false);
                     edited();
                   }}
                 />
-                {fieldError('pp-month-error', checked && problems.month, L.monthMissing)}
+                {fieldError('pp-month-error', monthError !== null, monthError ?? '')}
               </div>
             </div>
           </div>
@@ -369,7 +384,11 @@ function Calculator() {
                   edited();
                 }}
               />
-              {fieldError('pp-base-error', checked && problems.base, L.baseMissing)}
+              {fieldError(
+                'pp-base-error',
+                checked && problems.base,
+                base === null ? L.baseMissing : L.baseOutOfRange,
+              )}
             </div>
           </div>
 
@@ -428,7 +447,7 @@ function Calculator() {
               {message}
             </p>
           ) : null}
-          {checked && invalid ? <p className="ppErr ppFix">{L.fixRows}</p> : null}
+          {(checked && invalid) || monthRefused ? <p className="ppErr ppFix">{L.fixRows}</p> : null}
           <div className="ppFigures" data-stale={isStale || undefined}>
             <dl className="ppEq">
               <div data-line="base">

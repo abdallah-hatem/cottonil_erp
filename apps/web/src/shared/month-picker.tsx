@@ -80,6 +80,7 @@ export function MonthPicker({
   placeholder,
   id,
   ariaLabel,
+  ariaDescribedBy,
   required = false,
   disabled = false,
 }: {
@@ -89,6 +90,7 @@ export function MonthPicker({
   placeholder: string;
   id?: string;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
 }) {
@@ -179,6 +181,7 @@ export function MonthPicker({
             className={selected === null ? 'choice mpTrigger mpEmpty' : 'choice mpTrigger'}
             disabled={disabled}
             aria-label={ariaLabel ? `${ariaLabel}: ${triggerText}` : undefined}
+            aria-describedby={ariaDescribedBy}
             data-required={required || undefined}
             aria-haspopup="dialog"
             data-value={value || undefined}
