@@ -294,8 +294,9 @@ export function SearchPicker<T extends { id: string }>({
                   </li>
                 );
               })}
+              {/* As tall as a full list, so the panel opens on the side that has room for the rows. */}
               {loading && !options.length
-                ? [0, 1, 2].map((n) => (
+                ? [0, 1, 2, 3, 4, 5].map((n) => (
                     <li key={n} role="presentation" className="epSkeleton" aria-hidden="true" />
                   ))
                 : null}

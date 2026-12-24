@@ -20,13 +20,15 @@
   --primary: #1d4ed8;
   --primary-hover: #1e40af;
   --primary-fg: #ffffff;
+  /* The brand blue as text or an icon on a surface; --primary is the fill behind --primary-fg. */
+  --primary-ink: #1d4ed8;
   --primary-soft: #eff6ff;
   --accent: #65a30d;
   --accent-soft: #f7fee7;
   --success: #15803d;
   --success-bg: #ecfdf5;
   --success-border: #bbf7d0;
-  --warning: #d97706;
+  --warning: #a95704;
   --warning-bg: #fffbeb;
   --warning-border: #fde68a;
   --danger: #b91c1c;
@@ -51,15 +53,16 @@
   --surface-2: #162038;
   --sidebar: #050811;
   --sidebar-fg: #f8fafc;
-  --sidebar-muted: #64748b;
+  --sidebar-muted: #94a3b8;
   --sidebar-border: #1e293b;
   --sidebar-surface: #0f172a;
   --border: #1e293b;
   --fg: #f8fafc;
   --muted: #94a3b8;
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
+  --primary: #1f6cea;
+  --primary-hover: #145ed7;
   --primary-fg: #ffffff;
+  --primary-ink: #5995f7;
   --primary-soft: #172554;
   --accent: #a3e635;
   --accent-soft: #1a2e05;
@@ -96,6 +99,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-fg: var(--primary-fg);
+  --color-primary-ink: var(--primary-ink);
   --color-primary-soft: var(--primary-soft);
   --color-accent: var(--accent);
   --color-success: var(--success);
@@ -113,6 +117,18 @@
    ========================================================================== */
 html {
   scrollbar-gutter: stable;
+}
+
+/*
+ * Opening a select, a row menu or a dialog never moves the page: the scroll lock hides the page's
+ * scrollbar and pads <body> by its width, on top of the gutter kept above. The lock still stops
+ * wheel and touch scrolling behind the overlay.
+ */
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
 }
 
 * {
@@ -136,11 +152,17 @@ body {
   line-height: 1.6;
 }
 
+/* Arabic text in the English screens (a list's Arabic names, their inputs) is all in the Arabic face. */
+[lang='ar'] {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
+}
+
+/* Digits and codes in the mono face; it has no Arabic, so Arabic words fall through to theirs. */
 .mono,
 bdi,
 .count,
 .calRoot {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -208,7 +230,7 @@ button {
   border-radius: var(--radius-control);
   padding: 9px 13px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-ink);
   white-space: nowrap;
   transition:
     background-color 150ms ease-out,
@@ -216,8 +238,9 @@ button {
     color 150ms ease-out;
 }
 
-button:hover,
-.choice:hover {
+/* :where keeps this rule as weak as before; a disabled button never reacts to the pointer. */
+button:where(:not(:disabled)):hover,
+.choice:where(:not(:disabled)):hover {
   background: var(--surface-2);
 }
 
@@ -386,7 +409,7 @@ main {
 }
 
 .crumbLink:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: underline;
 }
 
@@ -425,7 +448,7 @@ main {
 
 .themeBtn:hover {
   background: var(--surface-2);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 h1,
@@ -533,6 +556,27 @@ textarea::placeholder {
   overflow-y: auto;
 }
 
+/*
+ * A select's list: never narrower than its field, and tall enough for nine 44px rows when the
+ * screen has the room. A longer list ends in a caret on the side that has more (Radix hides the
+ * scrollbar inside it).
+ */
+.selMenu {
+  min-width: var(--radix-select-trigger-width);
+  max-width: calc(100vw - 2rem);
+  max-height: min(410px, var(--radix-select-content-available-height));
+  overflow: hidden;
+}
+
+.selMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 24px;
+  color: var(--muted);
+}
+
 .option {
   padding: 8px 11px;
   border-radius: 7px;
@@ -546,7 +590,7 @@ textarea::placeholder {
 
 .option[data-highlighted] {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .primary {
@@ -605,7 +649,7 @@ textarea::placeholder {
   height: 34px;
   border-radius: var(--radius-control);
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
   display: grid;
   place-items: center;
 }
@@ -713,7 +757,7 @@ textarea::placeholder {
 }
 
 .add {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 #notice:not(:empty) {
@@ -731,7 +775,7 @@ textarea::placeholder {
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: 12px;
   font-weight: 700;
 }
@@ -929,7 +973,7 @@ article.card {
 }
 
 .cardName:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: underline;
 }
 
@@ -943,7 +987,7 @@ article.card {
   padding: 4px 8px;
   margin-inline-end: -8px;
   border-radius: var(--radius-control);
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   text-decoration: none;
 }
@@ -1266,7 +1310,7 @@ article.card {
 
 .nhBadge.soft {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .nhBadge.ok {
@@ -1385,7 +1429,7 @@ article.card {
   border-radius: 8px;
 }
 
-.nhSmallBtn:hover {
+.nhSmallBtn:where(:not(:disabled)):hover {
   background: var(--surface-2);
 }
 
@@ -1468,7 +1512,7 @@ article.card {
 }
 
 .nhLink {
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1539,8 +1583,14 @@ article.card {
   text-align: start;
 }
 
+/* A scanned name reads in the text face; an ID or a date in the mono one. */
+.nhPick bdi {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+
 .nhPick bdi[dir='ltr'] {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1626,6 +1676,11 @@ article.card {
   display: inline-block;
 }
 
+/* On the chosen tab's blue the amber alone would vanish; the white ring keeps it seen. */
+.nhMobileSeg .on > .nhDotWarn {
+  box-shadow: 0 0 0 2px var(--primary-fg);
+}
+
 .req {
   color: var(--danger);
   margin-inline-start: 3px;
@@ -1693,7 +1748,7 @@ article.card {
 
 .dpBtn:hover {
   background: var(--surface-2);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .dpPop {
@@ -1807,9 +1862,9 @@ article.card {
   color: var(--fg);
 }
 
-.calDayBtn:hover {
+.calDayBtn:where(:not(:disabled)):hover {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .calSelected .calDayBtn {
@@ -1819,7 +1874,7 @@ article.card {
 
 .calToday .calDayBtn {
   font-weight: 800;
-  color: var(--primary);
+  color: var(--primary-ink);
   border: 1px solid var(--primary);
 }
 
@@ -1890,6 +1945,9 @@ article.card {
   }
   .nhSplit {
     grid-template-columns: 1fr;
+  }
+  .option {
+    min-height: 44px;
   }
   .nhMobileSeg {
     display: grid;
@@ -2029,7 +2087,7 @@ article.card {
   gap: 0.3em;
   max-width: 100%;
   flex-wrap: wrap;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
 }
@@ -2041,9 +2099,12 @@ article.card {
 .moneyLabel {
   font-family: var(--font-sans), var(--font-arabic), sans-serif;
   font-size: 0.85em;
-  font-weight: 700;
-  opacity: 0.75;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+[dir='rtl'] .moneyLabel {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
 }
 
 .moneyNeg {
@@ -2083,7 +2144,7 @@ article.card {
   min-width: 0;
   direction: ltr;
   text-align: start;
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2181,7 +2242,7 @@ article.card {
 }
 
 .mpYear {
-  font-family: var(--font-mono), var(--font-sans), monospace;
+  font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
   font-size: 15px;
 }
@@ -2205,7 +2266,7 @@ article.card {
 
 .mpCell:hover {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .mpSelected,
@@ -2220,8 +2281,20 @@ article.card {
   flex-direction: column;
   gap: 6px;
   width: max(var(--radix-popover-trigger-width), 300px);
+  /* Never taller than the room on its side of the field: the list scrolls, the search box stays. */
+  max-height: var(--radix-popover-content-available-height, calc(100dvh - 2rem));
   padding: 6px;
   overflow: hidden;
+}
+
+/* Opened upwards it keeps one height, so the search box stays put while the results narrow. */
+.epPop[data-side='top'] {
+  height: 361px;
+}
+
+.epPop[data-side='top'] .epList {
+  flex: 1;
+  max-height: none;
 }
 
 .epSearch {
@@ -2248,6 +2321,10 @@ article.card {
 
 .epSearch input::-webkit-search-cancel-button {
   appearance: none;
+}
+
+.epSearch input::placeholder {
+  text-overflow: ellipsis;
 }
 
 .epList {
@@ -2278,10 +2355,9 @@ article.card {
 
 .epOption[data-active] {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
-.epText,
 .epValue {
   display: flex;
   align-items: baseline;
@@ -2290,6 +2366,20 @@ article.card {
   overflow: hidden;
 }
 
+/* A row stacks the name over the department, so neither squeezes the other. */
+.epText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.epText > * {
+  max-width: 100%;
+}
+
+/* The name and the department each run in their own direction: a cut one loses its end, not its start. */
 .epName {
   min-width: 0;
   overflow: hidden;
@@ -2366,13 +2456,10 @@ article.card {
   }
 }
 
+/* The search box is 16px on phones so iOS does not zoom; its example may be smaller, to fit. */
 @media (max-width: 620px) {
-  .epOption .epText {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .epOption .epDept {
-    flex-basis: 100%;
+  .epSearch input::placeholder {
+    font-size: 14px;
   }
 }
 
@@ -2536,7 +2623,7 @@ article.card {
 }
 
 .ppNoTypes a {
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
@@ -3357,8 +3444,23 @@ article.card {
   color: var(--danger);
 }
 
+/* The label never leaves its figure, and the decimals line up down the column in both languages. */
 .ptAmount {
+  flex-wrap: nowrap;
   white-space: nowrap;
+}
+
+.lmTable .lmMoney {
+  text-align: end;
+}
+
+[dir='rtl'] .lmTable .lmMoney {
+  text-align: start;
+}
+
+.lmMoney .lmSkeleton {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .ptLabel {
@@ -3383,15 +3485,19 @@ article.card {
 
 .ptSeg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .ptSeg button {
   display: grid;
   gap: 2px;
+  align-content: start;
+  justify-content: stretch;
   justify-items: start;
+  min-width: 0;
   min-height: 44px;
+  white-space: normal;
   padding: 8px 12px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -3759,7 +3865,7 @@ html:not(.dark) .signin .brand {
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.04em;
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .notFound {

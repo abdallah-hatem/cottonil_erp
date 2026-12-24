@@ -35,9 +35,7 @@ export function ListPicker<
       matches={matchesEitherName}
       render={(item) => (
         <>
-          <span className="epName">
-            <bdi className="words">{localName(item, ar)}</bdi>
-          </span>
+          <bdi className="words epName">{localName(item, ar)}</bdi>
           {item.isActive === false ? <span className="epDept">{hidden}</span> : null}
         </>
       )}
