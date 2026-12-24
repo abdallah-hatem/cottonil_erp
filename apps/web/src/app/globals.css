@@ -119,6 +119,18 @@ html {
   scrollbar-gutter: stable;
 }
 
+/*
+ * Opening a select, a row menu or a dialog never moves the page: the scroll lock hides the page's
+ * scrollbar and pads <body> by its width, on top of the gutter kept above. The lock still stops
+ * wheel and touch scrolling behind the overlay.
+ */
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
 * {
   box-sizing: border-box;
 }
