@@ -2811,6 +2811,19 @@ article.card {
   vertical-align: middle;
 }
 
+/* A kind or an amount is one piece: the names give way, never "9,999,999.99" and its currency. */
+.lmTable td.lmExtra {
+  white-space: nowrap;
+}
+.lmTable td.lmExtra .money {
+  flex-wrap: nowrap;
+}
+@media (max-width: 768px) {
+  .lmTable th,
+  .lmTable td {
+    padding-inline: 10px;
+  }
+}
 .lmTable tbody tr:last-child td {
   border-bottom: 0;
 }

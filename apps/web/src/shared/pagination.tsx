@@ -76,7 +76,9 @@ export function Pagination({
       <div className="flex pgPages">
         {step(1, 'first', t('First page', 'الصفحة الأولى'))}
         {step(page - 1, 'caretLeft', t('Previous page', 'الصفحة السابقة'))}
-        <span className="pgNow">{t(`Page ${page} of ${pages}`, `صفحة ${page} من ${pages}`)}</span>
+        <span className="pgNow">
+          {total === null ? '…' : t(`Page ${page} of ${pages}`, `صفحة ${page} من ${pages}`)}
+        </span>
         {window5(page, pages).map((n) => (
           <button
             key={n}
