@@ -1,5 +1,5 @@
 import { bandOf } from '../../../../../test/id-card-images';
-import { checkDigit } from './egyptian-id.pure';
+import { checkDigit } from '@cottonil/shared';
 import {
   classify,
   featuresOf,
