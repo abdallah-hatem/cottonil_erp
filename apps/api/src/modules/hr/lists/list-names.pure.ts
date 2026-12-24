@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
-import { searchKey } from '@cottonil/shared';
+import { searchKey, searchTerms } from '@cottonil/shared';
+import { literal } from '../employees/employee-search';
 
 /**
  * The managed lists' rules that need no database (§4). `code` names the list in error codes:
@@ -50,4 +51,20 @@ export function changes<T extends object>(item: T, update: Partial<T>): boolean 
   return (Object.keys(update) as (keyof T)[]).some(
     (key) => update[key] !== undefined && update[key] !== item[key],
   );
+}
+
+/**
+ * A list's search (§4), by the §3 rule: every typed word is in one of the two names, in any order,
+ * or the text without spaces is in that name without spaces. Undefined when nothing is left to search for.
+ */
+export function eitherName(query: string | undefined): { OR: object[] } | undefined {
+  const terms = searchTerms(query);
+  if (!terms) return undefined;
+  const every = (fold: 'foldEn' | 'foldAr') => ({
+    AND: terms.words.map((word) => ({ [fold]: { contains: literal(word) } })),
+  });
+  const compact = { contains: literal(terms.compact) };
+  return {
+    OR: [every('foldEn'), { compactEn: compact }, every('foldAr'), { compactAr: compact }],
+  };
 }

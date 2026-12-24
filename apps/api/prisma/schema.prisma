@@ -89,6 +89,10 @@ model Department {
   foldEn String? @unique(map: "Department_fold_en_key") @default(dbgenerated()) @map("fold_en")
   foldAr String? @unique(map: "Department_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
 
+  /// The folds with every space removed, for the list's search (عبد الرحمن finds عبدالرحمن).
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
   @@index([sortOrder, nameEn])
 }
 
@@ -118,6 +122,10 @@ model PayItemType {
   foldEn String? @default(dbgenerated()) @map("fold_en")
   foldAr String? @default(dbgenerated()) @map("fold_ar")
 
+  /// The folds with every space removed, for the list's search.
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
   @@unique([kind, foldEn], map: "PayItemType_kind_fold_en_key")
   @@unique([kind, foldAr], map: "PayItemType_kind_fold_ar_key")
   @@index([sortOrder, nameEn])
@@ -130,6 +138,8 @@ model Audit {
   user      User     @relation(fields: [userId], references: [id])
   action    String
   recordId  String   @db.Uuid
+  /// An edit's changed fields, `[{ field, before, after }]` (§1). Null on every other entry.
+  changes   Json?
   createdAt DateTime @default(now())
 
   @@index([recordId, createdAt])

@@ -1,11 +1,16 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ListItem, ListItemInput, ListItemUpdate, Paginated } from '@cottonil/shared';
-import { searchKey } from '@cottonil/shared';
-import { audit } from '../../../core/audit';
+import { audit, auditEdit } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
-import { literal } from '../employees/employee-search';
-import { assertSelectable, changes, listItemSelect, nameKeys, nameTaken } from './list-names.pure';
+import {
+  assertSelectable,
+  changes,
+  eitherName,
+  listItemSelect,
+  nameKeys,
+  nameTaken,
+} from './list-names.pure';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -89,7 +94,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     return rows.map((row) => this.toItem(row));
   }
 
-  /** One page in order, searched by either name with the §3 fold. */
+  /** One page in order, searched by either name (`eitherName`). */
   async page(query: {
     includeHidden: boolean;
     page: number;
@@ -98,15 +103,10 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     where?: Where;
   }): Promise<Paginated<T>> {
     const { includeHidden, page, limit } = query;
-    const key = searchKey(query.q ?? '');
     const where: Where = {
       ...query.where,
       ...(includeHidden ? {} : { isActive: true }),
-      ...(key
-        ? {
-            OR: [{ foldEn: { contains: literal(key) } }, { foldAr: { contains: literal(key) } }],
-          }
-        : {}),
+      ...eitherName(query.q),
     };
     const [total, data] = await this.db.$transaction(
       async (tx) =>
@@ -167,7 +167,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
           select: this.select,
         }),
       );
-      await audit(tx, actorId, `${this.config.audit}.updated`, id);
+      await auditEdit(tx, actorId, `${this.config.audit}.updated`, id, item, updated);
       return updated;
     });
   }
