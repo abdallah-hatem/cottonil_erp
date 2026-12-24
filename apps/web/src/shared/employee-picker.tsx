@@ -11,12 +11,8 @@ import { SearchPicker } from './search-picker';
 function OptionText({ option, ar }: { option: PayrollEmployeeOption; ar: boolean }) {
   return (
     <>
-      <span className="epName">
-        <bdi className="words">{option.fullName}</bdi>
-      </span>
-      <span className="epDept">
-        <bdi className="words">{localName(option.department, ar)}</bdi>
-      </span>
+      <bdi className="words epName">{option.fullName}</bdi>
+      <bdi className="words epDept">{localName(option.department, ar)}</bdi>
     </>
   );
 }

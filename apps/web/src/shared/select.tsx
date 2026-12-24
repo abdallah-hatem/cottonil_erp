@@ -29,9 +29,12 @@ export function Choice<T extends string>({
         <Select.Content
           position="popper"
           sideOffset={5}
-          className="menu box"
+          className="menu selMenu box"
           dir={ar ? 'rtl' : 'ltr'}
         >
+          <Select.ScrollUpButton className="selMore">
+            <Icon name="caretUp" />
+          </Select.ScrollUpButton>
           <Select.Viewport>
             {options.map(([id, name]) => (
               <Select.Item className="option flex" key={id} value={id}>
@@ -42,6 +45,9 @@ export function Choice<T extends string>({
               </Select.Item>
             ))}
           </Select.Viewport>
+          <Select.ScrollDownButton className="selMore">
+            <Icon name="caretDown" />
+          </Select.ScrollDownButton>
         </Select.Content>
       </Select.Portal>
     </Select.Root>

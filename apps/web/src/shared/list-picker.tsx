@@ -28,11 +28,7 @@ export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
     <SearchPicker<T>
       {...props}
       matches={matchesEitherName}
-      render={(item) => (
-        <span className="epName">
-          <bdi className="words">{localName(item, ar)}</bdi>
-        </span>
-      )}
+      render={(item) => <bdi className="words epName">{localName(item, ar)}</bdi>}
       describe={(item) => localName(item, ar)}
     />
   );

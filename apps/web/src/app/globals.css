@@ -561,6 +561,27 @@ textarea::placeholder {
   overflow-y: auto;
 }
 
+/*
+ * A select's list: never narrower than its field, and tall enough for nine 44px rows when the
+ * screen has the room. A longer list ends in a caret on the side that has more (Radix hides the
+ * scrollbar inside it).
+ */
+.selMenu {
+  min-width: var(--radix-select-trigger-width);
+  max-width: calc(100vw - 2rem);
+  max-height: min(410px, var(--radix-select-content-available-height));
+  overflow: hidden;
+}
+
+.selMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 24px;
+  color: var(--muted);
+}
+
 .option {
   padding: 8px 11px;
   border-radius: 7px;
@@ -1779,6 +1800,9 @@ article.card {
   .nhSplit {
     grid-template-columns: 1fr;
   }
+  .option {
+    min-height: 44px;
+  }
   .nhMobileSeg {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2050,8 +2074,20 @@ article.card {
   flex-direction: column;
   gap: 6px;
   width: max(var(--radix-popover-trigger-width), 300px);
+  /* Never taller than the room on its side of the field: the list scrolls, the search box stays. */
+  max-height: var(--radix-popover-content-available-height, calc(100dvh - 2rem));
   padding: 6px;
   overflow: hidden;
+}
+
+/* Opened upwards it keeps one height, so the search box stays put while the results narrow. */
+.epPop[data-side='top'] {
+  height: 361px;
+}
+
+.epPop[data-side='top'] .epList {
+  flex: 1;
+  max-height: none;
 }
 
 .epSearch {
@@ -2078,6 +2114,10 @@ article.card {
 
 .epSearch input::-webkit-search-cancel-button {
   appearance: none;
+}
+
+.epSearch input::placeholder {
+  text-overflow: ellipsis;
 }
 
 .epList {
@@ -2111,7 +2151,6 @@ article.card {
   color: var(--primary-ink);
 }
 
-.epText,
 .epValue {
   display: flex;
   align-items: baseline;
@@ -2120,6 +2159,20 @@ article.card {
   overflow: hidden;
 }
 
+/* A row stacks the name over the department, so neither squeezes the other. */
+.epText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.epText > * {
+  max-width: 100%;
+}
+
+/* The name and the department each run in their own direction: a cut one loses its end, not its start. */
 .epName {
   min-width: 0;
   overflow: hidden;
@@ -2196,13 +2249,10 @@ article.card {
   }
 }
 
+/* The search box is 16px on phones so iOS does not zoom; its example may be smaller, to fit. */
 @media (max-width: 620px) {
-  .epOption .epText {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .epOption .epDept {
-    flex-basis: 100%;
+  .epSearch input::placeholder {
+    font-size: 14px;
   }
 }
 
