@@ -379,6 +379,66 @@ test('sign-out clears the stored values', async ({ page }) => {
   await expect(value(page)).toHaveValue('');
 });
 
+test('sign-out from another page, or in another tab, clears the stored values', async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  const person = await createEmployee(page.request, 'Elsewhere Sample ' + letters());
+  const stored = () => page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+  const searchById = async () => {
+    await choose(page, 'Column', 'National ID');
+    await value(page).fill(person.nationalId);
+    await search(page);
+    expect(await stored()).toContain(person.nationalId);
+  };
+  await searchById();
+  // Loaded afresh, so nothing of the directory's own code is on this page.
+  await page.goto('/en/hr/departments');
+  await expect(page.getByRole('heading', { name: 'Departments', level: 1 })).toBeVisible();
+  expect(await stored()).toContain(person.nationalId);
+  await press(page, 'Sign out');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect.poll(stored).not.toContain(person.nationalId);
+
+  await signIn(page);
+  await searchById();
+  const other = await context.newPage();
+  await other.goto('/en/hr/departments');
+  await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect.poll(stored).not.toContain(person.nationalId);
+});
+
+test("a restored tab never shows the next operator another's ID filter, and erases it", async ({
+  page,
+}) => {
+  await signIn(page);
+  const person = await createEmployee(page.request, 'Restored Sample ' + letters());
+  await choose(page, 'Column', 'National ID');
+  await value(page).fill(person.nationalId);
+  await search(page);
+  await expect(names(page)).toHaveText([person.fullName]);
+  const address = page.url();
+  const storage = await page.evaluate(() => ({ ...sessionStorage }) as Record<string, string>);
+  expect(JSON.stringify(storage)).toContain(person.nationalId);
+  await press(page, 'Sign out');
+  await page.getByLabel('Email').fill('hronly@cottonil.example');
+  await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!);
+  await submitSignIn(page, page.getByRole('button', { name: 'Sign in' }));
+  await loaded(page);
+  // The browser gives a reopened tab its storage and address back, as they were when it closed.
+  await page.evaluate((kept) => {
+    for (const [key, text] of Object.entries(kept)) sessionStorage.setItem(key, text);
+  }, storage);
+  await page.goto(address);
+  await loaded(page);
+  await expect(page).toHaveURL(directory);
+  await expect(value(page)).toHaveValue('');
+  const left = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+  expect(left).not.toContain(person.nationalId);
+});
+
 test('Arabic phone: the name filter, the department list and the pages work at 320 px', async ({
   page,
 }, info) => {
