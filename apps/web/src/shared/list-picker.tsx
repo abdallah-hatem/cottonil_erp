@@ -18,6 +18,7 @@ export function ListPicker<T extends ListItemRef = ListItemRef>(props: {
   searchPlaceholder: string;
   id?: string;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
   /** The whole shown list, already loaded: filtered in the browser, no request per open or keystroke. */

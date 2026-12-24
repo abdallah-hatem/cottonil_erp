@@ -1,4 +1,4 @@
-import { isoDate, isValidEgyptianId } from './egyptian-id.pure';
+import { isoDate, isValidEgyptianId } from '@cottonil/shared';
 
 // Reads the printed digits of an Egyptian ID card from a grayscale band of the
 // photo by shape, without OCR models. Arabic-Indic digits are written left to

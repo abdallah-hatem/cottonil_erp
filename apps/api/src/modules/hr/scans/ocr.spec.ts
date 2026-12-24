@@ -3,7 +3,7 @@ import type { Worker } from 'node:worker_threads';
 import sharp from 'sharp';
 import type { Suggestion } from '@cottonil/shared';
 import { cardImage } from '../../../../test/id-card-images';
-import { isValidEgyptianId } from './domain/egyptian-id.pure';
+import { isValidEgyptianId } from '@cottonil/shared';
 import { frontCardFields, suggest } from './domain/fields.pure';
 import { recognizeImage, maxBytes, readWorker } from './ocr';
 

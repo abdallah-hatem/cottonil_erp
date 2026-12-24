@@ -2,22 +2,11 @@ import type { Prisma } from '@prisma/client';
 import { searchKey, searchTerms } from '@cottonil/shared';
 import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared';
 
-export function cairoDay(now = new Date()) {
-  return new Date(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(now));
-}
+// The Cairo day and the age rule live in `packages/shared`: the new-hire screen uses them too (§2).
+import { yearsBefore as cutoff } from '@cottonil/shared';
+export { ageOn, cairoDay } from '@cottonil/shared';
 export function startState(start: Date, today: Date): StartState {
   return start > today ? 'upcoming' : 'started';
-}
-// Clamp 29 February to the end of the target month in a non-leap year.
-function cutoff(today: Date, years: number) {
-  const year = today.getUTCFullYear() - years;
-  const month = today.getUTCMonth();
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month, Math.min(last, today.getUTCDate())));
-}
-export function ageOn(birth: Date, today: Date) {
-  const years = today.getUTCFullYear() - birth.getUTCFullYear();
-  return years - Number(birth > cutoff(today, years));
 }
 type Where = Prisma.EmployeeWhereInput;
 export const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');

@@ -1,5 +1,5 @@
 import type { ScanResult, Suggestion } from '@cottonil/shared';
-import { decodeEgyptianIdBirthDate, isoDate, isValidEgyptianId } from './egyptian-id.pure';
+import { decodeEgyptianIdBirthDate, isoDate, isValidEgyptianId } from '@cottonil/shared';
 
 function dateValue(line: string): string | null {
   const match = /\b(\d{4}|\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{1,2})\b/.exec(line);

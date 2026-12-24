@@ -3,15 +3,26 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  applyScans,
+  cairoDay,
   chooseConflictValue,
+  confirmHire,
   conflictChoices,
   documentKinds,
   documentsInConflict,
   editField,
-  emptyHireDraft,
+  emptyHireForm,
+  hireFields,
+  hireJobTitleMax,
+  hireNameMax,
   hirePayloadSignature,
+  isoDay,
+  latestStart,
   nextIdempotencyKey,
   normalizeDigits,
+  otherBirthDateInId,
+  readFrom,
+  readOtherwise,
   reconcileSuggestions,
   validateHireDraft,
   type DocumentKind,
@@ -19,9 +30,11 @@ import {
   type FieldConflict,
   type Hire,
   type HireDraft,
+  type HireForm,
+  type HireFormField,
+  type HireScans,
   type IdentityField,
   type ListItemRef,
-  type ReconcileState,
   type ScanResult,
 } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
@@ -30,15 +43,64 @@ import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
-import { useNewHireLabels, type ScanErrorKind } from './labels';
+import { useNewHireLabels, type FieldProblem, type ScanErrorKind } from './labels';
+
+type Slots = Record<DocumentKind, SlotState>;
+
+/** Where the keyboard goes for a problem in each part of the form. */
+const fieldIds: Record<HireFormField, string> = {
+  fullName: 'nh-fullName',
+  nationalId: 'nh-nationalId',
+  birthDate: 'nh-birthDate',
+  departmentId: 'nh-department',
+  jobTitle: 'nh-jobTitle',
+  startDate: 'nh-startDate',
+  confirmed: 'nh-confirm',
+};
+
+/** The API's refusals that belong to one field. */
+const refusals: Record<string, { field: keyof HireDraft; code: FieldProblem }> = {
+  DUPLICATE_ID: { field: 'nationalId', code: 'DUPLICATE_ID' },
+  BIRTH_IN_FUTURE: { field: 'birthDate', code: 'BIRTH_IN_FUTURE' },
+  UNDER_MIN_AGE: { field: 'birthDate', code: 'UNDER_MIN_AGE' },
+  START_TOO_FAR: { field: 'startDate', code: 'START_TOO_FAR' },
+  DEPARTMENT_HIDDEN: { field: 'departmentId', code: 'DEPARTMENT_GONE' },
+  DEPARTMENT_NOT_FOUND: { field: 'departmentId', code: 'DEPARTMENT_GONE' },
+};
+
+/** A line under a field, read out with it (`aria-describedby`). */
+interface Note {
+  id: string;
+  kind: 'problem' | 'warning' | 'read' | 'differs';
+  text: string;
+}
 
 function mapScanError(err: unknown): ScanErrorKind {
   if (err instanceof ApiError) {
     if (err.status === 413 || err.code === 'IMAGE_TOO_LARGE') return 'tooLarge';
     if (err.status === 415 || err.code === 'UNSUPPORTED_IMAGE') return 'unsupported';
     if (err.status === 422 || err.code === 'UNREADABLE_IMAGE') return 'unreadable';
+    // `SCAN_BUSY`, or too many requests: either way a moment later it works.
+    if (err.status === 429) return 'busy';
   }
   return 'network';
+}
+
+/** What each document at hand said. */
+function scansIn(slots: Slots): HireScans {
+  return {
+    nationalId: slots.nationalId.scan ?? undefined,
+    nationalIdBack: slots.nationalIdBack.scan ?? undefined,
+    birthCertificate: slots.birthCertificate.scan ?? undefined,
+  };
+}
+
+/** The scan references the server still holds. */
+function liveScanIds(slots: Slots): string[] {
+  return documentKinds.flatMap((kind) => {
+    const { status, scan } = slots[kind];
+    return scan && status !== 'expired' ? [scan.scanId] : [];
+  });
 }
 
 function generateUuid(): string {
@@ -54,22 +116,30 @@ function generateUuid(): string {
 
 export function NewHire() {
   const router = useRouter();
-  const { ar, t, docs, fields } = useNewHireLabels();
+  const { ar, t, docs, fields, problem, readFromDocs, readOtherwiseBy, idBirthDate } =
+    useNewHireLabels();
   const [activeDoc, setActiveDoc] = useState<DocumentKind>('nationalId');
   const [mobileTab, setMobileTab] = useState<'docs' | 'form'>('docs');
-  const [slots, setSlots] = useState<Record<DocumentKind, SlotState>>({
+  const [slots, setSlots] = useState<Slots>({
     nationalId: emptySlot,
     nationalIdBack: emptySlot,
     birthCertificate: emptySlot,
   });
-  const [values, setValues] = useState<HireDraft>(emptyHireDraft);
-  const [touched, setTouched] = useState<Partial<Record<keyof HireDraft, boolean>>>({});
-  const [resolved, setResolved] = useState<ReconcileState['resolved']>({});
-  const [confirmed, setConfirmed] = useState(false);
+  const [form, setForm] = useState<HireForm>(emptyHireForm);
   // The chosen department as the picker shows it; the draft holds its id (§4).
   const [department, setDepartment] = useState<ListItemRef | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  // Confirm was pressed with something missing: every field now shows its problem.
+  const [checked, setChecked] = useState(false);
+  // The API's refusal of one field, shown while the field still holds the refused value.
+  const [refused, setRefused] = useState<{
+    field: keyof HireDraft;
+    code: FieldProblem;
+    value: string;
+  } | null>(null);
+  // The field to take HR to once the edit that asked for it has rendered.
+  const [goTo, setGoTo] = useState<{ field: HireFormField } | null>(null);
 
   const submittingRef = useRef(false);
   const idemRef = useRef<{ key: string | null; signature: string | null }>({
@@ -81,17 +151,33 @@ export function NewHire() {
     nationalIdBack: null,
     birthCertificate: null,
   });
+  // Scans finish on their own time: each one builds on the refs, never on a stale render.
   const slotsRef = useRef(slots);
-  const valuesRef = useRef(values);
-  const touchedRef = useRef(touched);
-  const resolvedRef = useRef(resolved);
+  const formRef = useRef(form);
+
+  function commitForm(next: HireForm) {
+    formRef.current = next;
+    setForm(next);
+  }
+
+  /** Every change to the documents goes through here, so the form never outlives a scan (§2). */
+  function commitSlots(next: Slots) {
+    slotsRef.current = next;
+    setSlots(next);
+    commitForm(applyScans(formRef.current, scansIn(next)));
+  }
+
+  function commitSlot(kind: DocumentKind, next: SlotState) {
+    commitSlots({ ...slotsRef.current, [kind]: next });
+  }
 
   useEffect(() => {
-    slotsRef.current = slots;
-    valuesRef.current = values;
-    touchedRef.current = touched;
-    resolvedRef.current = resolved;
-  }, [slots, values, touched, resolved]);
+    if (!goTo) return;
+    const target = document.getElementById(fieldIds[goTo.field]);
+    target?.focus({ preventScroll: true });
+    // Centred: the sticky confirm bar would cover a field scrolled just into view.
+    target?.scrollIntoView({ block: 'center' });
+  }, [goTo]);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -103,24 +189,9 @@ export function NewHire() {
     };
   }, []);
 
-  const scansMap = useMemo(
-    () => ({
-      nationalId: slots.nationalId.scan ?? undefined,
-      nationalIdBack: slots.nationalIdBack.scan ?? undefined,
-      birthCertificate: slots.birthCertificate.scan ?? undefined,
-    }),
-    [slots.nationalId.scan, slots.nationalIdBack.scan, slots.birthCertificate.scan],
-  );
-
-  const reconciled = useMemo(
-    () => reconcileSuggestions({ values, touched, resolved }, scansMap),
-    [values, touched, resolved, scansMap],
-  );
-
-  const activeScanIds = useMemo(
-    () => documentKinds.map((k) => slots[k].scan?.scanId).filter((id): id is string => Boolean(id)),
-    [slots],
-  );
+  const { values } = form;
+  const scans = useMemo(() => scansIn(slots), [slots]);
+  const reconciled = useMemo(() => reconcileSuggestions(form, scans), [form, scans]);
 
   const uploadingCount = documentKinds.filter((k) => slots[k].status === 'uploading').length;
   const uploadedCount = documentKinds.filter((k) => slots[k].previewUrl || slots[k].scan).length;
@@ -128,7 +199,14 @@ export function NewHire() {
   const unresolvedCount = Object.values(reconciled.conflicts).filter(
     (c) => c && !c.resolved,
   ).length;
-  const validation = validateHireDraft(values, reconciled.conflicts, confirmed);
+  const today = cairoDay();
+  const { problems } = validateHireDraft(values, reconciled.conflicts, form.confirmed, today);
+
+  /** The first problem in screen order takes the keyboard; on phones its tab opens first. */
+  function showField(field: HireFormField) {
+    setMobileTab('form');
+    setGoTo({ field });
+  }
 
   function revokePreview(kind: DocumentKind) {
     const existing = previewUrlsRef.current[kind];
@@ -151,15 +229,9 @@ export function NewHire() {
     }
   }
 
-  // Scans can finish in the same tick: keep the ref current so the next one builds on this one.
-  function commitSlots(next: Record<DocumentKind, SlotState>) {
-    slotsRef.current = next;
-    setSlots(next);
-  }
-
   async function runScan(kind: DocumentKind, file: File, keepPreview: boolean) {
     setSubmitError('');
-    const priorScanId = slots[kind].scan?.scanId;
+    const prior = slotsRef.current[kind];
     let previewUrl = previewUrlsRef.current[kind];
     if (!keepPreview || !previewUrl) {
       revokePreview(kind);
@@ -167,65 +239,24 @@ export function NewHire() {
       previewUrlsRef.current[kind] = previewUrl;
     }
 
-    commitSlots({
-      ...slotsRef.current,
-      [kind]: {
-        file,
-        previewUrl,
-        status: 'uploading',
-        scan: null,
-        error: null,
-      },
-    });
+    const reading: SlotState = { file, previewUrl, status: 'uploading', scan: null, error: null };
+    commitSlot(kind, reading);
+    // Another image took this document's place while this one was being read.
+    const superseded = () => slotsRef.current[kind] !== reading;
 
-    if (priorScanId) {
-      void discardScan(priorScanId);
-    }
+    if (prior.status !== 'expired') void discardScan(prior.scan?.scanId);
 
-    const form = new FormData();
-    form.append('kind', kind);
-    form.append('image', file);
+    const body = new FormData();
+    body.append('kind', kind);
+    body.append('image', file);
 
     try {
-      const res = await api<ScanResult>('hr/scans', form);
-      const nextScan = res.data;
-      const nextSlots: Record<DocumentKind, SlotState> = {
-        ...slotsRef.current,
-        [kind]: {
-          ...slotsRef.current[kind],
-          file,
-          previewUrl,
-          status: 'ready',
-          scan: nextScan,
-          error: null,
-        },
-      };
-      commitSlots(nextSlots);
-      const nextReconciled = reconcileSuggestions(
-        {
-          values: valuesRef.current,
-          touched: touchedRef.current,
-          resolved: resolvedRef.current,
-        },
-        {
-          nationalId: nextSlots.nationalId.scan ?? undefined,
-          nationalIdBack: nextSlots.nationalIdBack.scan ?? undefined,
-          birthCertificate: nextSlots.birthCertificate.scan ?? undefined,
-        },
-      );
-      valuesRef.current = nextReconciled.values;
-      setValues(nextReconciled.values);
+      const { data: scan } = await api<ScanResult>('hr/scans', body);
+      if (superseded()) return void discardScan(scan.scanId);
+      commitSlot(kind, { ...reading, status: 'ready', scan });
     } catch (err) {
-      const errorKind = mapScanError(err);
-      commitSlots({
-        ...slotsRef.current,
-        [kind]: {
-          ...slotsRef.current[kind],
-          status: 'error',
-          scan: null,
-          error: errorKind,
-        },
-      });
+      if (!superseded())
+        commitSlot(kind, { ...reading, status: 'error', error: mapScanError(err) });
     }
   }
 
@@ -239,55 +270,47 @@ export function NewHire() {
   }
 
   function handleRemove(kind: DocumentKind) {
-    const scanId = slots[kind].scan?.scanId;
+    const { scan, status } = slotsRef.current[kind];
     revokePreview(kind);
-    setSlots((prev) => ({ ...prev, [kind]: emptySlot }));
-    void discardScan(scanId);
+    commitSlot(kind, emptySlot);
+    if (status !== 'expired') void discardScan(scan?.scanId);
   }
 
   function updateField(field: keyof HireDraft, raw: string) {
     setSubmitError('');
-    const next = editField(
-      { values: valuesRef.current, touched: touchedRef.current, resolved: resolvedRef.current },
-      field,
-      raw,
-      reconciled.conflicts[field as IdentityField],
+    commitForm(
+      editField(formRef.current, field, raw, reconciled.conflicts[field as IdentityField]),
     );
-    valuesRef.current = next.values;
-    touchedRef.current = next.touched;
-    resolvedRef.current = next.resolved;
-    setValues(next.values);
-    setTouched(next.touched);
-    setResolved(next.resolved);
   }
 
   function resolveConflict(conflict: FieldConflict, value: string) {
     setSubmitError('');
-    const next = chooseConflictValue(
-      { values: valuesRef.current, resolved: resolvedRef.current },
-      conflict,
-      value,
-    );
-    valuesRef.current = next.values;
-    resolvedRef.current = next.resolved;
-    setValues(next.values);
-    setResolved(next.resolved);
+    commitForm(chooseConflictValue(formRef.current, conflict, value));
   }
 
   async function handleCancel() {
-    await Promise.allSettled(activeScanIds.map((id) => discardScan(id)));
+    await Promise.allSettled(liveScanIds(slotsRef.current).map((id) => discardScan(id)));
     revokeAllPreviews();
     router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submittingRef.current || !validation.valid || uploadingCount > 0) return;
+    if (submittingRef.current || uploadingCount > 0) return;
+    const first = hireFields.find((field) => problems[field]);
+    if (first) {
+      setChecked(true);
+      showField(first);
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
+    setChecked(false);
     setSubmitError('');
+    setRefused(null);
 
-    const signature = hirePayloadSignature(values, activeScanIds);
+    const scanIds = liveScanIds(slots);
+    const signature = hirePayloadSignature(values, scanIds);
     const { key } = nextIdempotencyKey(
       idemRef.current.key,
       idemRef.current.signature,
@@ -297,7 +320,7 @@ export function NewHire() {
     idemRef.current = { key, signature };
 
     const payload: Hire = {
-      scanIds: activeScanIds,
+      scanIds,
       confirmed: true,
       fullName: values.fullName.trim(),
       nationalId: normalizeDigits(values.nationalId.trim()),
@@ -316,14 +339,30 @@ export function NewHire() {
       try {
         window.sessionStorage.setItem(
           'cottonil-created-employee',
-          JSON.stringify({ code: res.data.code, fullName: res.data.fullName }),
+          JSON.stringify({
+            id: res.data.id,
+            code: res.data.code,
+            fullName: res.data.fullName,
+          }),
         );
       } catch {
         // Ignore storage errors
       }
       router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'KEY_REUSED') {
+      // On phones the message is on the form tab, wherever HR went while it was saving.
+      setMobileTab('form');
+      const refusal = err instanceof ApiError ? refusals[err.code ?? ''] : undefined;
+      if (refusal) {
+        const { field, code } = refusal;
+        if (field === 'departmentId') {
+          // Hidden (or gone) since it was chosen: HR picks another shown department.
+          setDepartment(null);
+          updateField('departmentId', '');
+        }
+        setRefused({ field, code, value: field === 'departmentId' ? '' : values[field] });
+        showField(field);
+      } else if (err instanceof ApiError && err.code === 'KEY_REUSED') {
         idemRef.current = { key: null, signature: null };
         setSubmitError(
           t(
@@ -331,38 +370,15 @@ export function NewHire() {
             'تم استخدام مفتاح الإرسال مع بيانات مختلفة. يرجى الضغط على تأكيد التعيين مرة أخرى.',
           ),
         );
-      } else if (
-        err instanceof ApiError &&
-        (err.code === 'DEPARTMENT_HIDDEN' || err.code === 'DEPARTMENT_NOT_FOUND')
-      ) {
-        // Hidden (or gone) since it was chosen: HR picks another shown department.
-        setDepartment(null);
-        updateField('departmentId', '');
-        setSubmitError(
-          t(
-            'This department is no longer available. Choose another department.',
-            'هذا القسم لم يعد متاحاً. اختر قسماً آخر.',
-          ),
-        );
-      } else if (err instanceof ApiError && (err.code === 'DUPLICATE_ID' || err.status === 409)) {
-        setSubmitError(
-          t(
-            'An employee with this national ID already exists.',
-            'يوجد موظف مسجّل بهذا الرقم القومي بالفعل.',
-          ),
-        );
       } else if (err instanceof ApiError && (err.status === 404 || err.code === 'NOT_FOUND')) {
-        setSlots((prev) => ({
-          nationalId: prev.nationalId.scan
-            ? { ...prev.nationalId, status: 'expired', scan: null, error: 'expired' }
-            : prev.nationalId,
-          nationalIdBack: prev.nationalIdBack.scan
-            ? { ...prev.nationalIdBack, status: 'expired', scan: null, error: 'expired' }
-            : prev.nationalIdBack,
-          birthCertificate: prev.birthCertificate.scan
-            ? { ...prev.birthCertificate, status: 'expired', scan: null, error: 'expired' }
-            : prev.birthCertificate,
-        }));
+        // The references are gone but the readings stand: HR may confirm the values as they are.
+        const expire = (slot: SlotState): SlotState =>
+          slot.scan ? { ...slot, status: 'expired', error: 'expired' } : slot;
+        commitSlots({
+          nationalId: expire(slotsRef.current.nationalId),
+          nationalIdBack: expire(slotsRef.current.nationalIdBack),
+          birthCertificate: expire(slotsRef.current.birthCertificate),
+        });
         setSubmitError(
           t(
             'A scan reference expired. You can re-scan or confirm with your verified values.',
@@ -387,6 +403,43 @@ export function NewHire() {
     }
   }
 
+  /** The lines under a field, most pressing first. */
+  function notesFor(field: HireFormField): Note[] {
+    const notes: Omit<Note, 'id'>[] = [];
+    const value = field === 'confirmed' ? '' : values[field];
+    const refusal = refused?.field === field && refused.value === value ? refused.code : undefined;
+    const code = refusal ?? (checked ? problems[field] : undefined);
+    if (code) notes.push({ kind: 'problem', text: problem(field, code, value) });
+    if (field === 'birthDate') {
+      const inId = otherBirthDateInId(values.nationalId, values.birthDate);
+      if (inId) notes.push({ kind: 'warning', text: idBirthDate(inId) });
+    }
+    if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
+      const kinds = readFrom(form, field, scans);
+      if (kinds.length) notes.push({ kind: 'read', text: readFromDocs(kinds) });
+      const other = readOtherwise(form, field, scans);
+      if (other) notes.push({ kind: 'differs', text: readOtherwiseBy(other.kinds, other.value) });
+    }
+    return notes.map((note) => ({ ...note, id: `${fieldIds[field]}-${note.kind}` }));
+  }
+
+  /** A field's lines, and what its control needs to announce them. */
+  function noted(field: HireFormField) {
+    const notes = notesFor(field);
+    return {
+      invalid: notes.some((note) => note.kind === 'problem'),
+      describedBy: notes.map((note) => note.id).join(' ') || undefined,
+      lines: notes.map((note) => (
+        <p key={note.id} id={note.id} className="nhNote" data-kind={note.kind}>
+          {note.kind === 'read' || note.kind === 'differs' ? (
+            <Icon name="idCard" size={14} />
+          ) : null}
+          <span>{note.text}</span>
+        </p>
+      )),
+    };
+  }
+
   function renderIdentityBadge(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (conflict) {
@@ -408,12 +461,17 @@ export function NewHire() {
     const ltr = field !== 'fullName';
 
     return (
-      <div className="nhConflictBox" role="status">
+      <div className="nhConflictBox" role="status" data-resolved={conflict.resolved || undefined}>
         <span>
-          {t(
-            'The scanned documents disagree. Choose a source or edit manually:',
-            'المستندات الممسوحة غير متطابقة. اختر القيمة الصحيحة أو عدّلها يدوياً:',
-          )}
+          {conflict.resolved
+            ? t(
+                'Settled. You can still use the value from another document:',
+                'تم الحسم. ما زال بإمكانك استخدام القيمة من مستند آخر:',
+              )
+            : t(
+                'The scanned documents disagree. Choose a source or edit manually:',
+                'المستندات الممسوحة غير متطابقة. اختر القيمة الصحيحة أو عدّلها يدوياً:',
+              )}
         </span>
         <div className="nhPickRow">
           {conflictChoices(conflict, values[field]).map(({ kind, value, selected }) => (
@@ -433,11 +491,21 @@ export function NewHire() {
     );
   }
 
+  const notes = {
+    fullName: noted('fullName'),
+    nationalId: noted('nationalId'),
+    birthDate: noted('birthDate'),
+    departmentId: noted('departmentId'),
+    jobTitle: noted('jobTitle'),
+    startDate: noted('startDate'),
+    confirmed: noted('confirmed'),
+  };
+
   return (
     <>
       <div className="flex head">
         <div className="grow">
-          <h1>{t('Register new hire', 'تسجيل موظف جديد')}</h1>
+          <h1>{t('Register new hire', 'تعيين موظف جديد')}</h1>
           <p>
             {t(
               'Scan identity documents locally, resolve any discrepancy, and confirm the employee record.',
@@ -523,12 +591,15 @@ export function NewHire() {
               <input
                 id="nh-fullName"
                 name="fullName"
-                maxLength={150}
+                maxLength={hireNameMax}
                 placeholder={t('Youssef Mahmoud Hassan', 'يوسف محمود حسن')}
                 required
+                aria-invalid={notes.fullName.invalid || undefined}
+                aria-describedby={notes.fullName.describedBy}
                 value={values.fullName}
                 onChange={(e) => updateField('fullName', e.target.value)}
               />
+              {notes.fullName.lines}
               {renderConflictBox('fullName')}
             </div>
 
@@ -556,9 +627,12 @@ export function NewHire() {
                 placeholder="29806140104521"
                 dir="ltr"
                 required
+                aria-invalid={notes.nationalId.invalid || undefined}
+                aria-describedby={notes.nationalId.describedBy}
                 value={values.nationalId}
                 onChange={(e) => updateField('nationalId', e.target.value)}
               />
+              {notes.nationalId.lines}
               {renderConflictBox('nationalId')}
             </div>
 
@@ -584,9 +658,13 @@ export function NewHire() {
                 name="birthDate"
                 placeholder="1998-06-14"
                 required
+                max={isoDay(today)}
+                ariaInvalid={notes.birthDate.invalid}
+                ariaDescribedBy={notes.birthDate.describedBy}
                 value={values.birthDate}
                 onChange={(next) => updateField('birthDate', next)}
               />
+              {notes.birthDate.lines}
               {renderConflictBox('birthDate')}
             </div>
           </div>
@@ -594,7 +672,7 @@ export function NewHire() {
           <div className="nhDivider">{t('Employment details', 'بيانات التعيين')}</div>
 
           <div className="nhGrid">
-            <div className="nhField">
+            <div className="nhField" data-invalid={notes.departmentId.invalid || undefined}>
               <label htmlFor="nh-department">
                 <span>
                   {fields.department}
@@ -613,6 +691,7 @@ export function NewHire() {
                   updateField('departmentId', next.id);
                 }}
                 ariaLabel={fields.department}
+                ariaDescribedBy={notes.departmentId.describedBy}
                 placeholder={t('Choose a department', 'اختر القسم')}
                 searchPlaceholder={t('Search departments, like Sewing', 'ابحث عن قسم، مثل الخياطة')}
                 copy={{
@@ -625,13 +704,14 @@ export function NewHire() {
                         'HR adds departments on the Departments screen. ',
                         'تضيف الموارد البشرية الأقسام من شاشة الأقسام. ',
                       )}
-                      <Link href={'/' + (ar ? 'ar' : 'en') + '/hr/departments'}>
+                      <Link className="nhLink" href={'/' + (ar ? 'ar' : 'en') + '/hr/departments'}>
                         {t('Open Departments', 'فتح الأقسام')}
                       </Link>
                     </>
                   ),
                 }}
               />
+              {notes.departmentId.lines}
             </div>
 
             <div className="nhField">
@@ -646,12 +726,15 @@ export function NewHire() {
               <input
                 id="nh-jobTitle"
                 name="jobTitle"
-                maxLength={100}
+                maxLength={hireJobTitleMax}
                 placeholder={t('Machine Operator', 'مشغل ماكينة')}
                 required
+                aria-invalid={notes.jobTitle.invalid || undefined}
+                aria-describedby={notes.jobTitle.describedBy}
                 value={values.jobTitle}
                 onChange={(e) => updateField('jobTitle', e.target.value)}
               />
+              {notes.jobTitle.lines}
             </div>
 
             <div className="nhField nhSpan2">
@@ -668,38 +751,55 @@ export function NewHire() {
                 name="startDate"
                 placeholder="2026-12-20"
                 required
+                max={isoDay(latestStart(today))}
+                ariaInvalid={notes.startDate.invalid}
+                ariaDescribedBy={notes.startDate.describedBy}
                 value={values.startDate}
                 onChange={(next) => updateField('startDate', next)}
               />
+              {notes.startDate.lines}
             </div>
           </div>
 
-          {submitError && (
-            <div role="alert" className="nhAlert">
-              {submitError}
-            </div>
-          )}
-
           <div className="nhConfirmBar">
-            <label className="nhCheck" htmlFor="nh-confirm">
-              <Checkbox id="nh-confirm" checked={confirmed} onCheckedChange={setConfirmed} />
-              <span>
-                {t(
-                  'I verified the identity fields and discard temporary scans on save.',
-                  'أؤكد مراجعة بيانات الهوية وحذف صور المسح المؤقتة عند الحفظ.',
-                )}
-              </span>
-            </label>
+            {/* In the bar, so it is on screen beside the button that was pressed. */}
+            {submitError && (
+              <div role="alert" className="nhAlert">
+                {submitError}
+              </div>
+            )}
+            <div className="nhVerify">
+              <label className="nhCheck" htmlFor="nh-confirm">
+                <Checkbox
+                  id="nh-confirm"
+                  checked={form.confirmed}
+                  ariaInvalid={notes.confirmed.invalid}
+                  ariaDescribedBy={notes.confirmed.describedBy}
+                  onCheckedChange={(next) => commitForm(confirmHire(formRef.current, next))}
+                />
+                <span>
+                  {t(
+                    'I verified the identity fields and discard temporary scans on save.',
+                    'أؤكد مراجعة بيانات الهوية وحذف صور المسح المؤقتة عند الحفظ.',
+                  )}
+                </span>
+              </label>
+              {notes.confirmed.lines}
+              {uploadingCount > 0 ? (
+                <p role="status" className="nhNote">
+                  {t(
+                    'Reading a document. You can confirm once it finishes.',
+                    'جار قراءة مستند. يمكنك التأكيد بعد انتهائه.',
+                  )}
+                </p>
+              ) : null}
+            </div>
 
             <div className="nhActions">
               <button type="button" onClick={() => void handleCancel()} disabled={submitting}>
                 {t('Cancel', 'إلغاء')}
               </button>
-              <button
-                type="submit"
-                className="primary"
-                disabled={!validation.valid || submitting || uploadingCount > 0}
-              >
+              <button type="submit" className="primary" disabled={submitting || uploadingCount > 0}>
                 {submitting ? t('Saving…', 'جار الحفظ…') : t('Confirm hire', 'تأكيد التعيين')}
               </button>
             </div>

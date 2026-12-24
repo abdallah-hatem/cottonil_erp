@@ -164,6 +164,8 @@ export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> 
   net: Piastres;
 }
 
+export * from './cairo-day';
+export * from './egyptian-id';
 export * from './employee-search';
 export * from './money';
 export * from './new-hire';
