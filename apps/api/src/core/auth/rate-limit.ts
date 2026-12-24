@@ -8,8 +8,9 @@ import type { ThrottlerOptions } from '@nestjs/throttler';
  *
  * - `account`: sign-in attempts on one account, by the email typed, whatever address they come
  *   from. A caller cannot buy new attempts by changing its address.
- * - `address`: a signed-out caller, per route. A ceiling against trying many accounts.
- * - `user`: a signed-in person, per route.
+ * - `address`: sign-ins from one address. A ceiling against trying many accounts.
+ * - `user`: a signed-in person, per route. A renewal, a sign-out or a session that ran out counts by
+ *   its cookie instead; a request with no cookie is refused at once and is not counted.
  */
 export const rateLimits = { account: 10, address: 200, user: 120 } as const;
 const ttl = 60_000;
@@ -25,6 +26,10 @@ export const rateLimitCounters: ThrottlerOptions[] = [
 export const accountLimitKey = Symbol('account-limit');
 /** Also counts the route's requests by the account (`email` in the body) they are about. */
 export const LimitPerAccount = () => SetMetadata(accountLimitKey, true);
+
+export const sessionLimitKey = Symbol('session-limit');
+/** Marks a public route that is about a session the caller has: never counted by address. */
+export const LimitPerSession = () => SetMetadata(sessionLimitKey, true);
 
 /** The account an email names, as sign-in looks it up. */
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();

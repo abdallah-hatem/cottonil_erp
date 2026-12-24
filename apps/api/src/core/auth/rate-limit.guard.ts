@@ -11,7 +11,13 @@ import {
 } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
-import { ACCOUNT_LIMIT, accountLimitKey, normalizeEmail, rateLimits } from './rate-limit';
+import {
+  ACCOUNT_LIMIT,
+  accountLimitKey,
+  normalizeEmail,
+  rateLimits,
+  sessionLimitKey,
+} from './rate-limit';
 import { liveSession, routeAccess, type AuthRequest } from './session.guard';
 
 /**
@@ -37,10 +43,19 @@ export class RateLimitGuard extends ThrottlerGuard {
       const email = this.accountOf(context, request);
       return email === null || super.handleRequest({ ...props, getTracker: () => email });
     }
-    const userId = await this.userId(context, request);
-    const limit = userId ? rateLimits.user : rateLimits.address;
-    const tracker = userId ? 'user:' + userId : 'address:' + (await this.getTracker(request));
-    return super.handleRequest({ ...props, limit, getTracker: () => tracker });
+    if (!this.needsSession(context)) {
+      const address = 'address:' + (await this.getTracker(request));
+      return super.handleRequest({
+        ...props,
+        limit: rateLimits.address,
+        getTracker: () => address,
+      });
+    }
+    const caller = await this.callerOf(context, request);
+    return (
+      caller === null ||
+      super.handleRequest({ ...props, limit: rateLimits.user, getTracker: () => caller })
+    );
   }
 
   /** The account a sign-in is about; null on other routes and when no email was sent (a 400). */
@@ -48,6 +63,28 @@ export class RateLimitGuard extends ThrottlerGuard {
     const limited = this.reflector.get<boolean | undefined>(accountLimitKey, context.getHandler());
     const email = (request.body as { email?: unknown } | undefined)?.email;
     return limited && typeof email === 'string' ? normalizeEmail(email) : null;
+  }
+
+  /** Whether the route is about a session the caller already has: all but sign-in. */
+  private needsSession(context: ExecutionContext): boolean {
+    return (
+      routeAccess(this.reflector, context) !== 'public' ||
+      this.reflector.get<boolean | undefined>(sessionLimitKey, context.getHandler()) === true
+    );
+  }
+
+  /**
+   * Who a session's request counts against: the person, else the cookie it carries. Null without a
+   * cookie. It is answered with no lookup, and counting it by address would let one caller keep
+   * everyone at that address from renewing, signing out or reaching the sign-in form.
+   */
+  private async callerOf(context: ExecutionContext, request: AuthRequest): Promise<string | null> {
+    const userId = await this.userId(context, request);
+    if (userId) return 'user:' + userId;
+    const cookies = (request.cookies ?? {}) as Record<string, unknown>;
+    const token = cookies.cottonil_refresh ?? cookies.cottonil_access;
+    // The storage key is a hash of this, so the token itself is never kept.
+    return typeof token === 'string' && token ? 'session:' + token : null;
   }
 
   /** Who is signed in, or null for a public route and for a caller with no live session. */

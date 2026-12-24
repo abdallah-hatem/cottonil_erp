@@ -4,7 +4,7 @@ import type { Session } from '@cottonil/shared';
 import { AuthService, ACCESS_MS, REFRESH_MS } from './auth.service';
 import { Actor, Authenticated, Public } from './session.guard';
 import { LoginDto } from './login.dto';
-import { LimitPerAccount } from './rate-limit';
+import { LimitPerAccount, LimitPerSession } from './rate-limit';
 
 function sessionCookies(res: Response, tokens?: { access: string; refresh: string }) {
   const options = {
@@ -39,6 +39,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimitPerSession()
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -55,6 +56,7 @@ export class AuthController {
 
   // Access may have expired. The cookies themselves identify the session to end.
   @Public()
+  @LimitPerSession()
   @Post('logout')
   @HttpCode(200)
   logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {

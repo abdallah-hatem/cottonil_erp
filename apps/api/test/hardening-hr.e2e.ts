@@ -221,6 +221,54 @@ describe('request limits', () => {
     }
   });
 
+  test('junk requests without a session never stop others renewing, signing out or reaching sign-in', async () => {
+    const colleague = await person();
+    const own = await start();
+    try {
+      const agent = request.agent(own.getHttpServer());
+      await agent.post(login).send({ email: colleague.email, password }).expect(200);
+      const junk = (path: string) =>
+        path === '/auth/me'
+          ? request(own.getHttpServer()).get(route + path)
+          : request(own.getHttpServer()).post(route + path);
+      for (const [path, answer] of [
+        ['/auth/me', 401],
+        ['/auth/refresh', 401],
+        ['/auth/logout', 200],
+      ] as const)
+        for (let n = 1; n <= 201; n++) await junk(path).expect(answer);
+      await agent.post(route + '/auth/refresh').expect(200);
+      await agent.post(route + '/auth/logout').expect(200);
+    } finally {
+      await own.close();
+    }
+  });
+
+  test('one dead session cookie is still limited', async () => {
+    const dead = () =>
+      request(app.getHttpServer())
+        .post(route + '/auth/refresh')
+        .set('Cookie', `cottonil_refresh=${cookie}`);
+    const cookie = randomUUID();
+    for (let n = 1; n <= 120; n++) await dead().expect(401);
+    await dead().expect(429);
+  });
+
+  test('a session cookie does not lift the address limit on sign-in', async () => {
+    const own = await start();
+    try {
+      const attempt = (n: number) =>
+        request(own.getHttpServer())
+          .post(login)
+          .set('Cookie', `cottonil_refresh=${n}`)
+          .send({ email: email() });
+      for (let n = 1; n <= 200; n++) await attempt(n).expect(400);
+      await attempt(201).expect(429);
+    } finally {
+      await own.close();
+    }
+  });
+
   test('a signed-in person has 120 requests a minute on a route; a colleague at the same address is not limited', async () => {
     const [busy, colleague] = [await person(), await person()];
     const me = route + '/auth/me';
