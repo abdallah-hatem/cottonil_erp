@@ -41,7 +41,7 @@ function Banner() {
   if (!created) return null;
   // The name keeps its own direction, so "Jr." never loses its full stop to the Arabic around it.
   const name = <bdi className="words">{created.fullName}</bdi>;
-  const code = <bdi className="words">{created.code}</bdi>;
+  const code = <bdi className="code">{created.code}</bdi>;
   return (
     <div role="status" className="bannerOk flex">
       <span className="grow">

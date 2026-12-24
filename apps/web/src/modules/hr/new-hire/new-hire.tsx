@@ -424,6 +424,8 @@ export function NewHire() {
     const notes = notesFor(field);
     return {
       invalid: notes.some((note) => note.kind === 'problem'),
+      // Nothing under the field says otherwise, so "Sources agree" may stand above it.
+      agreed: notes.every((note) => note.kind === 'read'),
       describedBy: notes.map((note) => note.id).join(' ') || undefined,
       lines: notes.map((note) => (
         <p key={note.id} id={note.id} className="nhNote" data-kind={note.kind}>
@@ -445,7 +447,7 @@ export function NewHire() {
         <span className="nhBadge warn">{t('Conflict', 'تعارض')}</span>
       );
     }
-    if (reconciled.matched[field]) {
+    if (reconciled.matched[field] && notes[field].agreed) {
       return <span className="nhBadge ok">{t('Sources agree', 'المصادر متطابقة')}</span>;
     }
     return null;

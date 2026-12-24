@@ -977,6 +977,16 @@ article.card {
   text-decoration: underline;
 }
 
+/* The name's link opens the card, so the card takes its ring; round the name it cut the job title. */
+.cardName:focus-visible {
+  outline: none;
+}
+
+.card:has(.cardName:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .cardView {
   position: relative;
   z-index: 1;
@@ -1266,6 +1276,10 @@ article.card {
   overflow-wrap: anywhere;
 }
 
+.bannerOk .code {
+  white-space: nowrap;
+}
+
 .bannerLink {
   display: inline-flex;
   align-items: center;
@@ -1511,6 +1525,12 @@ article.card {
   border-color: var(--border);
 }
 
+/* The usual hover fill is this box's own colour. */
+.nhConflictBox .nhPick:not(.selected):hover {
+  background: var(--surface);
+  border-color: var(--primary-ink);
+}
+
 .nhLink {
   color: var(--primary-ink);
   font-weight: 700;
@@ -1524,8 +1544,9 @@ article.card {
   flex: 1 1 280px;
 }
 
-/* In a field's column, growing would push the date away from its label. */
-.nhField .dpWrap {
+/* In a field's column, growing would stretch the control when its neighbour has a line under it. */
+.nhField .dpWrap,
+.nhField .epTrigger {
   flex: none;
 }
 
@@ -1589,9 +1610,11 @@ article.card {
   font-variant-numeric: normal;
 }
 
+/* On one line, so HR compares whole numbers. */
 .nhPick bdi[dir='ltr'] {
   font-family: var(--font-mono), var(--font-arabic), monospace;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .nhPickSource {
@@ -2003,8 +2026,19 @@ article.card {
   /* 44 px a day. */
   .dpPop {
     width: min(338px, calc(100vw - 2rem));
+    max-height: calc(100dvh - 24px);
   }
-  .calWeekday,
+  /* A whole month rarely fits above or below its field on a phone: it opens mid-screen instead. */
+  [data-radix-popper-content-wrapper]:has(> .dpPop) {
+    inset: 0 !important;
+    transform: none !important;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+  [data-radix-popper-content-wrapper] > .dpPop {
+    pointer-events: auto;
+  }
   .calDayCell,
   .calDayBtn {
     height: 44px;
@@ -2022,6 +2056,14 @@ article.card {
   .calDropdowns .choice {
     gap: 4px;
     padding-inline: 6px;
+  }
+  /* Seven Arabic day names on one line, with a gap between them. */
+  .calWeekday {
+    font-size: 11px;
+  }
+  /* The last button is against the card's edge, which would cut an outer ring. */
+  .pgBtn:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -2066,6 +2108,15 @@ article.card {
   }
   .signin > .box {
     padding: 18px;
+  }
+  /* The message gets the width; the way to the record goes under it. */
+  .bannerOk {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .bannerOk > .bannerLink {
+    grid-row: 2;
   }
 }
 
@@ -3414,6 +3465,11 @@ article.card {
   .lmTable td.lmExtra ~ td.lmExtra {
     order: 4;
     margin-inline-start: auto;
+  }
+  /* As tall as a loaded row, so the page does not jump. */
+  .lmSkeletonRow {
+    min-height: 110px;
+    align-content: center;
   }
   .lmSkeletonRow td.lmExtra,
   .lmSkeletonRow td.lmStatus {

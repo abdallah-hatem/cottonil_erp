@@ -125,6 +125,7 @@ function Filter({
       <DatePicker
         ariaLabel={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
         placeholder="2025-01-01"
+        ariaInvalid={wrong.includes(index)}
         value={values[index]}
         onChange={(next) =>
           update({ ...item, values: values.map((v, i) => (i === index ? next : v)) })
