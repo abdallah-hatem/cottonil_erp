@@ -1,7 +1,16 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { submitSignIn } from './support/sign-in';
 import { chooseDepartment, departmentId } from './support/departments';
+import {
+  refusal,
+  routeScanDeletes,
+  scanRead,
+  syntheticDocumentPng,
+  upload,
+  uploadedKind,
+  type Kind,
+} from './support/scans';
 
 async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await page.goto('/' + locale + '/hr/employees');
@@ -18,83 +27,13 @@ async function signIn(page: Page, locale: 'en' | 'ar' = 'en') {
   await expect(page.locator('section[aria-busy=false]')).toBeVisible();
 }
 
-async function syntheticDocumentPng(page: Page, lines: string[]): Promise<Buffer> {
-  const dataUrl = await page.evaluate((textLines) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1300;
-    canvas.height = 95 * textLines.length + 60;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#000000';
-    ctx.font = '60px Arial, sans-serif';
-    textLines.forEach((line, i) => ctx.fillText(line, 60, 90 + i * 95));
-    return canvas.toDataURL('image/png');
-  }, lines);
-  return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
-}
-
-type Kind = 'nationalId' | 'nationalIdBack' | 'birthCertificate';
-type Read = { fullName?: string | null; nationalId?: string | null; birthDate?: string | null };
-
-/** The `kind` form field of a routed scan upload. */
-function uploadedKind(route: Route): Kind {
-  const body = route.request().postData() ?? '';
-  return (/name="kind"\r\n\r\n(\w+)/.exec(body)?.[1] ?? 'nationalId') as Kind;
-}
-
-function scanRead(kind: Kind, read: Read) {
-  return {
-    status: 201,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      success: true,
-      statusCode: 201,
-      message: 'OK',
-      timestamp: new Date().toISOString(),
-      data: {
-        scanId: randomUUID(),
-        kind,
-        expiresAt: new Date(Date.now() + 900000).toISOString(),
-        fields: (['fullName', 'nationalId', 'birthDate'] as const).map((field) => ({
-          field,
-          value: read[field] ?? null,
-          needsReview: true,
-        })),
-      },
-    }),
-  };
-}
-
-const unreadable = {
-  status: 422,
-  contentType: 'application/json',
-  body: JSON.stringify({
-    success: false,
-    statusCode: 422,
-    error: 'UNREADABLE_IMAGE',
-    message: 'UNREADABLE_IMAGE',
-    timestamp: new Date().toISOString(),
-  }),
-};
-
-/** Replacing an image discards its earlier scan; answer those deletes without the API. */
-async function routeScanDeletes(page: Page) {
-  await page.route('**/api/v1/hr/scans/*', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, statusCode: 200, data: { removed: true } }),
-    }),
-  );
-}
-
-async function upload(page: Page, name: string) {
-  await page.locator('input[type=file]').setInputFiles({
-    name,
-    mimeType: 'image/png',
-    buffer: await syntheticDocumentPng(page, ['Sample']),
+/** Counts the hires the page sends, to show that a refused Confirm sends none. */
+function countHires(page: Page): () => number {
+  let sent = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/hr/employees')) sent += 1;
   });
+  return () => sent;
 }
 
 // Synthetic IDs only, each built with the 14th-digit check.
@@ -161,6 +100,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
 }, info) => {
   await signIn(page, 'en');
   await page.goto('/en/hr/employees/new');
+  const hires = countHires(page);
 
   let idCalls = 0;
   await page.route('**/api/v1/hr/scans', async (route) => {
@@ -240,13 +180,22 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   await page.getByLabel('Job title').fill('Line Supervisor');
   await page.getByLabel('Start date').fill('2027-01-02');
   await page.getByRole('checkbox').check();
-  await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeDisabled();
+  // Confirm names the open conflict under each field, goes to the first one and sends nothing.
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.locator('#nh-fullName-problem')).toContainText(
+    'Choose which document is right',
+  );
+  await expect(page.locator('#nh-birthDate-problem')).toContainText(
+    'Choose which document is right',
+  );
+  await expect(page.getByLabel('Full name')).toBeFocused();
+  expect(hires()).toBe(0);
   await page.screenshot({ path: info.outputPath('new-hire-conflict.jpg'), fullPage: true });
 
   // Resolve fullName manually and birthDate via source chip
   await page.getByLabel('Full name').fill('Karim Adel Manual Edit');
   await page.getByRole('button', { name: /Birth certificate:.*1995-11-08/ }).click();
-  await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeEnabled();
+  await expect(page.locator('main [data-kind="problem"]')).toHaveCount(0);
 
   // Replace National ID image — manual fullName edit must be preserved
   await page.getByRole('tab', { name: /ID card · front/ }).click();
@@ -258,7 +207,10 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   await expect(page.getByLabel('Full name')).toHaveValue('Karim Adel Manual Edit');
   // The new image reads a name and a birth date HR has not seen: both resolved conflicts reopen.
   await expect(page.getByText('2 conflicts to resolve')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.locator('#nh-fullName-problem')).toBeVisible();
+  await expect(page.getByLabel('Full name')).toBeFocused();
+  expect(hires()).toBe(0);
 });
 
 test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplicate non-disclosure, key rotation and 401 refresh', async ({
@@ -400,7 +352,8 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
 
   // Re-confirm after expired scan cleared scanIds -> key rotates -> hits REAL 409 DUPLICATE_ID with zero disclosure
   await page.getByRole('button', { name: 'Confirm hire' }).click();
-  await expect(page.locator('main [role="alert"]').last()).toContainText(/already exists/i);
+  await expect(page.locator('#nh-nationalId-problem')).toContainText(/already exists/i);
+  await expect(page.getByLabel('National ID (14 digits)')).toBeFocused();
   await expect(page.locator('body')).not.toContainText('Mostafa Kamal Zaki');
   await expect(page.locator('body')).not.toContainText('Finance');
   const keyOnDuplicate = keys[keys.length - 1];
@@ -487,23 +440,31 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
   page,
 }, info) => {
   await signIn(page, 'ar');
-  await page.getByRole('link', { name: 'إضافة موظف' }).click();
-  await expect(page.getByRole('heading', { name: 'تسجيل موظف جديد', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'تعيين موظف جديد' }).click();
+  await expect(page.getByRole('heading', { name: 'تعيين موظف جديد', level: 1 })).toBeVisible();
 
   // Switch to Employee record tab on phone
   await page.getByRole('tab', { name: /بيانات الموظف/ }).click();
   const submitBtn = page.getByRole('button', { name: 'تأكيد التعيين' });
-  await expect(submitBtn).toBeDisabled();
+  const hires = countHires(page);
+  await submitBtn.click();
+  await expect(page.locator('#nh-fullName-problem')).toHaveText('أدخل الاسم الكامل.');
+  await expect(page.getByLabel('الاسم الكامل')).toBeFocused();
 
   await page.getByLabel('الاسم الكامل').fill('مريم طارق عبد الرحمن');
   await page.getByLabel('الرقم القومي (14 رقم)').fill('٩٤٠٠٠٠٠٠٠٠٤٠٠٤');
   await page.getByLabel('تاريخ الميلاد').fill('2001-08-22');
   await chooseDepartment(page, 'الجودة', true);
   await page.getByLabel('المسمى الوظيفي').fill('مراقب جودة');
-  await expect(submitBtn).toBeDisabled();
+  await submitBtn.click();
+  await expect(page.locator('#nh-startDate-problem')).toHaveText('أدخل تاريخ التعيين.');
+  await expect(page.getByLabel('تاريخ التعيين')).toBeFocused();
 
   await page.getByLabel('تاريخ التعيين').fill('2026-12-21');
-  await expect(submitBtn).toBeDisabled();
+  await submitBtn.click();
+  await expect(page.locator('#nh-confirm-problem')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toBeFocused();
+  expect(hires()).toBe(0);
 
   // Switch back to Documents tab, toggle EN and back to AR — edits must survive
   await page.getByRole('tab', { name: /المستندات/ }).click();
@@ -518,7 +479,7 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
   // The chosen department survives the switch and reads in Arabic again (§4).
   await expect(page.getByRole('button', { name: 'القسم: الجودة' })).toBeVisible();
   await page.getByRole('checkbox').check();
-  await expect(submitBtn).toBeEnabled();
+  await expect(page.locator('main [data-kind="problem"]')).toHaveCount(0);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
@@ -607,7 +568,10 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   await page.getByLabel('Job title').fill('Inspector');
   await page.getByLabel('Start date').fill('2027-01-04');
   await page.getByRole('checkbox').check();
-  await expect(page.getByRole('button', { name: 'Confirm hire' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Confirm hire' }).click();
+  await expect(page.locator('#nh-nationalId-problem')).toBeVisible();
+  await expect(page.getByLabel('National ID (14 digits)')).toBeFocused();
+  expect(hired).toBeUndefined();
   await page.screenshot({ path: info.outputPath('new-hire-back-conflict.jpg'), fullPage: true });
 
   await chooseBack.click();
@@ -625,7 +589,9 @@ test('ID card back 422: the scan error shows on the back tab and the hire is ent
 }) => {
   await signIn(page, 'en');
   await page.goto('/en/hr/employees/new');
-  await page.route('**/api/v1/hr/scans', (route) => route.fulfill(unreadable));
+  await page.route('**/api/v1/hr/scans', (route) =>
+    route.fulfill(refusal(422, 'UNREADABLE_IMAGE')),
+  );
 
   const backTab = page.getByRole('tab', { name: /ID card · back/ });
   await backTab.click();
@@ -658,7 +624,7 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
     const kind = uploadedKind(route);
     if (kind === 'nationalIdBack') {
       backReads += 1;
-      if (backReads === 1) await route.fulfill(unreadable);
+      if (backReads === 1) await route.fulfill(refusal(422, 'UNREADABLE_IMAGE'));
       else await route.fulfill(scanRead(kind, { nationalId: backReads === 2 ? frontId : backId }));
       return;
     }

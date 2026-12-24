@@ -32,5 +32,8 @@ export async function chooseDepartment(page: Page, name: string, ar = false): Pr
   await page.getByRole('combobox', { name: label }).fill(name);
   await expect(list).not.toHaveAttribute('aria-busy', 'true');
   await list.getByRole('option', { name, exact: true }).click();
-  await expect(page.getByRole('button', { name: label + ': ' + name })).toBeVisible();
+  const trigger = page.getByRole('button', { name: label + ': ' + name });
+  await expect(trigger).toBeVisible();
+  // The picker hands focus back to its button as it closes: let that land before anyone types on.
+  await expect(trigger).toBeFocused();
 }
