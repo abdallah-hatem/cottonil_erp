@@ -311,7 +311,7 @@ function Calculator() {
               {L.stepEmployee}
             </h2>
             <div className="ppTwo">
-              <div className="ppField">
+              <div className="ppField" data-invalid={(checked && problems.employee) || undefined}>
                 <label htmlFor="pp-employee">
                   {L.employee}
                   <span aria-hidden="true" className="req">
@@ -333,7 +333,7 @@ function Calculator() {
                 />
                 {fieldError('pp-employee-error', checked && problems.employee, L.employeeMissing)}
               </div>
-              <div className="ppField">
+              <div className="ppField" data-invalid={monthError !== null || undefined}>
                 <label htmlFor="pp-month">
                   {L.month}
                   <span aria-hidden="true" className="req">
@@ -590,6 +590,11 @@ function AdjustmentList({
             const amountErrorId = `pp-${row.key}-amount-error`;
             return (
               <div className="ppRow" key={row.key} data-row={kind}>
+                {/* Phones stack a line's fields, so each carries its own label there. */}
+                <span className="ppRowLabel" data-field="type" aria-hidden="true">
+                  {L.columnType}
+                  <span className="req">*</span>
+                </span>
                 <div className="ppRowType" data-invalid={typeProblem || undefined}>
                   <ListPicker<PayItemType>
                     id={`pp-${row.key}-type`}
@@ -612,8 +617,18 @@ function AdjustmentList({
                     onChange={(next) => onChoose(index, next)}
                   />
                 </div>
+                {typeProblem ? (
+                  <p id={typeErrorId} className="ppErr" data-field="type">
+                    {L.rowProblem('type')}
+                  </p>
+                ) : null}
+                <span className="ppRowLabel" data-field="amount" aria-hidden="true">
+                  {L.columnAmount}
+                  <span className="req">*</span>
+                </span>
                 <MoneyInput
                   id={`pp-${row.key}-amount`}
+                  className="ppRowAmount"
                   value={row.amount}
                   currency={false}
                   ariaLabel={text.rowAmount(n)}
@@ -631,19 +646,10 @@ function AdjustmentList({
                 >
                   <Icon name="close" />
                 </button>
-                {typeProblem || amountProblem ? (
-                  <div className="ppRowErrs">
-                    {typeProblem ? (
-                      <p id={typeErrorId} className="ppErr">
-                        {L.rowProblem('type')}
-                      </p>
-                    ) : null}
-                    {amountProblem ? (
-                      <p id={amountErrorId} className="ppErr">
-                        {L.rowProblem('amount')}
-                      </p>
-                    ) : null}
-                  </div>
+                {amountProblem ? (
+                  <p id={amountErrorId} className="ppErr" data-field="amount">
+                    {L.rowProblem('amount')}
+                  </p>
                 ) : null}
               </div>
             );

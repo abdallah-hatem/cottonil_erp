@@ -2248,10 +2248,21 @@ article.card {
 }
 
 .ppField > label,
+.ppRowLabel,
 .ppLineHead {
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
+}
+
+.ppField[data-invalid] :is(.epTrigger, .mpTrigger) {
+  border-color: var(--danger);
+}
+
+/* The step buttons take the height of the month field between them, in either font. */
+.ppField .mpStep {
+  align-self: stretch;
+  height: auto;
 }
 
 .ppErr {
@@ -2270,8 +2281,34 @@ article.card {
 .ppRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 168px 44px;
-  gap: 8px;
-  align-items: start;
+  column-gap: 8px;
+}
+
+/* Each error sits under its own field. No row gap: an area with nothing in it takes no space. */
+.ppRow {
+  grid-template-areas:
+    'type amount remove'
+    'type-error amount-error amount-error';
+}
+
+.ppRowLabel {
+  display: none;
+}
+
+.ppRow .ppErr {
+  margin-block-start: 6px;
+}
+
+.ppRow .ppErr[data-field='type'] {
+  grid-area: type-error;
+}
+
+.ppRow .ppErr[data-field='amount'] {
+  grid-area: amount-error;
+}
+
+.ppRowAmount {
+  grid-area: amount;
 }
 
 .ppLineHead > :last-child {
@@ -2279,6 +2316,7 @@ article.card {
 }
 
 .ppRowType {
+  grid-area: type;
   min-width: 0;
 }
 
@@ -2300,8 +2338,9 @@ article.card {
 }
 
 .ppRemove {
+  grid-area: remove;
   width: 44px;
-  height: 40px;
+  min-height: 40px;
   padding: 0;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -2312,13 +2351,6 @@ article.card {
   color: var(--danger);
   border-color: var(--danger-border);
   background: var(--danger-bg);
-}
-
-.ppRowErrs {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 2px;
-  margin-block-start: -2px;
 }
 
 .ppNone {
@@ -2482,15 +2514,19 @@ article.card {
 }
 
 .ppSummary .ppNet {
-  font-size: 32px;
+  font-size: min(32px, 8vw);
   font-weight: 800;
   line-height: 1.15;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
+/* A net and its currency share one line from 320 px up, to the longest (22 characters, negative). */
 .ppSummary .ppNet[data-size='long'] {
-  font-size: 22px;
+  font-size: clamp(14px, 4.8vw, 20px);
+}
+
+.ppNet .money {
+  flex-wrap: nowrap;
 }
 
 .ppGo {
@@ -2531,22 +2567,40 @@ article.card {
     display: none;
   }
   .ppLineHead {
-    display: flex;
-    gap: 14px;
+    display: none;
+  }
+  .ppLines {
+    gap: 16px;
   }
   .ppRow {
     grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas:
+      'type-label type-label'
+      'type type'
+      'type-error type-error'
+      'amount-label amount-label'
+      'amount remove'
+      'amount-error amount-error';
   }
-  .ppRowType {
-    grid-column: 1 / -1;
+  .ppRow + .ppRow {
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--border);
+  }
+  .ppRowLabel {
+    display: block;
+    margin-block-end: 6px;
+  }
+  .ppRowLabel[data-field='type'] {
+    grid-area: type-label;
+  }
+  .ppRowLabel[data-field='amount'] {
+    grid-area: amount-label;
+    margin-block-start: 10px;
   }
   .ppRemove,
   .ppAdd,
   .ppRowType .epTrigger {
     min-height: 44px;
-  }
-  .ppRemove {
-    height: 44px;
   }
   .ppBar {
     position: sticky;
@@ -2577,16 +2631,25 @@ article.card {
     color: var(--fg);
   }
   .ppBar .ppNet {
-    font-size: 20px;
+    font-size: min(20px, 5vw);
     font-weight: 800;
     min-width: 0;
-    overflow-wrap: anywhere;
   }
   .ppBar .ppNet[data-size='long'] {
     font-size: 14px;
   }
   .ppBar .ppGo {
     flex: none;
+  }
+}
+
+/* The smallest phones: a net too long to sit beside the button takes the line above it. */
+@media (max-width: 360px) {
+  .ppBar:has(.ppNet[data-size='long']) {
+    flex-wrap: wrap;
+  }
+  .ppBar:has(.ppNet[data-size='long']) .ppGo {
+    flex: 1 0 100%;
   }
 }
 
