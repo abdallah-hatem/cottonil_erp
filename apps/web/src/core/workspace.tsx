@@ -34,7 +34,7 @@ export function Workspace({
   const { actor } = session;
   const here = locate(pathname);
   const home = actor && homeFor(actor.permissions, ar);
-  const onward = here ? null : home;
+  const onward = actor && !here ? homeFor(actor.permissions, ar, pathname.split('/')[2]) : null;
 
   // The server titles each page; this keeps the title right when the language switches in place.
   useEffect(() => {

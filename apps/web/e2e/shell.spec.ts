@@ -98,14 +98,14 @@ test('no-grant operator at / sees the no-access page and can sign out', async ({
   await expect(page.getByLabel('Email')).toBeVisible();
 });
 
-test('every way in opens the first area the operator may use, in the address language', async ({
+test('every way in opens the area asked for, else the first the operator may use, in the address language', async ({
   page,
 }) => {
   for (const [path, home] of [
     ['/en', '/en/hr/employees'],
     ['/ar', '/ar/hr/employees'],
     ['/en/hr', '/en/hr/employees'],
-    ['/ar/payroll', '/ar/hr/employees'],
+    ['/ar/payroll', '/ar/payroll/preview'],
   ]) {
     await openAs(page, DEMO, path);
     await expect(page).toHaveURL(home);

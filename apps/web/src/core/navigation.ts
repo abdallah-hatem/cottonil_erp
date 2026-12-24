@@ -76,9 +76,17 @@ export const areas: readonly Area[] = [
 /** Whether an address is an Arabic page. The address decides the language: `/ar/…`. */
 export const isArabicPath = (pathname: string) => pathname.split('/')[1] === 'ar';
 
-/** Where the operator lands: the first area they may use, or `null` when they have none (§1). */
-export function homeFor(permissions: readonly Permission[], arabic: boolean): string | null {
-  const area = areas.find(({ grant }) => permissions.includes(grant));
+/**
+ * Where the operator lands: the area they asked for (`/en/payroll`) when they may use it, else the
+ * first one they may, or `null` when they have none (§1).
+ */
+export function homeFor(
+  permissions: readonly Permission[],
+  arabic: boolean,
+  asked?: string,
+): string | null {
+  const allowed = areas.filter(({ grant }) => permissions.includes(grant));
+  const area = allowed.find(({ grant }) => grant === asked) ?? allowed[0];
   return area ? (arabic ? '/ar' : '/en') + area.pages[0].path : null;
 }
 
