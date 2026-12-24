@@ -518,7 +518,7 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
-  opacity: 0.75;
+  opacity: 0.9;
 }
 
 .choice {
@@ -2477,13 +2477,14 @@ article.card {
   color: var(--fg);
 }
 
-/* In the closed trigger the department gives way before the name. */
+/* In the closed trigger only the department gives way, until the name alone fills the line. */
 .epValue .epName {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 100%;
 }
 
 .epValue .epDept {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
 }
 
 .epMore {
@@ -2504,6 +2505,21 @@ article.card {
   .mpStep {
     width: 44px;
     height: 44px;
+  }
+}
+
+/* The smallest phones: the month needs the calendar icon's room to show its year. */
+@media (max-width: 374px) {
+  .mpWrap {
+    gap: 4px;
+  }
+  .mpTrigger {
+    gap: 4px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .mpTrigger > svg:first-child {
+    display: none;
   }
 }
 
@@ -2579,9 +2595,10 @@ article.card {
   color: var(--muted);
 }
 
+/* Side by side only while a whole month ("September 2026") fits between its step buttons. */
 .ppTwo {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 
@@ -2775,11 +2792,16 @@ article.card {
   display: grid;
   gap: 12px;
   min-width: 0;
-  transition: opacity 150ms ease-out;
 }
 
-.ppFigures[data-stale],
-.ppBar .ppNet[data-stale] {
+/* Out of date: the figures lose their colour, never their contrast. */
+.ppFigures[data-stale] *,
+.ppBar .ppNet[data-stale],
+.ppBar .ppNet[data-stale] * {
+  color: var(--muted);
+}
+
+.ppFigures[data-stale] .ppMeter {
   opacity: 0.55;
 }
 
@@ -2813,7 +2835,6 @@ article.card {
   align-items: baseline;
   gap: 0.35em;
   max-width: 100%;
-  flex-wrap: wrap;
   justify-content: flex-end;
 }
 
@@ -3001,12 +3022,6 @@ article.card {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ppFigures {
-    transition: none;
-  }
-}
-
 /* ==========================================================================
    Managed lists (§4) · ListManager, NamesDialog & Pagination
    ========================================================================== */
@@ -3082,6 +3097,7 @@ article.card {
 
 .lmScroll {
   overflow-x: auto;
+  container: lm-list / inline-size;
 }
 
 .lmTable {
@@ -3290,6 +3306,10 @@ article.card {
   padding: 18px 20px 0;
 }
 
+.ndFailed {
+  margin: 10px 20px 14px;
+}
+
 .ndBody {
   display: flex;
   flex-direction: column;
@@ -3330,8 +3350,11 @@ article.card {
   border-color: var(--danger);
 }
 
-@media (max-width: 620px) {
-  /* Phones: each row is a card — both names stacked, status and the ⋯ menu beside them. */
+/*
+ * A narrow list: each row is a card, both names stacked, status and the ⋯ menu beside them. By the
+ * list's own width, since the menu beside it is a rail, a sidebar or nothing.
+ */
+@container lm-list (max-width: 680px) {
   .lmTable thead {
     display: none;
   }
@@ -3393,6 +3416,9 @@ article.card {
   .lmSkeletonRow td {
     height: 24px;
   }
+}
+
+@media (max-width: 620px) {
   .lmTools .sbBox {
     max-width: none;
   }

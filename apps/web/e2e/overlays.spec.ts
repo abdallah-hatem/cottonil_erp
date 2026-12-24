@@ -225,3 +225,54 @@ test('In the Arabic interface a long Latin name keeps its beginning, in the list
   await expect(chosen).toBeVisible();
   expect(await startsVisible(chosen)).toEqual({ cut: true, start: true });
 });
+
+test('On a 320 × 640 screen a failed save says so in view, and the keyboard goes back to Save', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, '/en/payroll/item-types');
+  await apiQuiet(page);
+  let refusal = { status: 500, error: 'INTERNAL_ERROR' };
+  await page.route('**/api/v1/hr/payroll/item-types', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: refusal.status,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: false, error: refusal.error, message: 'Refused' }),
+        })
+      : route.fallback(),
+  );
+  await page.getByRole('button', { name: 'Add type' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /Addition/ }).click();
+  await dialog.getByLabel(EN.englishName).fill('Never saved');
+  await dialog.getByLabel('Arabic name').fill('لن يُحفظ');
+  const save = dialog.locator('button[type="submit"]');
+  await save.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Could not save. Please retry.');
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeFocused();
+});
+
+for (const [lang, month] of [
+  ['en', '2026-09'],
+  ['ar', '2026-09'],
+] as const) {
+  test(`${lang}: the chosen month is never cut, from 320 to 1440 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, `/${lang}/payroll/preview`);
+    const trigger = page.locator('#pp-month');
+    await trigger.click();
+    const panel = page.getByRole('dialog');
+    // The longest name of the year; the panel opens on this month's year.
+    for (let year = new Date().getFullYear(); year > 2026; year--)
+      await panel.locator('.calNavBtn').first().click();
+    await panel.locator(`[data-month="${month}"]`).click();
+    await expect(trigger).toHaveAttribute('data-value', month);
+    for (const width of [320, 344, 360, 375, 768, 901, 1024, 1081, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const cut = await trigger.locator('.grow').evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(cut, `${width} px`).toBeLessThanOrEqual(0);
+    }
+  });
+}

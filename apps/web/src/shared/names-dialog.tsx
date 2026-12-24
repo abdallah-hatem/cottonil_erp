@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from 'radix-ui';
 import { listNameMax } from '@cottonil/shared';
 import { Icon } from './icon';
@@ -77,10 +77,19 @@ export function NamesDialog<V extends Names = Names>({
   const id = useId();
   const busy = useRef(false);
   const form = useRef<HTMLFormElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const [opener] = useState(openedFrom);
   const [names, setNames] = useState<V>(initial ?? blank ?? ({ nameEn: '', nameAr: '' } as V));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Exclude<NamesResult, 'saved'> | null>(null);
+  // Saving disabled the button that held the keyboard: a refusal hands it to the name to change, a
+  // failure back to Save.
+  useEffect(() => {
+    if (!error) return;
+    const taken = form.current?.elements.namedItem(error === 'takenEn' ? 'nameEn' : 'nameAr');
+    if (error === 'failed') saveButton.current?.focus();
+    else if (taken instanceof HTMLElement) taken.focus();
+  }, [error]);
   const clean = cleaned(names);
   const start = initial ? cleaned(initial) : null;
   const changed =
@@ -192,17 +201,19 @@ export function NamesDialog<V extends Names = Names>({
             {field('nameEn', 'en')}
             {field('nameAr', 'ar')}
             {fields?.after?.(fieldProps)}
-            {error === 'failed' ? (
-              <div role="alert" className="nhAlert">
-                {t('Could not save. Please retry.', 'تعذر الحفظ. حاول مرة أخرى.')}
-              </div>
-            ) : null}
           </form>
+          {/* Outside the scrolling fields, so a short screen always shows it. */}
+          {error === 'failed' ? (
+            <div role="alert" className="nhAlert ndFailed">
+              {t('Could not save. Please retry.', 'تعذر الحفظ. حاول مرة أخرى.')}
+            </div>
+          ) : null}
           <div className="flex ndActions">
             <button type="button" onClick={onClose} disabled={saving}>
               {t('Cancel', 'إلغاء')}
             </button>
             <button
+              ref={saveButton}
               type="submit"
               form={id}
               className="primary"

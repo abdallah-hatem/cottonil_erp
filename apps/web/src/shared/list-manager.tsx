@@ -112,8 +112,8 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
   // The skeleton's cells take the real cells' places (phones lay rows out by these classes).
   const skeletonCells = [
     ...leading.map(() => 'lmExtra'),
-    'lmEn',
-    'lmAr',
+    'lmName lmEn',
+    'lmName lmAr',
     ...trailing.map((column) => 'lmExtra' + (column.money ? ' lmMoney' : '')),
     'lmStatus',
     'lmActions',
