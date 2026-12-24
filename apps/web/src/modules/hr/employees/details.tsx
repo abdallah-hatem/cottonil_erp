@@ -7,8 +7,9 @@ import { Icon } from '@/shared/icon';
 import { localName } from '@/shared/locale';
 import { NotFound } from '@/shared/not-found';
 import { usePageTitle } from '@/shared/page-title';
+import { useDirectoryAddress } from './directory-search';
 import { useLabels } from './labels';
-import { employeesPath, Failure, initials, StartPill, useRecords } from './parts';
+import { employeesPath, Failure, initials, StartPill, useRecord } from './parts';
 
 /** A label and its value; `kind` picks how the value reads in either direction. */
 interface Item {
@@ -70,7 +71,9 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
           {initials(p.fullName)}
         </div>
         <div className="grow">
-          <h1 dir="auto">{p.fullName}</h1>
+          <h1>
+            <bdi className="words">{p.fullName}</bdi>
+          </h1>
           <p className="edLine">
             <bdi dir="ltr">{p.code}</bdi>
             <span className="edSep" aria-hidden="true">
@@ -123,13 +126,15 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
 /** An employee's full profile, read-only (§2): opened from the directory, HR only. */
 export function EmployeeDetails({ id }: { id: string }) {
   const { t, ar } = useLabels();
-  const { response, error, again } = useRecords<EmployeeProfile>(
-    employeesPath + '/' + encodeURIComponent(id),
-  );
-  const person = response?.data;
+  const {
+    record: person,
+    error,
+    again,
+  } = useRecord<EmployeeProfile>(employeesPath + '/' + encodeURIComponent(id));
   usePageTitle(person?.fullName);
+  // Back to the search, page and filters the directory was left with (§1).
   const back = {
-    href: '/' + (ar ? 'ar' : 'en') + '/hr/employees',
+    href: '/' + (ar ? 'ar' : 'en') + '/hr/employees' + useDirectoryAddress(),
     label: t('Back to employees', 'العودة للموظفين'),
   };
   // An unknown or malformed id, or a refused one, reads as not found (§2).

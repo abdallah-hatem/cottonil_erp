@@ -87,7 +87,7 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
   await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 
-  await page.getByLabel('Value', { exact: true }).fill('29805140100428');
+  await page.getByLabel('Search employees').fill('Youssef Mahmoud Hassan');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const card = page.getByRole('article', { name: 'Youssef Mahmoud Hassan' });
   await expect(card).toBeVisible();

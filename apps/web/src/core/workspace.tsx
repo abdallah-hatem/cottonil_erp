@@ -7,6 +7,8 @@ import { Icon } from '@/shared/icon';
 import { Arabic, useText } from '@/shared/locale';
 import { NotFound } from '@/shared/not-found';
 import { PageTitle } from '@/shared/page-title';
+// Clears what the tab keeps for the directory when the session ends, whatever page is open (§1).
+import '@/shared/tab-store';
 import { Brand, DisplayControls, useAddressLanguage } from './display-controls';
 import { homeFor, locate, tabTitle } from './navigation';
 import { MenuDrawer, SideMenu } from './side-menu';

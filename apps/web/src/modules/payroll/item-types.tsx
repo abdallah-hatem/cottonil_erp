@@ -80,6 +80,9 @@ export function PayItemTypes() {
         ),
         add: t('Add type', 'إضافة نوع'),
         edit: (name) => t(`Edit ${name}`, `تعديل ${name}`),
+        search: t('Search additions and deductions', 'البحث في الإضافات والخصومات'),
+        searchPlaceholder: t('Name, like Overtime', 'الاسم، مثل عمل إضافي'),
+        noMatch: t('No matching types', 'لا توجد أنواع مطابقة'),
         emptyTitle: t('No addition or deduction types yet', 'لا توجد أنواع إضافات أو خصومات بعد'),
         emptyBody: t(
           'Add the first type so the pay preview can use it.',

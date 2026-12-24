@@ -25,6 +25,9 @@ export function Departments() {
         ),
         add: t('Add department', 'إضافة قسم'),
         edit: (name) => t(`Edit ${name}`, `تعديل ${name}`),
+        search: t('Search departments', 'البحث في الأقسام'),
+        searchPlaceholder: t('Name, like Sewing', 'الاسم، مثل الخياطة'),
+        noMatch: t('No matching departments', 'لا توجد أقسام مطابقة'),
         emptyTitle: t('No departments yet', 'لا توجد أقسام بعد'),
         emptyBody: t(
           'Add the first department so new hires can be assigned to it.',

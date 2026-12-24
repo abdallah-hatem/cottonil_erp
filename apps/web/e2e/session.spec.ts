@@ -35,7 +35,7 @@ test('signing out clears a full profile in another tab', async ({ page, context 
   expect(created.status()).toBe(201);
   const other = await context.newPage();
   await other.goto('/en/hr/employees');
-  await other.getByLabel('Value', { exact: true }).fill(nationalId);
+  await other.getByLabel('Search employees').fill('Second Tab Sample');
   await other.getByRole('button', { name: 'Search', exact: true }).click();
   await other.getByRole('link', { name: 'View Second Tab Sample' }).click();
   await expect(other.getByRole('heading', { name: 'Second Tab Sample', level: 1 })).toBeVisible();

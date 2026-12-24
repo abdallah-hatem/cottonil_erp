@@ -1,8 +1,8 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { randomInt, randomUUID } from 'node:crypto';
+import { test, expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { createEmployee, type Created } from './support/employees';
 import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
-import { departmentId } from './support/departments';
 
 // Seeded by apps/api/prisma/seed.ts with the same DEMO_PASSWORD (set by `pnpm smoke`).
 const HR = 'hr@cottonil.example',
@@ -19,53 +19,6 @@ async function signIn(page: Page, email: string, path: string) {
   await expect(page.locator('main')).toBeVisible();
 }
 
-/** A synthetic Egyptian national ID for `birthDate` (century, date, governorate 01, check digit). */
-function syntheticId(birthDate: string) {
-  const [year, month, day] = birthDate.split('-');
-  const first13 =
-    (Number(year) < 2000 ? '2' : '3') +
-    year.slice(2) +
-    month +
-    day +
-    '01' +
-    String(randomInt(0, 10_000)).padStart(4, '0');
-  const weights = [2, 7, 6, 5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-  const sum = weights.reduce((total, w, i) => total + w * Number(first13[i]), 0);
-  return first13 + String((11 - (sum % 11)) % 10);
-}
-
-interface Created {
-  id: string;
-  code: string;
-  fullName: string;
-  nationalId: string;
-  birthDate: string;
-}
-
-/** Registers a synthetic employee in Sewing through the API; the request must be signed in. */
-async function createEmployee(request: APIRequestContext, fullName: string): Promise<Created> {
-  const birthDate = `19${randomInt(70, 99)}-${String(randomInt(1, 13)).padStart(2, '0')}-${String(
-    randomInt(1, 29),
-  ).padStart(2, '0')}`;
-  const nationalId = syntheticId(birthDate);
-  const response = await request.post('/api/v1/hr/employees', {
-    headers: { 'Idempotency-Key': randomUUID() },
-    data: {
-      fullName,
-      departmentId: await departmentId(request, 'Sewing', 'الخياطة'),
-      jobTitle: 'Machine Operator',
-      startDate: '2025-01-01',
-      birthDate,
-      nationalId,
-      confirmed: true,
-      scanIds: [],
-    },
-  });
-  expect(response.status()).toBe(201);
-  const { id, code } = (await response.json()).data as { id: string; code: string };
-  return { id, code, fullName, nationalId, birthDate };
-}
-
 const tag = () => randomUUID().slice(0, 8);
 const value = (page: Page, label: string) =>
   page
@@ -74,7 +27,7 @@ const value = (page: Page, label: string) =>
     .locator('dd');
 
 async function findCard(page: Page, person: Created) {
-  await page.getByLabel('Value', { exact: true }).fill(person.nationalId);
+  await page.getByLabel('Search employees').fill(person.code);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const card = page.getByRole('article', { name: person.fullName });
   await expect(card).toBeVisible();

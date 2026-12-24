@@ -1,8 +1,13 @@
+import { normalizeDigits } from './new-hire';
+import { searchKey, typedQuery } from './search';
+
 export const employeeFields = [
   'nationalId',
   'fullName',
   'code',
+  // The department's name as text, or the department itself by id: the screen picks one from the list.
   'department',
+  'departmentId',
   'jobTitle',
   'startDate',
   'birthDate',
@@ -10,6 +15,8 @@ export const employeeFields = [
   'status',
 ] as const;
 export type EmployeeField = (typeof employeeFields)[number];
+/** The fields the directory offers: a department is chosen from the list (§1), not typed. */
+export const directoryFields = employeeFields.filter((field) => field !== 'department');
 const text = ['equals', 'notEquals', 'startsWith', 'endsWith', 'contains', 'oneOf'] as const;
 const dates = ['equals', 'before', 'after', 'between'] as const;
 const numbers = ['equals', 'notEquals', 'less', 'greater', 'between', 'oneOf'] as const;
@@ -17,7 +24,7 @@ export type Condition = (typeof text | typeof dates | typeof numbers)[number];
 export function conditions(field: EmployeeField): readonly Condition[] {
   if (field === 'age') return numbers;
   if (field === 'birthDate' || field === 'startDate') return dates;
-  if (field === 'status') return ['equals', 'notEquals'];
+  if (field === 'status' || field === 'departmentId') return ['equals', 'notEquals'];
   return text;
 }
 export type StartState = 'started' | 'upcoming';
@@ -27,6 +34,8 @@ export interface EmployeeRule {
   values: string[];
 }
 export interface EmployeeSearch {
+  /** Name or code, matched as the payroll lookup does (§3); an employee must match the rules too. */
+  q?: string;
   match: 'all' | 'any';
   rules: EmployeeRule[];
   page: number;
@@ -34,11 +43,16 @@ export interface EmployeeSearch {
 }
 export const maxRules = 12;
 export const maxValues = 50;
+/** Employees per page: whole rows of 3, 2 and 1 cards, as the school ERP's directory. */
+export const employeesPageSize = 12;
+/** Free text compared after the §3 fold (letter variants, marks, case, digit script, spaces). */
+const folded = (field: EmployeeField) =>
+  field === 'fullName' || field === 'department' || field === 'jobTitle';
 export function normalizeValue(field: EmployeeField, value: string) {
-  // Free text is stored verbatim, including the digit script used by HR.
-  if (field === 'fullName' || field === 'department' || field === 'jobTitle') return value.trim();
-  return value.trim().replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) & 15));
+  // Free text keeps the digit script HR typed; the fold evens it out when it is compared.
+  return folded(field) ? value.trim() : normalizeDigits(value.trim());
 }
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function validRule({ field, condition, values }: EmployeeRule) {
   if (!conditions(field).includes(condition) || !values.length || values.length > maxValues)
     return false;
@@ -49,6 +63,9 @@ export function validRule({ field, condition, values }: EmployeeRule) {
       if (field === 'age') return /^\d{1,3}$/.test(v);
       if (field === 'nationalId') return /^\d{1,14}$/.test(v);
       if (field === 'status') return v === 'started' || v === 'upcoming';
+      if (field === 'departmentId') return uuid.test(v);
+      // Only marks or zero-width characters: nothing to compare, and "contains" would match everyone.
+      if (folded(field)) return searchKey(v) !== '';
       if (field === 'startDate' || field === 'birthDate') {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v.startsWith('0000')) return false;
         const d = new Date(v);
@@ -62,4 +79,92 @@ export function validRule({ field, condition, values }: EmployeeRule) {
     condition !== 'between' ||
     (field === 'age' ? Number(values[0]) <= Number(values[1]) : values[0] <= values[1])
   );
+}
+
+/** A filter with nothing typed in any of its boxes: it is ignored (§1). */
+export function blankRule({ values }: EmployeeRule) {
+  return values.every((v) => !searchKey(v));
+}
+/** A filter as typed → as it is sent: a list is split at its commas, every value normalized. */
+export function cleanRule({ field, condition, values }: EmployeeRule): EmployeeRule {
+  const parts = condition === 'oneOf' ? values.join(',').split(/[,،;؛]/) : values;
+  return { field, condition, values: parts.map((v) => normalizeValue(field, v)) };
+}
+
+/*
+ * The directory's search in the page's address (§1): `?q=&match=any&f=<field>.<condition>.<values>`,
+ * so Back and a reload restore it. National IDs and birth dates never go there. They, and filters
+ * too long for an address, are "kept": the caller holds them in the browser tab only.
+ */
+
+/** A directory search without its page. */
+export type DirectoryFilters = Required<Pick<EmployeeSearch, 'q' | 'match' | 'rules'>>;
+/** What stays out of the address: the typed text, and filters with their place among the others. */
+export interface KeptFilters {
+  q?: string;
+  rules: [place: number, rule: string][];
+}
+/** Longer than this, an address may be refused on reload; the rest of the filters are kept. */
+const addressMax = 2000;
+/**
+ * Six digits or more in a text box read as (part of) a national ID or a date, not a name or code:
+ * no page puts such a text in its address.
+ */
+export const looksPersonal = (text: string) => normalizeDigits(text).replace(/\D/g, '').length >= 6;
+function personal({ field, values }: EmployeeRule) {
+  if (field === 'nationalId' || field === 'birthDate') return true;
+  return (field === 'code' || folded(field)) && values.some(looksPersonal);
+}
+const several = (condition: string) => condition === 'oneOf' || condition === 'between';
+function ruleText({ field, condition, values }: EmployeeRule) {
+  // Values of a list or a range never hold a comma (`cleanRule`); a single value may.
+  return [field, condition, values.join(',')].join('.');
+}
+function readRule(text: unknown): EmployeeRule | null {
+  const parts = typeof text === 'string' ? /^(\w+)\.(\w+)\.([^]*)$/.exec(text) : null;
+  const field = directoryFields.find((f) => f === parts?.[1]);
+  if (!parts || !field) return null;
+  const condition = parts[2] as Condition;
+  const values = several(condition) ? parts[3].split(',') : [parts[3]];
+  const rule = cleanRule({ field, condition, values });
+  return validRule(rule) ? rule : null;
+}
+
+export function writeFilters({ q, match, rules }: DirectoryFilters): {
+  params: URLSearchParams;
+  kept: KeptFilters | null;
+} {
+  const params = new URLSearchParams();
+  const kept: KeptFilters = { rules: [] };
+  if (looksPersonal(q)) kept.q = q;
+  else if (q) params.set('q', q);
+  if (match === 'any') params.set('match', 'any');
+  rules.forEach((rule, place) => {
+    const text = ruleText(rule);
+    const length = params.toString().length + encodeURIComponent(text).length;
+    if (personal(rule) || length > addressMax) kept.rules.push([place, text]);
+    else params.append('f', text);
+  });
+  return { params, kept: kept.q || kept.rules.length ? kept : null };
+}
+
+/**
+ * The search an address and the tab's kept part describe. Anything malformed, or personal and typed
+ * into the address by hand, is dropped: the worst address is the plain directory, never an error.
+ */
+export function readFilters(params: URLSearchParams, kept: KeptFilters | null): DirectoryFilters {
+  const q = typedQuery(params.get('q'));
+  const rules = params
+    .getAll('f')
+    .map(readRule)
+    .filter((rule): rule is EmployeeRule => rule !== null && !personal(rule));
+  for (const [place, text] of kept?.rules ?? []) {
+    const rule = readRule(text);
+    if (rule) rules.splice(place, 0, rule);
+  }
+  return {
+    q: kept?.q ? typedQuery(kept.q) : looksPersonal(q) ? '' : q,
+    match: params.get('match') === 'any' ? 'any' : 'all',
+    rules: rules.slice(0, maxRules),
+  };
 }

@@ -62,6 +62,18 @@ export function searchTerms(query: string | null | undefined): SearchTerms | nul
   return { words: key.split(' '), compact: key.replace(/ /g, '') };
 }
 
+/** The longest text any search box sends. */
+export const searchQueryMax = 100;
+
+/**
+ * A search box's text, or an address's `q`, as it is sent: trimmed. Empty (no search) when nothing
+ * is left after the fold, or when it is one the API would refuse.
+ */
+export function typedQuery(text: string | null | undefined): string {
+  const q = (text ?? '').trim();
+  return q.length <= searchQueryMax && !q.includes('\0') && searchTerms(q) ? q : '';
+}
+
 /** True when `query` matches one of `texts` by the rule above (an empty query matches everything). */
 export function matchesSearch(query: string, texts: readonly string[]): boolean {
   const terms = searchTerms(query);

@@ -339,11 +339,7 @@ export function NewHire() {
       try {
         window.sessionStorage.setItem(
           'cottonil-created-employee',
-          JSON.stringify({
-            id: res.data.id,
-            code: res.data.code,
-            fullName: res.data.fullName,
-          }),
+          JSON.stringify({ id: res.data.id, code: res.data.code, fullName: res.data.fullName }),
         );
       } catch {
         // Ignore storage errors

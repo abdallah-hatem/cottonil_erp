@@ -1,19 +1,26 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import Link from 'next/link';
 import {
-  employeeFields,
+  blankRule,
+  cleanRule,
   conditions,
+  directoryFields,
   maxRules,
+  typedQuery,
   validRule,
-  normalizeValue,
-  type EmployeeRule,
-  type EmployeeSearch,
-  type EmployeeField,
   type Condition,
+  type DirectoryFilters,
+  type EmployeeField,
+  type EmployeeRule,
+  type ListItem,
 } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { Choice } from '@/shared/select';
 import { DatePicker } from '@/shared/date-picker';
+import { ListPicker } from '@/shared/list-picker';
+import { SearchBox } from '@/shared/search-box';
 import { useLabels } from './labels';
+import { departmentsPath, useDepartments } from './use-departments';
 
 function rule(field: EmployeeField, condition: Condition = conditions(field)[0]): EmployeeRule {
   return {
@@ -22,12 +29,80 @@ function rule(field: EmployeeField, condition: Condition = conditions(field)[0])
     values: field === 'status' ? ['started'] : condition === 'between' ? ['', ''] : [''],
   };
 }
+/** What the form shows for an applied search: its filters, or a first one on the name. */
+function draftOf({ q, match, rules }: DirectoryFilters): DirectoryFilters {
+  const shown = rules.map((r) =>
+    r.condition === 'oneOf' ? { ...r, values: [r.values.join(', ')] } : r,
+  );
+  return { q, match, rules: shown.length ? shown : [rule('fullName', 'contains')] };
+}
+/** The boxes of a refused filter that are wrong: those that fail alone, or every one of them. */
+function wrongValues({ field, condition, values }: EmployeeRule) {
+  if (condition === 'oneOf') return [0];
+  const all = values.map((_, i) => i);
+  const alone = all.filter((i) => !validRule({ field, condition: 'equals', values: [values[i]] }));
+  return alone.length ? alone : all;
+}
+
+/** Picks the filter's department from the list (§1), hidden ones included and marked. */
+function DepartmentValue({
+  id,
+  list,
+  onChange,
+}: {
+  id: string;
+  list: readonly ListItem[] | null | undefined;
+  onChange: (id: string) => void;
+}) {
+  const { t, ar, fields } = useLabels();
+  // Known without the list too: when it could not load, the picker searches the server instead.
+  const [picked, setPicked] = useState<ListItem | null>(null);
+  const value = list?.find((d) => d.id === id) ?? (picked?.id === id ? picked : null);
+  return (
+    <ListPicker<ListItem>
+      path={departmentsPath}
+      items={list ?? undefined}
+      value={value}
+      onChange={(next) => {
+        setPicked(next);
+        onChange(next.id);
+      }}
+      ariaLabel={fields.departmentId}
+      placeholder={
+        !id
+          ? t('Choose a department', 'اختر القسم')
+          : list === undefined
+            ? t('Loading…', 'جار التحميل…')
+            : t('Unknown department', 'قسم غير معروف')
+      }
+      searchPlaceholder={t('Name, like Sewing', 'الاسم، مثل الخياطة')}
+      copy={{
+        failed: t('Could not load departments.', 'تعذر تحميل الأقسام.'),
+        noMatch: t('No departments found', 'لم يتم العثور على أقسام'),
+        emptyTitle: t('No departments yet', 'لا توجد أقسام بعد'),
+        emptyBody: (
+          <Link href={'/' + (ar ? 'ar' : 'en') + '/hr/departments'}>
+            {t('Open Departments', 'فتح الأقسام')}
+          </Link>
+        ),
+      }}
+    />
+  );
+}
+
 function Filter({
   item,
+  wrong,
+  error,
+  departments,
   update,
   remove,
 }: {
   item: EmployeeRule;
+  /** The boxes to correct, and what to say under them. */
+  wrong: number[];
+  error: string | null;
+  departments: readonly ListItem[] | null | undefined;
   update: (r: EmployeeRule) => void;
   remove: () => void;
 }) {
@@ -45,7 +120,7 @@ function Filter({
         ? t('Date range', 'الفترة')
         : t('Range', 'النطاق')
       : t('Value', 'القيمة');
-  const input = (index: number) =>
+  const box = (index: number) =>
     date ? (
       <DatePicker
         ariaLabel={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
@@ -60,6 +135,7 @@ function Filter({
         type="text"
         aria-label={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
         inputMode={!multiple && (field === 'age' || field === 'nationalId') ? 'numeric' : undefined}
+        aria-invalid={wrong.includes(index) || undefined}
         maxLength={multiple ? 7550 : 150}
         autoComplete="off"
         value={values[index]}
@@ -71,16 +147,31 @@ function Filter({
         }
       />
     );
+  const input = (index: number) => (
+    <div className="value" data-wrong={wrong.includes(index) || undefined}>
+      {box(index)}
+    </div>
+  );
   return (
     <div className="rule">
       <div className="control">
         <span>{column}</span>
         <div className="field">
-          <Icon name={date ? 'calendar' : field === 'nationalId' ? 'idCard' : 'users'} />
+          <Icon
+            name={
+              date
+                ? 'calendar'
+                : field === 'nationalId'
+                  ? 'idCard'
+                  : field === 'departmentId'
+                    ? 'building'
+                    : 'users'
+            }
+          />
           <Choice
             label={column}
             value={field}
-            options={employeeFields.map((f) => [f, fields[f]] as const)}
+            options={directoryFields.map((f) => [f, fields[f]] as const)}
             onChange={(f) => update(rule(f))}
           />
         </div>
@@ -96,8 +187,15 @@ function Filter({
       </div>
       <div className="control">
         <span>{title}</span>
-        <div className="values">
-          {field === 'status' ? (
+        <div className={range ? 'values range' : 'values'}>
+          {range && <b className="from">{t('from', 'من')}</b>}
+          {field === 'departmentId' ? (
+            <DepartmentValue
+              id={values[0]}
+              list={departments}
+              onChange={(id) => update({ ...item, values: [id] })}
+            />
+          ) : field === 'status' ? (
             <Choice
               label={title}
               value={values[0]}
@@ -114,6 +212,11 @@ function Filter({
             </>
           )}
         </div>
+        {error && (
+          <p role="alert" className="fieldError">
+            {error}
+          </p>
+        )}
       </div>
       <button
         type="button"
@@ -126,51 +229,79 @@ function Filter({
     </div>
   );
 }
-export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
+/**
+ * The directory's search form (§1): the name or code box, then the filters. Nothing is sent until
+ * Search. `applied` is the search on screen; when it changes from elsewhere (Back, a cleared
+ * search) the form shows it again, and until then paging leaves what is being typed alone.
+ */
+export function Filters({
+  applied,
+  apply,
+}: {
+  applied: DirectoryFilters;
+  apply: (next: DirectoryFilters) => void;
+}) {
   const { t } = useLabels();
-  const [items, setItems] = useState([rule('nationalId', 'startsWith')]);
-  const [match, setMatch] = useState<EmployeeSearch['match']>('all');
+  const form = useRef<HTMLFormElement>(null);
+  const appliedKey = JSON.stringify(applied);
+  const [draft, setDraft] = useState(() => draftOf(applied));
+  const [seen, setSeen] = useState(appliedKey);
+  const [sent, setSent] = useState(appliedKey);
   const [dirty, setDirty] = useState(false);
-  const [invalid, setInvalid] = useState(-1);
-  function edit(next: EmployeeRule[]) {
-    setItems(next);
+  const [wrong, setWrong] = useState<{ at: number; values: number[] } | null>(null);
+  if (appliedKey !== seen) {
+    setSeen(appliedKey);
+    setSent(appliedKey);
+    if (appliedKey !== sent) {
+      setDraft(draftOf(applied));
+      setDirty(false);
+      setWrong(null);
+    }
+  }
+  const { q, match, rules } = draft;
+  const departments = useDepartments(rules.some((r) => r.field === 'departmentId'));
+  function edit(next: Partial<DirectoryFilters>) {
+    setDraft({ ...draft, ...next });
     setDirty(true);
-    setInvalid(-1);
+    if (next.rules) setWrong(null);
   }
   function submit() {
-    const rules = items.map((r) => ({
-      ...r,
-      values: (r.condition === 'oneOf' ? r.values[0].split(/[,،;؛]/) : r.values).map((value) =>
-        normalizeValue(r.field, value),
-      ),
-    }));
-    if (
-      rules.length === 1 &&
-      rules[0].values.every((v) => !v) &&
-      rules[0].condition !== 'between' &&
-      rules[0].condition !== 'oneOf'
-    ) {
-      setInvalid(-1);
-      setDirty(false);
-      apply({ rules: [], match, page: 1, limit: 12 });
+    const at = rules.findIndex((r) => !blankRule(r) && !validRule(cleanRule(r)));
+    if (at >= 0) {
+      const values = wrongValues(cleanRule(rules[at]));
+      setWrong({ at, values });
+      const row = form.current?.querySelectorAll('.rule')[at];
+      row?.querySelectorAll<HTMLInputElement>('.values input')[values[0]]?.focus();
       return;
     }
-    const bad = rules.findIndex((r) => !validRule(r));
-    setInvalid(bad);
-    if (bad >= 0) return;
+    const next = {
+      q: typedQuery(q),
+      match,
+      rules: rules.filter((r) => !blankRule(r)).map(cleanRule),
+    };
+    setWrong(null);
     setDirty(false);
-    apply({ rules, match, page: 1, limit: 12 });
+    setSent(JSON.stringify(next));
+    apply(next);
   }
   return (
     <form
+      ref={form}
       className="box"
       id="filters"
+      role="search"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div className="flex">
+      <SearchBox
+        label={t('Search employees', 'البحث عن موظف')}
+        placeholder={t('Name or code: EMP-1001', 'الاسم أو الكود: EMP-1001')}
+        value={q}
+        onChange={(text) => edit({ q: text })}
+      />
+      <div className="flex filtersHead">
         <div className="cube">
           <Icon name="filters" />
         </div>
@@ -183,26 +314,31 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
             ['all', t('Match all', 'كل الشروط')],
             ['any', t('Match any', 'أي شرط')],
           ]}
-          onChange={(m) => {
-            setMatch(m);
-            edit(items);
-          }}
+          onChange={(m) => edit({ match: m })}
         />
       </div>
-      {items.map((item, i) => (
+      {rules.map((item, i) => (
         <Filter
           key={i}
           item={item}
-          update={(r) => edit(items.map((old, j) => (i === j ? r : old)))}
-          remove={() => edit(items.filter((_, j) => i !== j))}
+          wrong={wrong?.at === i ? wrong.values : []}
+          error={
+            wrong?.at === i
+              ? t('Check the values and range in filter ', 'راجع القيم والترتيب في الشرط ') +
+                (i + 1)
+              : null
+          }
+          departments={departments}
+          update={(r) => edit({ rules: rules.map((old, j) => (i === j ? r : old)) })}
+          remove={() => edit({ rules: rules.filter((_, j) => i !== j) })}
         />
       ))}
       <div className="actions flex">
         <button
           type="button"
           className="add"
-          disabled={items.length >= maxRules}
-          onClick={() => edit([...items, rule('fullName', 'contains')])}
+          disabled={rules.length >= maxRules}
+          onClick={() => edit({ rules: [...rules, rule('fullName', 'contains')] })}
         >
           <Icon name="plus" />
           {t('Add filter', 'إضافة شرط')}
@@ -211,10 +347,7 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
         <button
           type="button"
           className="muted"
-          onClick={() => {
-            setMatch('all');
-            edit([]);
-          }}
+          onClick={() => edit({ q: '', match: 'all', rules: [] })}
         >
           {t('Clear all', 'مسح الكل')}
         </button>
@@ -224,12 +357,9 @@ export function Filters({ apply }: { apply: (query: EmployeeSearch) => void }) {
         </button>
       </div>
       <div role="status" id="notice">
-        {invalid >= 0
-          ? t('Check the values and range in filter ', 'راجع القيم والترتيب في الشرط ') +
-            (invalid + 1)
-          : dirty
-            ? t('Press Search to apply changes', 'اضغط على بحث لتطبيق التغييرات')
-            : null}
+        {dirty && !wrong
+          ? t('Press Search to apply changes', 'اضغط على بحث لتطبيق التغييرات')
+          : null}
       </div>
     </form>
   );
