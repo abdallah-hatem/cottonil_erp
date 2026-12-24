@@ -14,10 +14,12 @@ import {
   FilterHorizontalIcon,
   IdentityCardIcon,
   Logout01Icon,
+  Menu01Icon,
   MoreHorizontalIcon,
   PencilEdit02Icon,
   Money03Icon,
   Moon02Icon,
+  PlusMinusIcon,
   PlusSignIcon,
   RefreshIcon,
   Search01Icon,
@@ -56,6 +58,8 @@ const ICONS = {
   edit: PencilEdit02Icon,
   show: ViewIcon,
   hide: ViewOffSlashIcon,
+  menu: Menu01Icon,
+  plusMinus: PlusMinusIcon,
 } as const satisfies Record<string, IconSvgElement>;
 
 export type IconName = keyof typeof ICONS;
