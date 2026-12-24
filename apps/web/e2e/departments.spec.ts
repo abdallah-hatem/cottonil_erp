@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { departmentId } from './support/departments';
+import { letters } from './support/employees';
 import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
 
@@ -17,7 +18,7 @@ async function signIn(page: Page, path: string, email = 'hr@cottonil.example') {
 test('HR adds, renames and hides a department; a hidden one is not offered to a new hire', async ({
   page,
 }, info) => {
-  const tag = randomUUID().slice(0, 6);
+  const tag = letters(6);
   const name = `Finishing ${tag}`;
   const renamed = `Final Finishing ${tag}`;
   await signIn(page, '/en/hr/employees');
@@ -77,7 +78,8 @@ test('HR adds, renames and hides a department; a hidden one is not offered to a 
   await expect(list).toContainText('No departments found');
   await page.keyboard.press('Escape');
 
-  await page.goto('/en/hr/departments');
+  // Found by its name, whatever page of the list it is on.
+  await page.goto('/en/hr/departments?q=' + encodeURIComponent(renamed));
   await apiQuiet(page);
   await page.getByRole('button', { name: `Actions for ${renamed}` }).click();
   await page.getByRole('menuitem', { name: 'Show' }).click();
@@ -96,7 +98,7 @@ test('Payroll-only operator on /en/hr/departments sees "HR access required." and
 test('Arabic phone: departments read as cards with the Arabic name first, and a new one is added', async ({
   page,
 }, info) => {
-  const tag = randomUUID().slice(0, 6);
+  const tag = letters(6);
   await signIn(page, '/ar/hr/employees');
   // Phones have no sidebar: the Employees screen links to Departments.
   await page.getByRole('link', { name: 'الأقسام' }).click();
@@ -119,4 +121,77 @@ test('Arabic phone: departments read as cards with the Arabic name first, and a 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath('departments-ar-phone.jpg'), fullPage: true });
+});
+
+test('list search in both languages: departments', async ({ page }) => {
+  const tag = letters();
+  await signIn(page, '/en/hr/departments');
+  await departmentId(page.request, 'Ironing ' + tag, 'الكيّ ' + tag);
+  await departmentId(page.request, 'Dispatch ' + tag, 'الإرسال ' + tag);
+  await apiQuiet(page);
+  const box = page.getByLabel('Search departments');
+  const rows = page.locator('tbody tr:not([aria-hidden])');
+  for (const [typed, found] of [
+    ['IRONING ' + tag, 'Ironing ' + tag],
+    ['الكي ' + tag, 'Ironing ' + tag],
+    ['الارسال ' + tag, 'Dispatch ' + tag],
+  ]) {
+    await box.fill(typed);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(found);
+  }
+  // The search is in the address, so a reload keeps it.
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'الارسال ' + tag);
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await expect(box).toHaveValue('الارسال ' + tag);
+  // Nothing found is not an empty list.
+  await box.fill('nothing ' + tag);
+  await expect(page.getByRole('heading', { name: 'No matching departments' })).toBeVisible();
+  await page.locator('.empty').getByRole('button', { name: 'Clear search' }).click();
+  await expect(box).toHaveValue('');
+  await expect(rows.first()).toContainText('Sewing');
+  await expect(page).toHaveURL('/en/hr/departments');
+});
+
+test('list pages: ?page=99 goes to the last page, a failed page change then Retry', async ({
+  page,
+}) => {
+  // Twenty-five synthetic departments from the browser's side: the real list's length is not ours.
+  let fail = false;
+  const all = Array.from({ length: 25 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    nameEn: `Line ${i + 1}`,
+    nameAr: `خط ${i + 1}`,
+    isActive: true,
+    sortOrder: i + 1,
+  }));
+  await page.route(/\/api\/v1\/hr\/departments\?/, (route) => {
+    if (fail) return route.fulfill({ status: 503, json: { success: false } });
+    const query = new URL(route.request().url()).searchParams;
+    const at = Number(query.get('page')),
+      limit = Number(query.get('limit'));
+    return route.fulfill({
+      json: {
+        success: true,
+        data: all.slice((at - 1) * limit, at * limit),
+        meta: { total: all.length, page: at, limit },
+      },
+    });
+  });
+  await signIn(page, '/en/hr/departments?page=99');
+  await expect(page.getByText('Showing 21–25 of 25')).toBeVisible();
+  await expect(page).toHaveURL('/en/hr/departments?page=2');
+
+  fail = true;
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  const alert = page.locator('main [role="alert"]');
+  await expect(alert).toContainText('Could not load departments.');
+  await expect(page.locator('tbody tr')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled();
+  fail = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('Showing 1–20 of 25')).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator('tbody tr').first()).toContainText('Line 1');
 });

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { letters } from './support/employees';
 import { apiQuiet, watchApi } from './support/network';
+import { payType } from './support/pay-types';
 import { submitSignIn } from './support/sign-in';
 
 // §4 Additions & deductions: payroll's list of pay item types. Seeded by apps/api/prisma/seed.ts;
@@ -18,7 +19,7 @@ async function signIn(page: Page, path: string, email = 'payroll@cottonil.exampl
 test('Payroll adds a deduction type with a default, edits it (kind fixed), clears the default and hides it; the preview stops offering it', async ({
   page,
 }, info) => {
-  const tag = randomUUID().slice(0, 6);
+  const tag = letters(6);
   const name = `Uniform ${tag}`;
   const renamed = `Work uniform ${tag}`;
   await signIn(page, '/en/payroll/preview');
@@ -122,7 +123,8 @@ test('Payroll adds a deduction type with a default, edits it (kind fixed), clear
   await expect(list).toContainText('No deduction types found');
   await page.keyboard.press('Escape');
 
-  await page.goto('/en/payroll/item-types');
+  // Found by its name, whatever page of the list it is on.
+  await page.goto('/en/payroll/item-types?q=' + encodeURIComponent(renamed));
   await apiQuiet(page);
   await page.getByRole('button', { name: `Actions for ${renamed}` }).click();
   await page.getByRole('menuitem', { name: 'Show' }).click();
@@ -143,7 +145,7 @@ test('HR-only operator on /en/payroll/item-types sees "Payroll access required."
 test('Arabic phone: types read as cards with kind and default, and a new addition is added from the pay preview', async ({
   page,
 }, info) => {
-  const tag = randomUUID().slice(0, 6);
+  const tag = letters(6);
   await signIn(page, '/ar/payroll/preview');
   // Phones have no sidebar: the pay preview links to the types.
   await page.getByRole('link', { name: 'الإضافات والخصومات' }).click();
@@ -172,4 +174,29 @@ test('Arabic phone: types read as cards with kind and default, and a new additio
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath('item-types-ar-phone.jpg'), fullPage: true });
+});
+
+test('list search in both languages: additions and deductions', async ({ page }) => {
+  const tag = letters();
+  await signIn(page, '/ar/payroll/item-types');
+  await payType(page.request, 'ADDITION', 'Heat ' + tag, 'بدل حرارة ' + tag);
+  await payType(page.request, 'DEDUCTION', 'Loan ' + tag, 'قسط سُلفة ' + tag);
+  await apiQuiet(page);
+  const box = page.getByLabel('البحث في الإضافات والخصومات');
+  const rows = page.locator('tbody tr:not([aria-hidden])');
+  for (const [typed, found] of [
+    ['heat ' + tag, 'بدل حرارة ' + tag],
+    ['بدل حراره ' + tag, 'Heat ' + tag],
+    ['قسط سلفة ' + tag, 'Loan ' + tag],
+  ]) {
+    await box.fill(typed);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(found);
+  }
+  await box.fill('لا شيء ' + tag);
+  await expect(page.getByRole('heading', { name: 'لا توجد أنواع مطابقة' })).toBeVisible();
+  await page.locator('.empty').getByRole('button', { name: 'مسح البحث' }).click();
+  await expect(box).toHaveValue('');
+  await expect(rows.first()).toBeVisible();
+  await expect(page).toHaveURL('/ar/payroll/item-types');
 });
