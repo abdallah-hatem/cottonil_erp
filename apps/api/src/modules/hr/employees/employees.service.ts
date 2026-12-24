@@ -8,8 +8,11 @@ import type { LookupQuery } from '../payroll/lookup.dto';
 export class EmployeesService {
   constructor(private readonly employees: EmployeesRepository) {}
 
+  /** 404 for an unknown employee, else their start date (the preview's month check, §3). */
   async requireEmployee(id: string) {
-    if (!(await this.employees.exists(id))) throw new HttpException('NOT_FOUND', 404);
+    const startDate = await this.employees.startDate(id);
+    if (!startDate) throw new HttpException('NOT_FOUND', 404);
+    return { startDate };
   }
 
   create(actorId: string, key: string, input: EmployeeDto) {

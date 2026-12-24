@@ -1,4 +1,9 @@
-import type { Preview, PreviewInput, PreviewLine } from '@cottonil/shared';
+import type { IsoDate, Month, Preview, PreviewInput, PreviewLine } from '@cottonil/shared';
+
+/** Whether the month's last day is before the start date (§3): the start month itself is not. */
+export function monthBeforeStart(month: Month, startDate: IsoDate): boolean {
+  return month < startDate.slice(0, 7);
+}
 
 /**
  * Net pay = base + additions − deductions (§3), in integer piastres. `null` when a sum leaves the
