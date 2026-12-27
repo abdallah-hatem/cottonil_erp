@@ -37,12 +37,12 @@ export function useNewHireLabels() {
       'صورة وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد.',
     ),
     nationalIdBack: t(
-      'Photo of the card back: the national ID only.',
-      'صورة ظهر البطاقة: الرقم القومي فقط.',
+      'Photo of the card back: national ID and expiry date.',
+      'صورة ظهر البطاقة: الرقم القومي وتاريخ الانتهاء.',
     ),
     birthCertificate: t(
-      "Birth certificate: the child's name, national ID and date of birth.",
-      'شهادة الميلاد: اسم المولود ورقمه القومي وتاريخ ميلاده.',
+      "Birth certificate: the child's name, national ID and date of birth, and the mother's name.",
+      'شهادة الميلاد: اسم المولود ورقمه القومي وتاريخ ميلاده واسم الأم.',
     ),
   };
 
@@ -50,6 +50,8 @@ export function useNewHireLabels() {
     fullName: t('Full name', 'الاسم الكامل'),
     nationalId: t('National ID (14 digits)', 'الرقم القومي (14 رقم)'),
     birthDate: t('Date of birth', 'تاريخ الميلاد'),
+    motherName: t("Mother's name", 'اسم الأم'),
+    idExpiryDate: t('ID expiry date', 'تاريخ انتهاء البطاقة'),
     department: t('Department', 'القسم'),
     jobTitle: t('Job title', 'المسمى الوظيفي'),
     startDate: t('Start date', 'تاريخ التعيين'),
@@ -94,6 +96,8 @@ export function useNewHireLabels() {
     fullName: t('Enter the full name.', 'أدخل الاسم الكامل.'),
     nationalId: t('Enter the national ID.', 'أدخل الرقم القومي.'),
     birthDate: t('Enter the date of birth.', 'أدخل تاريخ الميلاد.'),
+    motherName: t("Enter the mother's name.", 'أدخل اسم الأم.'),
+    idExpiryDate: t('Enter the ID expiry date.', 'أدخل تاريخ انتهاء البطاقة.'),
     departmentId: t('Choose a department.', 'اختر القسم.'),
     jobTitle: t('Enter the job title.', 'أدخل المسمى الوظيفي.'),
     startDate: t('Enter the start date.', 'أدخل تاريخ التعيين.'),

@@ -16,7 +16,8 @@ export class EmployeesService {
   }
 
   create(actorId: string, key: string, input: EmployeeDto) {
-    if (input.birthDate.startsWith('0000')) throw new HttpException('INVALID_INPUT', 400);
+    if (input.birthDate.startsWith('0000') || input.idExpiryDate?.startsWith('0000'))
+      throw new HttpException('INVALID_INPUT', 400);
     const { birthDate, startDate } = hireDateProblems(input.birthDate, input.startDate);
     const problem = birthDate ?? startDate;
     if (problem) throw new HttpException(problem, 400);

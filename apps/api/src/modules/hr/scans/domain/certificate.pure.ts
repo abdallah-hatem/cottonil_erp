@@ -18,9 +18,10 @@ export interface CertificateLayout {
   childTop: number;
   firstName: string | null;
   fatherName: string | null;
+  motherName: string | null;
   birthDate: string | null;
   /** The strip of the page each name is printed in, just above that person's status row. */
-  gaps: Record<'firstName' | 'fatherName', { top: number; bottom: number }>;
+  gaps: Record<'firstName' | 'fatherName' | 'motherName', { top: number; bottom: number }>;
 }
 
 /** For comparison only: one spelling for each letter OCR and print vary on, no marks. */
@@ -75,7 +76,9 @@ function nameOn(line: PageLine | undefined, minWords: number): string | null {
   if (!words.every((word) => /^(?:(?=\p{L})\p{Script=Arabic}){2,}$/u.test(word))) return null;
   const text = words.join(' ');
   if (words.length < minWords || words.length > 8 || text.length > 100) return null;
-  return says(wordsOf(text), 'بيانات', 2) ? null : text;
+  const read = wordsOf(text);
+  const label = says(read, 'بيانات', 2) || (says(read, 'الرقم', 1) && says(read, 'القومي', 1));
+  return label ? null : text;
 }
 
 /** The name nearest the bottom of a strip, under its section's heading. */
@@ -105,6 +108,20 @@ export function certificateLayout(
   if (childRow === birthRows[0] && !(heading >= 0 && heading < childRow)) return null;
   const lastBirthRow = birthRows[birthRows.length - 1];
   const fatherRow = words.findIndex((w, i) => i > lastBirthRow && isStatusRow(w));
+  // The father has two status rows. The mother's is the next one after both, or, when one of his
+  // was skipped, one with two other lines above it (her heading and name): a single stray line
+  // inside his part is never taken for her name.
+  const motherRow =
+    fatherRow < 0
+      ? -1
+      : words.findIndex(
+          (w, i) =>
+            i > fatherRow + 1 &&
+            isStatusRow(w) &&
+            !isStatusRow(words[i - 1]) &&
+            (!isStatusRow(words[i - 2]) ||
+              words.slice(fatherRow, i - 1).filter(isStatusRow).length > 1),
+        );
   const dateRow = words.findIndex(isDateRow);
   // From under the section's heading, or from the misread line itself, down to the status row.
   const gapAbove = (row: number) => {
@@ -117,10 +134,12 @@ export function certificateLayout(
     gaps: {
       firstName: gapAbove(childRow),
       fatherName: fatherRow > lastBirthRow + 1 ? gapAbove(fatherRow) : { top: 0, bottom: 0 },
+      motherName: motherRow > 0 ? gapAbove(motherRow) : { top: 0, bottom: 0 },
     },
     childTop: lines[childRow].top,
     firstName: nameOn(lines[childRow - 1], 1),
     fatherName: fatherRow > lastBirthRow + 1 ? nameOn(lines[fatherRow - 1], 2) : null,
+    motherName: motherRow > 0 ? nameOn(lines[motherRow - 1], 2) : null,
     birthDate:
       dateRow < 0
         ? null
@@ -263,5 +282,6 @@ export function certificateFields(
     { field: 'nationalId', value: agrees ? read : null, needsReview: true },
     // Two possible dates that differ: neither is offered (§2).
     { field: 'birthDate', value: agrees ? encoded : possible ? null : printed, needsReview: true },
+    { field: 'motherName', value: layout.motherName, needsReview: true },
   ];
 }

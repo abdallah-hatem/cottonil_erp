@@ -6,7 +6,7 @@ import {
   lastName,
   type PageLine,
 } from './certificate.pure';
-import { readNationalIdNumber } from './id-digits.pure';
+import { agreedExpiry, readExpiryDate, readNationalIdNumber } from './id-digits.pure';
 import TEMPLATES from './id-digit-templates.json';
 
 // Made-up people and check-digit-valid synthetic IDs only.
@@ -16,8 +16,15 @@ const page = (...texts: string[]): PageLine[] =>
   texts.map((text, i) => ({ text, top: i * 100, bottom: i * 100 + 50 }));
 const values = (lines: PageLine[], id: string | null = null) => {
   const layout = certificateLayout(lines, TODAY);
-  return layout && certificateFields(layout, id, TODAY).map((f) => f.value);
+  // Name, number and birth date; the mother's name has tests of its own.
+  return (
+    layout &&
+    certificateFields(layout, id, TODAY)
+      .filter((f) => f.field !== 'motherName')
+      .map((f) => f.value)
+  );
 };
+const motherOf = (...texts: string[]) => certificateLayout(page(...texts), TODAY)?.motherName;
 
 const top = ['صورة قيد الميلاد', 'الرقم القومي ٣٠١', 'بيانات المولود'];
 const child = [
@@ -114,6 +121,25 @@ describe('computer-printed birth certificate', () => {
     ]);
   });
 
+  test('the mother’s name comes from her own part, never from the father’s', () => {
+    expect(motherOf(...top, ...child, ...father, ...mother)).toBe('هالة منير صادق');
+    // Her heading misread, or the father's second status row skipped by the reader.
+    expect(motherOf(...top, ...child, ...father, 'بنت الم', ...mother.slice(1))).toBe(
+      'هالة منير صادق',
+    );
+    expect(motherOf(...top, ...child, ...father.slice(0, 3), ...mother)).toBe('هالة منير صادق');
+    expect(motherOf(...top, ...child, ...father, ...mother.slice(1))).toBe('هالة منير صادق');
+    // A line split off inside the father's part is not her name, whether hers follows or not.
+    for (const stray of ['الرقم القومي', 'سامي فؤاد حسن']) {
+      const split = [father[0], father[1], father[2], stray, father[3]];
+      expect(motherOf(...top, ...child, ...split)).toBeNull();
+      expect(motherOf(...top, ...child, ...split, ...mother)).toBe('هالة منير صادق');
+    }
+    // Her part is cut off, or her name has a misread word: left for HR.
+    expect(motherOf(...top, ...child, ...father)).toBeNull();
+    expect(motherOf(...top, ...child, ...father, mother[0], 'هالة Boy صادق', mother[2])).toBeNull();
+  });
+
   test('other documents are not taken for one', () => {
     expect(certificateLayout(page('Name: Sara Adel', 'DOB: 1998-06-17'), TODAY)).toBeNull();
     expect(certificateLayout([], TODAY)).toBeNull();
@@ -142,6 +168,11 @@ describe('the printed number', () => {
     const height = 200;
     const data = new Uint8Array(width * height * 4).fill(255);
     [...digits].forEach((digit, i) => {
+      if (digit === '/') {
+        for (let y = 70; y < 130; y++)
+          data.fill(0, (y * width + 100 + i * 80) * 4, (y * width + 108 + i * 80) * 4);
+        return;
+      }
       const { v, aspect, relH } = TEMPLATES.templates.find((t) => t.digit === Number(digit))!;
       const h = Math.round(60 * relH);
       const w = Math.max(2, Math.round(h / aspect));
@@ -162,6 +193,23 @@ describe('the printed number', () => {
     expect(isValidEgyptianId(CHILD_ID)).toBe(true);
     expect(readNationalIdNumber(drawn(CHILD_ID))?.id).toBe(CHILD_ID);
     expect(readNationalIdNumber(drawn(CHILD_ID.slice(0, 13) + '2'))).toBeNull();
+  });
+
+  test('the card’s expiry date is read; one that is no real date is not offered', () => {
+    expect(readExpiryDate(drawn('2031/08/24'))).toBe('2031-08-24');
+    expect(readExpiryDate(drawn('20310824'))).toBeNull();
+    expect(readExpiryDate(drawn('2031/18/24'))).not.toBe('2031-18-24');
+  });
+
+  test('an expiry date is offered only when its readings agree, within ten years of today', () => {
+    const on = new Date(TODAY);
+    expect(agreedExpiry(['2031-08-24', null, '2031-08-24'], on)).toBe('2031-08-24');
+    expect(agreedExpiry(['2031-08-24', '2032-08-24', '2031-08-24'], on)).toBeNull();
+    expect(agreedExpiry([null, null, null], on)).toBeNull();
+    expect(agreedExpiry(['2016-12-27'], on)).toBe('2016-12-27');
+    expect(agreedExpiry(['2016-12-26'], on)).toBeNull();
+    expect(agreedExpiry(['2036-12-27'], on)).toBe('2036-12-27');
+    expect(agreedExpiry(['2036-12-28'], on)).toBeNull();
   });
 
   test('a strip full of marks is skipped, so it cannot hold up the API', () => {

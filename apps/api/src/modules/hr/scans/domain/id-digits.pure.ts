@@ -1,4 +1,4 @@
-import { isValidEgyptianId } from '@cottonil/shared';
+import { cairoDay, isValidEgyptianId, yearsBefore } from '@cottonil/shared';
 import TEMPLATES from './id-digit-templates.json';
 
 /**
@@ -509,4 +509,91 @@ function bounds(blobs: Blob[]): Blob {
   const w = x1 - x0 + 1,
     h = y1 - y0 + 1;
   return { x0, y0, x1, y1, w, h, area: w * h, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+/**
+ * The expiry date on a card's back, «… حتى YYYY/MM/DD», from the pixels of its line. Tesseract is
+ * not trusted here (it read ٢٠٢٤ as ٢٠٢٦ on a real back): a 10-glyph window shaped dddd/dd/dd is
+ * read like the number, constrained to a real 20xx date, by consensus across exposures.
+ */
+export function readExpiryDate(input: Pixels): string | null {
+  const scale = input.height < 90 ? 90 / input.height : 1;
+  const img = scale === 1 ? input : resize(input, scale);
+  const tally = new Map<string, { votes: number; score: number }>();
+  for (const threshold of THRESHOLDS) {
+    let best: { date: string; score: number } | null = null;
+    for (const { blobs, labels } of variantsOf(img, threshold)) {
+      for (const row of candidateRows(blobs, 10)) {
+        for (let start = 0; start + 10 <= row.length; start++) {
+          const glyphs = row.slice(start, start + 10);
+          const rowH = percentile(
+            glyphs.map((g) => g.h),
+            0.75,
+          );
+          const isSlash = (g: Blob) => g.w / g.h <= 0.6 && g.h >= rowH * 0.7;
+          if (!isSlash(glyphs[4]) || !isSlash(glyphs[7])) continue;
+          const digits = glyphs.filter((_, i) => i !== 4 && i !== 7);
+          const ranked = digits.map((g) =>
+            classifyGlyph(glyphVector(labels, img.width, g), g.h / g.w, g.h / rowH),
+          );
+          const decoded = decodeDate(ranked);
+          if (!decoded || decoded.score / 8 > MAX_MEAN_DISTANCE) continue;
+          if (!best || decoded.score < best.score) best = decoded;
+        }
+      }
+    }
+    if (!best) continue;
+    const t = tally.get(best.date) ?? { votes: 0, score: Infinity };
+    tally.set(best.date, { votes: t.votes + 1, score: Math.min(t.score, best.score) });
+    if ([...tally.values()].some((v) => v.votes >= 2 && v.score / 8 < 0.36)) break;
+  }
+  // A date has no check digit, so one exposure alone is not enough to offer it.
+  const [best] = [...tally].sort((a, b) => b[1].votes - a[1].votes || a[1].score - b[1].score);
+  return best && best[1].votes >= 2 ? best[0] : null;
+}
+
+/**
+ * The date separate readings of a card's expiry agree on, or null. It has no check digit, so
+ * readings that differ, or one more than ten years from `today`, are left for HR (§2).
+ */
+export function agreedExpiry(readings: (string | null)[], today = cairoDay()): string | null {
+  const dates = [...new Set(readings.filter((read) => read !== null))];
+  if (dates.length !== 1) return null;
+  const date = new Date(dates[0]);
+  return date >= yearsBefore(today, 10) && date <= yearsBefore(today, -10) ? dates[0] : null;
+}
+
+/** Best valid YYYYMMDD from eight glyphs' candidates: a 20xx year, a real month and day. */
+function decodeDate(ranked: Candidate[][], beamWidth = 64, perGlyph = 4) {
+  let beam = [{ digits: '', score: 0 }];
+  for (const choices of ranked) {
+    const next: typeof beam = [];
+    for (const state of beam) {
+      for (const c of choices.slice(0, perGlyph)) {
+        const digits = state.digits + c.digit;
+        if (plausibleDate(digits)) next.push({ digits, score: state.score + c.distance });
+      }
+    }
+    beam = next.sort((a, b) => a.score - b.score).slice(0, beamWidth);
+    if (!beam.length) return null;
+  }
+  const d = beam[0].digits;
+  return { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, score: beam[0].score };
+}
+
+function plausibleDate(d: string): boolean {
+  if (d.length >= 1 && d[0] !== '2') return false;
+  if (d.length >= 2 && d[1] !== '0') return false;
+  if (d.length >= 6) {
+    const month = Number(d.slice(4, 6));
+    if (month < 1 || month > 12) return false;
+  }
+  if (d.length === 8) {
+    const year = Number(d.slice(0, 4)),
+      month = Number(d.slice(4, 6)),
+      day = Number(d.slice(6, 8));
+    const real = new Date(Date.UTC(year, month - 1, day));
+    if (day < 1 || real.getUTCMonth() !== month - 1) return false;
+  }
+  return true;
 }

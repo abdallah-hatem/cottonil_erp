@@ -1,7 +1,8 @@
 import { ageOn, cairoDay, yearsBefore } from './cairo-day';
 import { decodeEgyptianIdBirthDate, isValidEgyptianId } from './egyptian-id';
 
-export type IdentityField = 'fullName' | 'nationalId' | 'birthDate';
+/** What a document can say about a hire. The last two are optional (§2). */
+export type IdentityField = 'fullName' | 'nationalId' | 'birthDate' | 'motherName' | 'idExpiryDate';
 export type DocumentKind = 'nationalId' | 'nationalIdBack' | 'birthCertificate';
 
 export interface ScanFieldsSource {
@@ -12,6 +13,10 @@ export interface HireDraft {
   fullName: string;
   nationalId: string;
   birthDate: string;
+  /** From the birth certificate; '' when unknown. */
+  motherName: string;
+  /** The ID card's expiry date, from its back; '' when unknown. */
+  idExpiryDate: string;
   /** The chosen department's id (§4), '' until one is chosen. */
   departmentId: string;
   jobTitle: string;
@@ -57,12 +62,23 @@ export const emptyHireDraft: HireDraft = {
   fullName: '',
   nationalId: '',
   birthDate: '',
+  motherName: '',
+  idExpiryDate: '',
   departmentId: '',
   jobTitle: '',
   startDate: '',
 };
 
-const identityFields: readonly IdentityField[] = ['fullName', 'nationalId', 'birthDate'];
+const identityFields: readonly IdentityField[] = [
+  'fullName',
+  'nationalId',
+  'birthDate',
+  'motherName',
+  'idExpiryDate',
+];
+
+export const isIdentityField = (field: string): field is IdentityField =>
+  (identityFields as readonly string[]).includes(field);
 
 /** What each scanned document said, by document. */
 export type HireScans = Partial<Record<DocumentKind, ScanFieldsSource | undefined>>;
@@ -74,11 +90,11 @@ export const documentKinds: readonly DocumentKind[] = [
   'birthCertificate',
 ];
 
-/** Fields each document can suggest. The ID card's back carries the national ID only (§2). */
+/** Fields each document can suggest. The ID card's back carries no name or birth date (§2). */
 export const readableFields: Record<DocumentKind, readonly IdentityField[]> = {
-  nationalId: identityFields,
-  nationalIdBack: ['nationalId'],
-  birthCertificate: identityFields,
+  nationalId: ['fullName', 'nationalId', 'birthDate'],
+  nationalIdBack: ['nationalId', 'idExpiryDate'],
+  birthCertificate: ['fullName', 'nationalId', 'birthDate', 'motherName'],
 };
 
 /** A hire references at most one scan of each document (§2: 0–3 scans). */
@@ -91,7 +107,7 @@ export function normalizeDigits(value: string): string {
 function normalizeForCompare(field: IdentityField, value: string): string {
   const trimmed = value.trim();
   if (field === 'nationalId') return normalizeDigits(trimmed).replace(/\s+/g, '');
-  if (field === 'fullName') return trimmed.replace(/\s+/g, ' ');
+  if (field === 'fullName' || field === 'motherName') return trimmed.replace(/\s+/g, ' ');
   return trimmed;
 }
 
@@ -311,7 +327,7 @@ export function editField<S extends ReconcileState>(
   raw: string,
   conflict?: FieldConflict,
 ): S {
-  const identity = (identityFields as readonly string[]).includes(field);
+  const identity = isIdentityField(field);
   const sources = conflict?.values.map((source) => source.value) ?? [];
   return {
     ...state,
@@ -384,6 +400,8 @@ export const hireFields = [
   'fullName',
   'nationalId',
   'birthDate',
+  'motherName',
+  'idExpiryDate',
   'departmentId',
   'jobTitle',
   'startDate',
@@ -427,6 +445,9 @@ export function validateHireDraft(
         ? undefined
         : 'NOT_14_DIGITS',
     birthDate: dateProblem(draft.birthDate),
+    // Optional: nothing wrong while empty.
+    motherName: draft.motherName.trim() ? textProblem(draft.motherName, hireNameMax) : undefined,
+    idExpiryDate: draft.idExpiryDate.trim() ? dateProblem(draft.idExpiryDate) : undefined,
     departmentId: draft.departmentId ? undefined : 'REQUIRED',
     jobTitle: textProblem(draft.jobTitle, hireJobTitleMax),
     startDate: dateProblem(draft.startDate),
@@ -454,6 +475,8 @@ export function hirePayloadSignature(draft: HireDraft, scanIds: readonly string[
     draft.fullName.trim(),
     normalizeDigits(draft.nationalId.trim()),
     draft.birthDate.trim(),
+    draft.motherName.trim(),
+    draft.idExpiryDate.trim(),
     draft.departmentId,
     draft.jobTitle.trim(),
     draft.startDate.trim(),

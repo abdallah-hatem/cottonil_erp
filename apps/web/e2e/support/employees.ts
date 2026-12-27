@@ -36,7 +36,12 @@ export interface Created {
 export async function createEmployee(
   request: APIRequestContext,
   fullName: string,
-  extra: { jobTitle?: string; department?: string } = {},
+  extra: {
+    jobTitle?: string;
+    department?: string;
+    motherName?: string;
+    idExpiryDate?: string;
+  } = {},
 ): Promise<Created> {
   const birthDate = `19${randomInt(70, 99)}-${String(randomInt(1, 13)).padStart(2, '0')}-${String(
     randomInt(1, 29),
@@ -51,6 +56,8 @@ export async function createEmployee(
       startDate: '2025-01-01',
       birthDate,
       nationalId,
+      motherName: extra.motherName ?? null,
+      idExpiryDate: extra.idExpiryDate ?? null,
       confirmed: true,
       scanIds: [],
     },

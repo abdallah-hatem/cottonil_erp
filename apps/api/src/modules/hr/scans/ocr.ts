@@ -11,7 +11,7 @@ import {
   lastName,
   type PageLine,
 } from './domain/certificate.pure';
-import { readNationalIdNumber } from './domain/id-digits.pure';
+import { agreedExpiry, readExpiryDate, readNationalIdNumber } from './domain/id-digits.pure';
 import { frontCardFields, suggest, unlabeledArabicCardName } from './domain/fields.pure';
 import { readDateBand, readIdBand, type GrayBand } from './domain/glyphs.pure';
 
@@ -235,7 +235,7 @@ async function readCertificate(langPath: string, input: Buffer): Promise<Suggest
   // The text reader sometimes skips a short centred line: a missing name is read again on its own,
   // without the frame at the sides.
   const left = Math.round(CERTIFICATE_WIDTH * 0.2);
-  for (const name of ['firstName', 'fatherName'] as const) {
+  for (const name of ['firstName', 'fatherName', 'motherName'] as const) {
     const top = Math.max(0, Math.floor(layout.gaps[name].top));
     const height = Math.ceil(layout.gaps[name].bottom) - top;
     if (layout[name] || height < 30) continue;
@@ -276,6 +276,42 @@ async function readCertificate(langPath: string, input: Buffer): Promise<Suggest
   return certificateFields(layout, nationalId);
 }
 
+/**
+ * The expiry date on a straight card's back, or null: its line is found from the number's, in units
+ * of the number's width (offsets measured on real cards by the Protection ERP).
+ */
+async function readCardExpiry(input: Buffer, width: number, height: number) {
+  const pixels = async (left: number, top: number, w: number, h: number, scale = 1) => {
+    const { data, info } = await sharp(input)
+      .extract({ left, top, width: w, height: h })
+      .resize(Math.round(w * scale))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height };
+  };
+  // The number is only a landmark here, so a larger copy may find it on a small or pale photo.
+  let row: { x0: number; x1: number; cy: number } | null = null;
+  for (const scale of [1, 1.6, 2]) {
+    const found = readNationalIdNumber(
+      await pixels(0, 0, width, Math.round(height * 0.3), scale),
+    )?.row;
+    if (found) row = { x0: found.x0 / scale, x1: found.x1 / scale, cy: found.cy / scale };
+    if (row) break;
+  }
+  if (!row) return null;
+  const unit = row.x1 - row.x0;
+  const left = Math.max(0, Math.round(row.x1 - 1.6 * unit));
+  const right = Math.min(width, Math.round(row.x1 + 0.03 * unit));
+  const top = Math.max(0, Math.round(row.cy + 0.75 * unit));
+  const bottom = Math.min(height, Math.round(row.cy + 0.89 * unit));
+  if (right - left < 10 || bottom - top < 5) return null;
+  const readings: (string | null)[] = [];
+  for (const scale of [1, 1.5, 2])
+    readings.push(readExpiryDate(await pixels(left, top, right - left, bottom - top, scale)));
+  return agreedExpiry(readings);
+}
+
 function fieldsOf(nationalId: string | null): Suggestion[] {
   return [
     { field: 'fullName', value: null, needsReview: true },
@@ -297,7 +333,13 @@ export async function recognizeImage(
       ? readIdBand(await grayBand(input, width, height, BACK_ID_BAND))
       : null;
     if (!nationalId) throw new HttpException('UNREADABLE_IMAGE', 422);
-    return fieldsOf(nationalId);
+    const expiry = await readCardExpiry(input, width, height);
+    return expiry
+      ? [
+          ...fieldsOf(nationalId),
+          { field: 'idExpiryDate' as const, value: expiry, needsReview: true },
+        ]
+      : fieldsOf(nationalId);
   }
   const langPath = await mkdtemp(join(tmpdir(), 'cottonil-ocr-'));
   try {

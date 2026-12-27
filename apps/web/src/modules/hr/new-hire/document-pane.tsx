@@ -66,9 +66,7 @@ export function DocumentPane({
       if (inConflict.includes(kind)) return t('Scanned · conflict', 'تم المسح · تعارض');
       const read = fieldsRead(kind, slot.scan);
       const total = readableFields[kind].length;
-      return total === 1
-        ? t(`Scanned · ${read}/1 field`, `تم المسح · ${read}/1 حقل`)
-        : t(`Scanned · ${read}/${total} fields`, `تم المسح · ${read}/${total} حقول`);
+      return t(`Scanned · ${read}/${total} fields`, `تم المسح · ${read}/${total} حقول`);
     }
     return t('Optional · JPEG/PNG', 'اختياري · JPEG/PNG');
   }

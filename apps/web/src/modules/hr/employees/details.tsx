@@ -96,6 +96,11 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             { label: fields.nationalId, value: p.nationalId, kind: 'code' },
             { label: fields.birthDate, value: date(p.birthDate) },
             { label: fields.age, value: <bdi>{p.age}</bdi> },
+            { label: t("Mother's name", 'اسم الأم'), value: p.motherName, kind: 'words' },
+            {
+              label: t('ID expiry date', 'تاريخ انتهاء البطاقة'),
+              value: p.idExpiryDate && date(p.idExpiryDate),
+            },
           ]}
         />
         <DetailsCard

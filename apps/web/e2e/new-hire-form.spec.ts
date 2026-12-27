@@ -88,7 +88,10 @@ async function fillEmployment(page: Page, ar = false) {
   await startDate(page).fill(isoDay(cairoDay()));
 }
 
-async function expectIdentity(page: Page, read: Required<Read>) {
+async function expectIdentity(
+  page: Page,
+  read: Required<Pick<Read, 'fullName' | 'nationalId' | 'birthDate'>>,
+) {
   await expect(name(page)).toHaveValue(read.fullName ?? '');
   await expect(nationalId(page)).toHaveValue(read.nationalId ?? '');
   await expect(birthDate(page)).toHaveValue(read.birthDate ?? '');

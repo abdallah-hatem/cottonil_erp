@@ -51,6 +51,10 @@ model Employee {
   fullName     String
   nationalId   String     @unique @db.VarChar(14)
   birthDate    DateTime   @db.Date
+  /// From the birth certificate, reviewed by HR (§2).
+  motherName   String?
+  /// The ID card's expiry date, from its back (§2).
+  idExpiryDate DateTime?  @db.Date
   departmentId String     @db.Uuid
   department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   jobTitle     String

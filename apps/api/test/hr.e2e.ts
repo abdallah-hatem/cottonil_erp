@@ -201,6 +201,10 @@ test('S4 replay after real scan consumption', async () => {
   ).toBe(1);
   const changed = await post({ ...data, jobTitle: 'Manager' }, key).expect(409);
   expect(changed.body.error).toBe('KEY_REUSED');
+  // The optional fields count too, and empty ones are the same hire as none.
+  for (const extra of [{ motherName: 'هالة منير' }, { idExpiryDate: '2031-08-24' }])
+    expect((await post({ ...data, ...extra }, key).expect(409)).body.error).toBe('KEY_REUSED');
+  await post({ ...data, motherName: '', idExpiryDate: null }, key).expect(201);
 });
 test('S5 concurrent duplicate in two digit sets', async () => {
   const responses = await Promise.all(

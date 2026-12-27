@@ -125,6 +125,26 @@ test('dates that are not ISO days stay invalid input', async () => {
     expect((await post({ birthDate }).expect(400)).body.error).toBe('INVALID_INPUT');
 });
 
+test('mother’s name and ID expiry are saved and shown; left out or empty means not recorded', async () => {
+  const shown = async (id: string) => (await hr.get(`${people}/${id}`).expect(200)).body.data;
+  const given = { motherName: 'هالة منير صادق', idExpiryDate: '2031-08-24' };
+  const { body } = await post({ ...given, motherName: '  هالة منير صادق ' }).expect(201);
+  expect(body.data).toMatchObject(given);
+  expect(await shown(body.data.id)).toMatchObject(given);
+  for (const changes of [{}, { motherName: ' ', idExpiryDate: '' }, { motherName: null }]) {
+    const { body: none } = await post(changes).expect(201);
+    expect(await shown(none.data.id)).toMatchObject({ motherName: null, idExpiryDate: null });
+  }
+  for (const changes of [
+    { idExpiryDate: '2031-02-30' },
+    { idExpiryDate: '24/08/2031' },
+    { idExpiryDate: '0000-01-01' },
+    { motherName: 'ه'.repeat(151) },
+    { motherName: 5 },
+  ])
+    expect((await post(changes).expect(400)).body.error).toBe('INVALID_INPUT');
+});
+
 test('ID and birth date differ: the hire is still saved', async () => {
   const first13 = '287030901' + digits(4);
   const nationalId = first13 + checkDigit(first13);
