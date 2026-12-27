@@ -18,9 +18,10 @@ export interface CertificateLayout {
   childTop: number;
   firstName: string | null;
   fatherName: string | null;
+  motherName: string | null;
   birthDate: string | null;
   /** The strip of the page each name is printed in, just above that person's status row. */
-  gaps: Record<'firstName' | 'fatherName', { top: number; bottom: number }>;
+  gaps: Record<'firstName' | 'fatherName' | 'motherName', { top: number; bottom: number }>;
 }
 
 /** For comparison only: one spelling for each letter OCR and print vary on, no marks. */
@@ -105,6 +106,13 @@ export function certificateLayout(
   if (childRow === birthRows[0] && !(heading >= 0 && heading < childRow)) return null;
   const lastBirthRow = birthRows[birthRows.length - 1];
   const fatherRow = words.findIndex((w, i) => i > lastBirthRow && isStatusRow(w));
+  // The mother's block is the next status row under a line that is not one: the father has two.
+  const motherRow =
+    fatherRow < 0
+      ? -1
+      : words.findIndex(
+          (w, i) => i > fatherRow + 1 && isStatusRow(w) && !isStatusRow(words[i - 1]),
+        );
   const dateRow = words.findIndex(isDateRow);
   // From under the section's heading, or from the misread line itself, down to the status row.
   const gapAbove = (row: number) => {
@@ -117,10 +125,12 @@ export function certificateLayout(
     gaps: {
       firstName: gapAbove(childRow),
       fatherName: fatherRow > lastBirthRow + 1 ? gapAbove(fatherRow) : { top: 0, bottom: 0 },
+      motherName: motherRow > 0 ? gapAbove(motherRow) : { top: 0, bottom: 0 },
     },
     childTop: lines[childRow].top,
     firstName: nameOn(lines[childRow - 1], 1),
     fatherName: fatherRow > lastBirthRow + 1 ? nameOn(lines[fatherRow - 1], 2) : null,
+    motherName: motherRow > 0 ? nameOn(lines[motherRow - 1], 2) : null,
     birthDate:
       dateRow < 0
         ? null
@@ -263,5 +273,6 @@ export function certificateFields(
     { field: 'nationalId', value: agrees ? read : null, needsReview: true },
     // Two possible dates that differ: neither is offered (§2).
     { field: 'birthDate', value: agrees ? encoded : possible ? null : printed, needsReview: true },
+    { field: 'motherName', value: layout.motherName, needsReview: true },
   ];
 }

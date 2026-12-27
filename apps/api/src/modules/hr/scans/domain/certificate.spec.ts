@@ -6,7 +6,7 @@ import {
   lastName,
   type PageLine,
 } from './certificate.pure';
-import { readNationalIdNumber } from './id-digits.pure';
+import { readExpiryDate, readNationalIdNumber } from './id-digits.pure';
 import TEMPLATES from './id-digit-templates.json';
 
 // Made-up people and check-digit-valid synthetic IDs only.
@@ -16,8 +16,15 @@ const page = (...texts: string[]): PageLine[] =>
   texts.map((text, i) => ({ text, top: i * 100, bottom: i * 100 + 50 }));
 const values = (lines: PageLine[], id: string | null = null) => {
   const layout = certificateLayout(lines, TODAY);
-  return layout && certificateFields(layout, id, TODAY).map((f) => f.value);
+  // Name, number and birth date; the mother's name has tests of its own.
+  return (
+    layout &&
+    certificateFields(layout, id, TODAY)
+      .filter((f) => f.field !== 'motherName')
+      .map((f) => f.value)
+  );
 };
+const motherOf = (...texts: string[]) => certificateLayout(page(...texts), TODAY)?.motherName;
 
 const top = ['صورة قيد الميلاد', 'الرقم القومي ٣٠١', 'بيانات المولود'];
 const child = [
@@ -114,6 +121,18 @@ describe('computer-printed birth certificate', () => {
     ]);
   });
 
+  test('the mother’s name comes from her own part, never from the father’s', () => {
+    expect(motherOf(...top, ...child, ...father, ...mother)).toBe('هالة منير صادق');
+    // Her heading misread, or the father's second status row skipped by the reader.
+    expect(motherOf(...top, ...child, ...father, 'بنت الم', ...mother.slice(1))).toBe(
+      'هالة منير صادق',
+    );
+    expect(motherOf(...top, ...child, ...father.slice(0, 3), ...mother)).toBe('هالة منير صادق');
+    // Her part is cut off, or her name has a misread word: left for HR.
+    expect(motherOf(...top, ...child, ...father)).toBeNull();
+    expect(motherOf(...top, ...child, ...father, mother[0], 'هالة Boy صادق', mother[2])).toBeNull();
+  });
+
   test('other documents are not taken for one', () => {
     expect(certificateLayout(page('Name: Sara Adel', 'DOB: 1998-06-17'), TODAY)).toBeNull();
     expect(certificateLayout([], TODAY)).toBeNull();
@@ -142,6 +161,11 @@ describe('the printed number', () => {
     const height = 200;
     const data = new Uint8Array(width * height * 4).fill(255);
     [...digits].forEach((digit, i) => {
+      if (digit === '/') {
+        for (let y = 70; y < 130; y++)
+          data.fill(0, (y * width + 100 + i * 80) * 4, (y * width + 108 + i * 80) * 4);
+        return;
+      }
       const { v, aspect, relH } = TEMPLATES.templates.find((t) => t.digit === Number(digit))!;
       const h = Math.round(60 * relH);
       const w = Math.max(2, Math.round(h / aspect));
@@ -162,6 +186,12 @@ describe('the printed number', () => {
     expect(isValidEgyptianId(CHILD_ID)).toBe(true);
     expect(readNationalIdNumber(drawn(CHILD_ID))?.id).toBe(CHILD_ID);
     expect(readNationalIdNumber(drawn(CHILD_ID.slice(0, 13) + '2'))).toBeNull();
+  });
+
+  test('the card’s expiry date is read; one that is no real date is not offered', () => {
+    expect(readExpiryDate(drawn('2031/08/24'))).toBe('2031-08-24');
+    expect(readExpiryDate(drawn('20310824'))).toBeNull();
+    expect(readExpiryDate(drawn('9931/08/24'))).not.toBe('9931-08-24');
   });
 
   test('a strip full of marks is skipped, so it cannot hold up the API', () => {

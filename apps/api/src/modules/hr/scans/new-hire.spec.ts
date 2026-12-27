@@ -71,8 +71,9 @@ test('Scenario 1: dual scan matches Arabic-Indic and Western digits with zero co
   expect(result.values.birthDate).toBe('1998-05-14');
 });
 
-test('Scenario 2: zero-scan draft requires all six fields and explicit confirmation', () => {
+test('Scenario 2: zero-scan draft requires the six fields that are not optional and explicit confirmation', () => {
   const partial = {
+    ...emptyHireDraft,
     fullName: 'مريم طارق عبد الرحمن',
     nationalId: '٣٠١٠٨٢٢١٢٠١٩٨٤',
     birthDate: '2001-08-22',
@@ -219,6 +220,7 @@ test('Scenarios 7 & 8: nextIdempotencyKey reuses key on identical payload and ro
   let seq = 0;
   const gen = () => `00000000-0000-4000-8000-00000000000${++seq}`;
   const draft = {
+    ...emptyHireDraft,
     fullName: 'Hossam El-Din Wagdy',
     nationalId: '29701010109999',
     birthDate: '1997-01-01',
@@ -343,7 +345,7 @@ test('touched field: never overwritten by a back scan, and its conflict counts a
   expect(agreeing.values.nationalId).toBe('29806170104548');
 });
 
-test('a lone back scan fills the national ID only and reads 1 of its 1 field', () => {
+test('a lone back scan that reads only its number fills only that: 1 of its 2 fields', () => {
   const only = backScan('٢٩٨٠٦١٧٠١٠٤٥٢١');
   const result = reconcileSuggestions(blank, { nationalIdBack: only });
   expect(result.values).toEqual({ ...emptyHireDraft, nationalId: back });
@@ -406,6 +408,7 @@ test('choosing a source resolves the conflict, marks that source selected and un
 
 test('ID failing the check digit typed by HR: accepted (manual entry checks 14 digits only)', () => {
   const draft = {
+    ...emptyHireDraft,
     fullName: 'Laila Samir Fahmy',
     nationalId: '29806170104514',
     birthDate: '1998-06-17',
@@ -445,6 +448,7 @@ test('a resolved conflict reopens when a later scan brings a value HR has not se
 
 test('§4 the draft needs a department chosen from the list, and changing it rotates the key', () => {
   const draft = {
+    ...emptyHireDraft,
     fullName: 'Nour Hany Saleh',
     nationalId: '29806170104513',
     birthDate: '1998-06-17',
@@ -706,6 +710,7 @@ describe('§2 date rules, on the Cairo day', () => {
 
   test('the screen names one problem for each date, and judges age without a start date', () => {
     const draft = {
+      ...emptyHireDraft,
       ...cardA,
       departmentId: DEPARTMENT,
       jobTitle: 'Inspector',
@@ -737,6 +742,7 @@ test('ID and birth date differ: the ID’s date is reported, and the hire stays 
   expect(otherBirthDateInId('29806170104514', '1998-06-18')).toBeNull();
   expect(otherBirthDateInId(front, '1998-06')).toBeNull();
   const draft = {
+    ...emptyHireDraft,
     fullName: cardB.fullName,
     nationalId: front,
     birthDate: '1998-06-18',
@@ -745,4 +751,72 @@ test('ID and birth date differ: the ID’s date is reported, and the hire stays 
     startDate: '2027-01-02',
   };
   expect(validateHireDraft(draft, {}, true, TODAY).valid).toBe(true);
+});
+
+describe('mother’s name and ID expiry date', () => {
+  const filled = {
+    ...emptyHireDraft,
+    fullName: cardB.fullName,
+    nationalId: front,
+    birthDate: '1998-06-17',
+    departmentId: DEPARTMENT,
+    jobTitle: 'Inspector',
+    startDate: '2027-01-02',
+  };
+  const read = (kind: ScanResult['kind'], fields: [string, string | null][]): ScanResult => ({
+    scanId: '55555555-5555-4555-8555-555555555555',
+    kind,
+    expiresAt: '2026-12-16T22:00:00.000Z',
+    fields: fields.map(([field, value]) => ({ field, value, needsReview: true })) as never,
+  });
+  const certificate = read('birthCertificate', [['motherName', 'هالة منير صادق']]);
+  const cardBack = read('nationalIdBack', [['idExpiryDate', '2031-08-24']]);
+
+  test('each fills from its own document, and leaves with it', () => {
+    const form = applyScans(emptyHireForm, {
+      birthCertificate: certificate,
+      nationalIdBack: cardBack,
+    });
+    expect(form.values).toMatchObject({
+      motherName: 'هالة منير صادق',
+      idExpiryDate: '2031-08-24',
+    });
+    expect(readFrom(form, 'motherName', { birthCertificate: certificate })).toEqual([
+      'birthCertificate',
+    ]);
+    expect(applyScans(form, { birthCertificate: certificate }).values).toMatchObject({
+      motherName: 'هالة منير صادق',
+      idExpiryDate: '',
+    });
+    expect(fieldsRead('nationalIdBack', cardBack)).toBe(1);
+  });
+
+  test('no other document suggests them', () => {
+    const wrong = read('nationalId', [
+      ['motherName', 'هالة منير صادق'],
+      ['idExpiryDate', '2031-08-24'],
+    ]);
+    expect(applyScans(emptyHireForm, { nationalId: wrong }).values).toEqual(emptyHireDraft);
+  });
+
+  test('what HR typed is kept when a scan says otherwise', () => {
+    const typed = editField(emptyHireForm, 'motherName', 'منى عادل');
+    const form = applyScans(typed, { birthCertificate: certificate });
+    expect(form.values.motherName).toBe('منى عادل');
+  });
+
+  test('both optional, an expired card allowed; a wrong date or a long name is refused', () => {
+    const problems = (changes: Partial<typeof filled>) =>
+      validateHireDraft({ ...filled, ...changes }, {}, true, TODAY).problems;
+    expect(problems({})).toEqual({});
+    expect(problems({ motherName: 'هالة منير', idExpiryDate: '2020-01-01' })).toEqual({});
+    expect(problems({ idExpiryDate: '2031-02-30' })).toEqual({ idExpiryDate: 'NOT_A_DATE' });
+    expect(problems({ motherName: 'ه'.repeat(151) })).toEqual({ motherName: 'TOO_LONG' });
+  });
+
+  test('changing either one changes the request key', () => {
+    const base = hirePayloadSignature(filled, []);
+    expect(hirePayloadSignature({ ...filled, motherName: 'هالة' }, [])).not.toBe(base);
+    expect(hirePayloadSignature({ ...filled, idExpiryDate: '2031-08-24' }, [])).not.toBe(base);
+  });
 });

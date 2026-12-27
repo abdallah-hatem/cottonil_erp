@@ -16,6 +16,7 @@ import {
   hireJobTitleMax,
   hireNameMax,
   hirePayloadSignature,
+  isIdentityField,
   isoDay,
   latestStart,
   nextIdempotencyKey,
@@ -52,6 +53,8 @@ const fieldIds: Record<HireFormField, string> = {
   fullName: 'nh-fullName',
   nationalId: 'nh-nationalId',
   birthDate: 'nh-birthDate',
+  motherName: 'nh-motherName',
+  idExpiryDate: 'nh-idExpiryDate',
   departmentId: 'nh-department',
   jobTitle: 'nh-jobTitle',
   startDate: 'nh-startDate',
@@ -325,6 +328,8 @@ export function NewHire() {
       fullName: values.fullName.trim(),
       nationalId: normalizeDigits(values.nationalId.trim()),
       birthDate: values.birthDate.trim(),
+      motherName: values.motherName.trim() || null,
+      idExpiryDate: values.idExpiryDate.trim() || null,
       departmentId: values.departmentId,
       jobTitle: values.jobTitle.trim(),
       startDate: values.startDate.trim(),
@@ -410,7 +415,7 @@ export function NewHire() {
       const inId = otherBirthDateInId(values.nationalId, values.birthDate);
       if (inId) notes.push({ kind: 'warning', text: idBirthDate(inId) });
     }
-    if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
+    if (isIdentityField(field)) {
       const kinds = readFrom(form, field, scans);
       if (kinds.length) notes.push({ kind: 'read', text: readFromDocs(kinds) });
       const other = readOtherwise(form, field, scans);
@@ -456,7 +461,7 @@ export function NewHire() {
   function renderConflictBox(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (!conflict) return null;
-    const ltr = field !== 'fullName';
+    const ltr = field !== 'fullName' && field !== 'motherName';
 
     return (
       <div className="nhConflictBox" role="status" data-resolved={conflict.resolved || undefined}>
@@ -493,6 +498,8 @@ export function NewHire() {
     fullName: noted('fullName'),
     nationalId: noted('nationalId'),
     birthDate: noted('birthDate'),
+    motherName: noted('motherName'),
+    idExpiryDate: noted('idExpiryDate'),
     departmentId: noted('departmentId'),
     jobTitle: noted('jobTitle'),
     startDate: noted('startDate'),
@@ -664,6 +671,41 @@ export function NewHire() {
               />
               {notes.birthDate.lines}
               {renderConflictBox('birthDate')}
+            </div>
+
+            {/* One document each can read these, so they never conflict. */}
+            <div className="nhField">
+              <label htmlFor="nh-motherName">
+                <span>{fields.motherName}</span>
+              </label>
+              <input
+                id="nh-motherName"
+                name="motherName"
+                dir="auto"
+                maxLength={hireNameMax}
+                placeholder={t('Fatma Mahmoud Ali', 'فاطمة محمود علي')}
+                aria-invalid={notes.motherName.invalid || undefined}
+                aria-describedby={notes.motherName.describedBy}
+                value={values.motherName}
+                onChange={(e) => updateField('motherName', e.target.value)}
+              />
+              {notes.motherName.lines}
+            </div>
+
+            <div className="nhField">
+              <label htmlFor="nh-idExpiryDate">
+                <span>{fields.idExpiryDate}</span>
+              </label>
+              <DatePicker
+                id="nh-idExpiryDate"
+                name="idExpiryDate"
+                placeholder="2030-06-14"
+                ariaInvalid={notes.idExpiryDate.invalid}
+                ariaDescribedBy={notes.idExpiryDate.describedBy}
+                value={values.idExpiryDate}
+                onChange={(next) => updateField('idExpiryDate', next)}
+              />
+              {notes.idExpiryDate.lines}
             </div>
           </div>
 

@@ -18,8 +18,24 @@ const summary = {
 } as const;
 // The payroll lookup shows these four only — never identity or profile fields (§3).
 const option = { id: true, code: true, fullName: true, department: listItemRef } as const;
-const details = { ...summary, code: true, birthDate: true, nationalId: true } as const;
+const details = {
+  ...summary,
+  code: true,
+  birthDate: true,
+  nationalId: true,
+  motherName: true,
+  idExpiryDate: true,
+} as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
+/** A stored row with its dates as `YYYY-MM-DD`. */
+const dated = <R extends { birthDate: Date; startDate: Date; idExpiryDate: Date | null }>(
+  row: R,
+) => ({
+  ...row,
+  birthDate: iso(row.birthDate),
+  startDate: iso(row.startDate),
+  idExpiryDate: row.idExpiryDate && iso(row.idExpiryDate),
+});
 @Injectable()
 export class EmployeesRepository {
   constructor(
@@ -37,6 +53,8 @@ export class EmployeesRepository {
       fullName,
       nationalId,
       birthDate: new Date(birthDate),
+      motherName: input.motherName || null,
+      idExpiryDate: input.idExpiryDate ? new Date(input.idExpiryDate) : null,
       departmentId,
       jobTitle,
       startDate: new Date(startDate),
@@ -71,7 +89,7 @@ export class EmployeesRepository {
         await audit(tx, createdBy, 'hr.employee.created', employee.id);
         return employee;
       });
-      return { ...row, startDate: iso(row.startDate), birthDate: iso(row.birthDate) };
+      return dated(row);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
         throw new HttpException('DUPLICATE_ID', 409);
@@ -181,13 +199,11 @@ export class EmployeesRepository {
     const { creator, ...row } = found;
     const today = cairoDay();
     return {
-      ...row,
+      ...dated(row),
       createdBy: creator.displayName,
       createdAt: createdAt?.toISOString() ?? null,
       age: ageOn(row.birthDate, today),
       status: startState(row.startDate, today),
-      birthDate: iso(row.birthDate),
-      startDate: iso(row.startDate),
     };
   }
 }
