@@ -221,7 +221,10 @@ function yearOf(spelled: string): number | null {
  * the next. Every word must be understood, or nothing is offered: a dropped word is another date.
  */
 export function dateInWords(rows: string[], today: string): string | null {
-  const text = rows.map((row) => wordsOf(row).join('')).join('');
+  // A lone letter other than «و» is the frame or the paper's edge, not part of a word.
+  const text = rows
+    .flatMap((row) => wordsOf(row).filter((word) => word.length > 1 || word === 'و'))
+    .join('');
   const start = /ال?ميلاد[هه]?/u.exec(text);
   const spelled = start ? text.slice(start.index + start[0].length) : text;
   for (const [name, month] of MONTHS) {
