@@ -6,7 +6,8 @@ function dateValue(line: string): string | null {
   if (!match) return null;
   const [, a, month, b] = match;
   const [year, day] = a.length === 4 ? [a, b] : [b, a];
-  if (year.length !== 4) return null;
+  // A year before 1900 is a misread digit: no employee was born then.
+  if (year.length !== 4 || Number(year) < 1900) return null;
   return isoDate(Number(year), month.padStart(2, '0'), day.padStart(2, '0'));
 }
 

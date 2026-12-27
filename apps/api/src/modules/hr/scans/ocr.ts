@@ -5,6 +5,13 @@ import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { Worker } from 'node:worker_threads';
 import type { ScanResult, Suggestion } from '@cottonil/shared';
+import {
+  certificateFields,
+  certificateLayout,
+  lastName,
+  type PageLine,
+} from './domain/certificate.pure';
+import { readNationalIdNumber } from './domain/id-digits.pure';
 import { frontCardFields, suggest, unlabeledArabicCardName } from './domain/fields.pure';
 import { readDateBand, readIdBand, type GrayBand } from './domain/glyphs.pure';
 
@@ -130,6 +137,145 @@ async function readCardNameCrop(
   return unlabeledArabicCardName(lines);
 }
 
+/** Certificates are enlarged to this width: a phone photo's print is often too small to read. */
+const CERTIFICATE_WIDTH = 1800;
+/** The width its text is read at; its digits are read at full size. */
+const READ_WIDTH = 1400;
+
+/**
+ * The page with its lighting and coloured background evened out: each pixel against the average
+ * around it, so black print stays black and paper turns light, in a dim or shaded photo too.
+ */
+async function evenlyLit(input: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(input)
+    .resize({ width: CERTIFICATE_WIDTH })
+    .grayscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const raw = { width, height, channels: 1 as const };
+  const small = await sharp(data, { raw })
+    .resize({ width: Math.round(width / 8) })
+    .blur(5)
+    .png()
+    .toBuffer();
+  const around = await sharp(small)
+    .resize(width, height, { fit: 'fill' })
+    .grayscale()
+    .raw()
+    .toBuffer();
+  const even = Buffer.alloc(data.length);
+  for (let i = 0; i < even.length; i++)
+    even[i] = Math.min(255, (data[i] * 220) / Math.max(1, around[i]));
+  return sharp(even, { raw }).png().toBuffer();
+}
+
+/**
+ * The page's tilt in degrees, within ±6: at the right angle the print falls into rows, so the
+ * count of dark pixels per row varies most.
+ */
+async function tiltOf(page: Buffer): Promise<number> {
+  const { data, info } = await sharp(page)
+    .resize({ width: 600 })
+    .grayscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const ink: [number, number][] = [];
+  for (let i = 0; i < data.length; i++)
+    if (data[i] < 130) ink.push([(i % info.width) - info.width / 2, Math.floor(i / info.width)]);
+  let best = { degrees: 0, score: 0 };
+  for (let degrees = -6; degrees <= 6; degrees += 0.5) {
+    const slope = Math.tan((degrees * Math.PI) / 180);
+    const rows = new Float64Array(info.height + 80);
+    for (const [x, y] of ink) rows[Math.round(y - x * slope) + 40]++;
+    const score = rows.reduce((sum, count) => sum + count * count, 0);
+    // Level unless another angle is clearly better: turning a straight page only blurs it.
+    if (score > best.score * (degrees ? 1 : 0.95)) best = { degrees, score };
+  }
+  return best.degrees;
+}
+
+/**
+ * The computer-printed certificate («صورة قيد الميلاد»): its text with the coloured background
+ * removed, and the child's number from the strip above the child's details. Null when the page is
+ * not one, so the labeled reading below gets its turn.
+ */
+async function readCertificate(langPath: string, input: Buffer): Promise<Suggestion[] | null> {
+  const lit = await evenlyLit(input);
+  const degrees = await tiltOf(lit);
+  const page = degrees
+    ? await sharp(await sharp(lit).rotate(-degrees, { background: '#fff' }).png().toBuffer())
+        .resize({ width: CERTIFICATE_WIDTH })
+        .png()
+        .toBuffer()
+    : lit;
+  const print = await sharp(page).threshold(130).withMetadata({ density: 150 }).png().toBuffer();
+  const read = async (image: Buffer, line = false) =>
+    JSON.parse(
+      await readWorker(
+        new Worker(join(__dirname, 'ocr.worker.js'), {
+          workerData: { langPath, input: image, lines: true, line },
+        }),
+      ),
+    ) as PageLine[];
+  // Softer and smaller for the text reader, which skips whole rows of hard-edged thin print.
+  const soft = await sharp(await sharp(print).blur(1).png().toBuffer())
+    .resize({ width: READ_WIDTH })
+    .withMetadata({ density: 150 })
+    .png()
+    .toBuffer();
+  const up = CERTIFICATE_WIDTH / READ_WIDTH;
+  const rows = (await read(soft)).map(({ text, top, bottom }) => ({
+    text,
+    top: top * up,
+    bottom: bottom * up,
+  }));
+  const layout = certificateLayout(rows);
+  if (!layout) return null;
+  // The text reader sometimes skips a short centred line: a missing name is read again on its own,
+  // without the frame at the sides.
+  const left = Math.round(CERTIFICATE_WIDTH * 0.2);
+  for (const name of ['firstName', 'fatherName'] as const) {
+    const top = Math.max(0, Math.floor(layout.gaps[name].top));
+    const height = Math.ceil(layout.gaps[name].bottom) - top;
+    if (layout[name] || height < 30) continue;
+    const crop = await sharp(print)
+      .extract({ left, top, width: CERTIFICATE_WIDTH - 2 * left, height })
+      .extend({ top: 20, bottom: 20, background: '#fff' })
+      .png()
+      .toBuffer();
+    // Softer and smaller than the page: hard-edged thin strokes at this size read as nothing.
+    const strip = await sharp(crop)
+      .blur(1)
+      .resize({ width: 750 })
+      .withMetadata({ density: 150 })
+      .png()
+      .toBuffer();
+    layout[name] = lastName(await read(strip, true), name === 'firstName' ? 1 : 2);
+  }
+  // Only above the child's details: the parents' numbers are printed below them.
+  const height = Math.floor(layout.childTop);
+  let nationalId: string | null = null;
+  // A certificate that does not fill the photo has small digits: enlarged for a second look.
+  for (const scale of height >= 40 ? [1, 1.6] : []) {
+    const strip = await sharp(page)
+      .extract({ left: 0, top: 0, width: CERTIFICATE_WIDTH, height })
+      .png()
+      .toBuffer();
+    const { data, info } = await sharp(strip)
+      .resize({ width: Math.round(CERTIFICATE_WIDTH * scale) })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const number = readNationalIdNumber({ data, width: info.width, height: info.height });
+    // Trusted when two exposures agree, or one matched the digit shapes closely.
+    if (!number || (number.votes < 2 && number.meanDistance > 0.25)) continue;
+    nationalId = number.id;
+    break;
+  }
+  return certificateFields(layout, nationalId);
+}
+
 function fieldsOf(nationalId: string | null): Suggestion[] {
   return [
     { field: 'fullName', value: null, needsReview: true },
@@ -159,6 +305,10 @@ export async function recognizeImage(
       const directory = dirname(require.resolve('@tesseract.js-data/' + code));
       const model = code + '.traineddata.gz';
       await copyFile(join(directory, '4.0.0_best_int', model), join(langPath, model));
+    }
+    if (kind === 'birthCertificate') {
+      const certificate = await readCertificate(langPath, input);
+      if (certificate?.some((field) => field.value)) return certificate;
     }
     const worker = new Worker(join(__dirname, 'ocr.worker.js'), {
       workerData: { langPath, input },
