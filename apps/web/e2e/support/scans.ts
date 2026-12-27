@@ -6,7 +6,18 @@ export type Read = {
   fullName?: string | null;
   nationalId?: string | null;
   birthDate?: string | null;
+  address?: string | null;
+  religion?: string | null;
+  idExpiryDate?: string | null;
+  motherName?: string | null;
 };
+
+/** What each document reads, as the API answers it (the birth date comes from the national ID). */
+const readsOf = {
+  nationalId: ['fullName', 'nationalId', 'address'],
+  nationalIdBack: ['nationalId', 'religion', 'idExpiryDate'],
+  birthCertificate: ['fullName', 'nationalId', 'motherName'],
+} as const;
 
 /** A PNG holding `lines` of synthetic text, drawn in the page. */
 export async function syntheticDocumentPng(page: Page, lines: string[]): Promise<Buffer> {
@@ -45,7 +56,7 @@ export function scanRead(kind: Kind, read: Read) {
         scanId: randomUUID(),
         kind,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
-        fields: (['fullName', 'nationalId', 'birthDate'] as const).map((field) => ({
+        fields: readsOf[kind].map((field) => ({
           field,
           value: read[field] ?? null,
           needsReview: true,

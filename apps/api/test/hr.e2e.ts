@@ -428,7 +428,9 @@ describe('ID card back scans', () => {
   });
 
   test('back scan 422, HR types everything: hire created', async () => {
-    const before = await db.scan.count();
+    // This user's back scans only: the purge timer may delete S3's short-lived scans while the OCR runs.
+    const live = () => db.scan.count({ where: { userId: operator, kind: 'nationalIdBack' } });
+    const before = await live();
     const failed = await api
       .post(scans)
       .field('kind', 'nationalIdBack')
@@ -436,7 +438,7 @@ describe('ID card back scans', () => {
       .expect(422);
     expect(failed.body.error).toBe('UNREADABLE_IMAGE');
     expect(failed.body.data).toBeUndefined();
-    expect(await db.scan.count()).toBe(before);
+    expect(await live()).toBe(before);
     const created = await post({ ...hire, nationalId: '29806170104556', scanIds: [] }).expect(201);
     expect(created.body.data).toMatchObject({
       nationalId: '29806170104556',

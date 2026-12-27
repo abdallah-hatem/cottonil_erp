@@ -121,8 +121,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
             expiresAt: new Date(Date.now() + 900000).toISOString(),
             fields: [
               { field: 'fullName', value: 'Karim Adel El-Mansour', needsReview: true },
-              { field: 'nationalId', value: '92000000002002', needsReview: true },
-              { field: 'birthDate', value: '1995-11-08', needsReview: true },
+              { field: 'nationalId', value: '29511030102014', needsReview: true },
             ],
           },
         }),
@@ -148,10 +147,9 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
               value: idCalls === 1 ? 'Karim Adel Mansour' : 'Karim Replaced Name',
               needsReview: true,
             },
-            { field: 'nationalId', value: '92000000002002', needsReview: true },
             {
-              field: 'birthDate',
-              value: idCalls === 1 ? '1995-11-03' : '1995-11-04',
+              field: 'nationalId',
+              value: idCalls === 1 ? '29511030102006' : '29511030102022',
               needsReview: true,
             },
           ],
@@ -185,16 +183,16 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   await expect(page.locator('#nh-fullName-problem')).toContainText(
     'Choose which document is right',
   );
-  await expect(page.locator('#nh-birthDate-problem')).toContainText(
+  await expect(page.locator('#nh-nationalId-problem')).toContainText(
     'Choose which document is right',
   );
   await expect(page.getByLabel('Full name')).toBeFocused();
   expect(hires()).toBe(0);
   await page.screenshot({ path: info.outputPath('new-hire-conflict.jpg'), fullPage: true });
 
-  // Resolve fullName manually and birthDate via source chip
+  // Resolve fullName manually and the national ID via source chip
   await page.getByLabel('Full name').fill('Karim Adel Manual Edit');
-  await page.getByRole('button', { name: /Birth certificate:.*1995-11-08/ }).click();
+  await page.getByRole('button', { name: /Birth certificate:.*29511030102014/ }).click();
   await expect(page.locator('main [data-kind="problem"]')).toHaveCount(0);
 
   // Replace National ID image — manual fullName edit must be preserved
@@ -205,7 +203,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
     buffer: sample,
   });
   await expect(page.getByLabel('Full name')).toHaveValue('Karim Adel Manual Edit');
-  // The new image reads a name and a birth date HR has not seen: both resolved conflicts reopen.
+  // The new image reads a name and an ID HR has not seen: both resolved conflicts reopen.
   await expect(page.getByText('2 conflicts to resolve')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.locator('#nh-fullName-problem')).toBeVisible();
@@ -490,7 +488,7 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
   await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 });
 
-test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a front/back conflict lists every source and resolves', async ({
+test('ID card back: upload sends kind=nationalIdBack, reads 3/3 fields, and a front/back conflict lists every source and resolves', async ({
   page,
 }, info) => {
   await signIn(page, 'en');
@@ -503,12 +501,23 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
     sent.push(kind);
     if (kind === 'nationalIdBack') {
       backReads += 1;
-      await route.fulfill(scanRead(kind, { nationalId: backReads === 1 ? frontId : backId }));
+      await route.fulfill(
+        scanRead(kind, {
+          nationalId: backReads === 1 ? frontId : backId,
+          religion: 'muslim',
+          idExpiryDate: '2032-06-11',
+        }),
+      );
       return;
     }
     const nationalId = kind === 'birthCertificate' ? certId : frontId;
     await route.fulfill(
-      scanRead(kind, { fullName: 'Laila Samir Fahmy', nationalId, birthDate: '1998-06-17' }),
+      scanRead(kind, {
+        fullName: 'Laila Samir Fahmy',
+        nationalId,
+        address: '12 El Tahrir St',
+        motherName: 'Nermin Mahmoud',
+      }),
     );
   });
   await routeScanDeletes(page);
@@ -538,7 +547,7 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   await expect(backTab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Upload ID card · back' })).toBeVisible();
   await upload(page, 'back.png');
-  await expect(backTab).toContainText('Scanned · 1/1 field');
+  await expect(backTab).toContainText('Scanned · 3/3 fields');
   await expect(page.getByText('Sources agree')).toHaveCount(1);
   expect(sent).toEqual(['nationalId', 'nationalIdBack']);
 
@@ -613,7 +622,7 @@ test('ID card back 422: the scan error shows on the back tab and the hire is ent
   await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 });
 
-test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/back conflict resolves from the back', async ({
+test('Arabic phone: ID card back 422 then retry reads 3/3 fields, and a front/back conflict resolves from the back', async ({
   page,
 }, info) => {
   await signIn(page, 'ar');
@@ -625,11 +634,22 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
     if (kind === 'nationalIdBack') {
       backReads += 1;
       if (backReads === 1) await route.fulfill(refusal(422, 'UNREADABLE_IMAGE'));
-      else await route.fulfill(scanRead(kind, { nationalId: backReads === 2 ? frontId : backId }));
+      else
+        await route.fulfill(
+          scanRead(kind, {
+            nationalId: backReads === 2 ? frontId : backId,
+            religion: 'muslim',
+            idExpiryDate: '2032-06-11',
+          }),
+        );
       return;
     }
     await route.fulfill(
-      scanRead(kind, { fullName: 'ليلى سمير فهمي', nationalId: frontId, birthDate: '1998-06-17' }),
+      scanRead(kind, {
+        fullName: 'ليلى سمير فهمي',
+        nationalId: frontId,
+        address: '12 ش التحرير',
+      }),
     );
   });
   await routeScanDeletes(page);
@@ -654,7 +674,7 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
   // Retry reads the same ID as the front; a new image reads another one.
   await docsTab.click();
   await page.getByRole('button', { name: 'إعادة المحاولة', exact: true }).click();
-  await expect(backTab).toContainText('تم المسح · 1/1 حقل');
+  await expect(backTab).toContainText('تم المسح · 3/3 حقول');
   await upload(page, 'back-2.png');
   await expect(backTab).toContainText('تم المسح · تعارض');
 

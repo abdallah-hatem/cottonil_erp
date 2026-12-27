@@ -88,7 +88,10 @@ async function fillEmployment(page: Page, ar = false) {
   await startDate(page).fill(isoDay(cairoDay()));
 }
 
-async function expectIdentity(page: Page, read: Required<Read>) {
+async function expectIdentity(
+  page: Page,
+  read: Required<Pick<Read, 'fullName' | 'nationalId' | 'birthDate'>>,
+) {
   await expect(name(page)).toHaveValue(read.fullName ?? '');
   await expect(nationalId(page)).toHaveValue(read.nationalId ?? '');
   await expect(birthDate(page)).toHaveValue(read.birthDate ?? '');
@@ -105,7 +108,7 @@ test('scan A, remove: its values are gone', async ({ page }) => {
   await expectIdentity(page, nothing);
 });
 
-test('scan A, replace with B that reads only an ID: no name or birth date left', async ({
+test('scan A, replace with B that reads only an ID: no name left, the birth date follows B', async ({
   page,
 }) => {
   await openNewHire(page);
@@ -113,7 +116,7 @@ test('scan A, replace with B that reads only an ID: no name or birth date left',
   await upload(page, 'a.png');
   await expectIdentity(page, personA);
   await upload(page, 'b.png');
-  await expectIdentity(page, { ...nothing, nationalId: idB });
+  await expectIdentity(page, { ...nothing, nationalId: idB, birthDate: '1998-06-17' });
 });
 
 test("A's name typed over, remove A: the typed name stays", async ({ page }) => {

@@ -38,7 +38,14 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   page,
 }, info) => {
   await signIn(page, HR, '/en/hr/employees');
-  const person = await createEmployee(page.request, `Details Sample ${tag()}`);
+  const person = await createEmployee(page.request, `Details Sample ${tag()}`, {
+    documents: {
+      motherName: 'Nermin Mahmoud Abdelhalim',
+      address: '12 El Tahrir St - Dokki - Giza',
+      religion: 'muslim',
+      idExpiryDate: '2032-06-11',
+    },
+  });
   const card = await findCard(page, person);
   await expect(card).not.toContainText(person.nationalId);
   await expect(card).toContainText('•••• ' + person.nationalId.slice(-4));
@@ -60,6 +67,10 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   });
   await expect(value(page, 'Date of birth')).toHaveText(birth);
   await expect(value(page, 'Age')).toHaveText(/^\d{2}$/);
+  await expect(value(page, "Mother's name")).toHaveText('Nermin Mahmoud Abdelhalim');
+  await expect(value(page, 'Religion')).toHaveText('Muslim');
+  await expect(value(page, 'Address')).toHaveText('12 El Tahrir St - Dokki - Giza');
+  await expect(value(page, 'ID expiry date')).toHaveText('11 Jun 2032');
   await expect(value(page, 'Employee code')).toHaveText(person.code);
   await expect(value(page, 'Department')).toHaveText('Sewing');
   await expect(value(page, 'Job title')).toHaveText('Machine Operator');
