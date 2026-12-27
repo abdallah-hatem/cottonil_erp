@@ -4,14 +4,14 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { Worker } from 'node:worker_threads';
-import { cairoDay, type ScanResult, type Suggestion } from '@cottonil/shared';
+import type { ScanResult, Suggestion } from '@cottonil/shared';
 import {
   certificateFields,
   certificateLayout,
   lastName,
   type PageLine,
 } from './domain/certificate.pure';
-import { readExpiryDate, readNationalIdNumber } from './domain/id-digits.pure';
+import { agreedExpiry, readExpiryDate, readNationalIdNumber } from './domain/id-digits.pure';
 import { frontCardFields, suggest, unlabeledArabicCardName } from './domain/fields.pure';
 import { readDateBand, readIdBand, type GrayBand } from './domain/glyphs.pure';
 
@@ -306,16 +306,10 @@ async function readCardExpiry(input: Buffer, width: number, height: number) {
   const top = Math.max(0, Math.round(row.cy + 0.75 * unit));
   const bottom = Math.min(height, Math.round(row.cy + 0.89 * unit));
   if (right - left < 10 || bottom - top < 5) return null;
-  // Read at three sizes. A date has no check digit, so sizes that disagree leave it for HR.
-  const dates = new Set<string>();
-  for (const scale of [1, 1.5, 2]) {
-    const read = readExpiryDate(await pixels(left, top, right - left, bottom - top, scale));
-    if (read) dates.add(read);
-  }
-  const [date] = dates.size === 1 ? dates : [];
-  // A card is valid for seven years: a date far outside that is a misread one.
-  const year = cairoDay().getUTCFullYear();
-  return date && Math.abs(Number(date.slice(0, 4)) - year) <= 10 ? date : null;
+  const readings: (string | null)[] = [];
+  for (const scale of [1, 1.5, 2])
+    readings.push(readExpiryDate(await pixels(left, top, right - left, bottom - top, scale)));
+  return agreedExpiry(readings);
 }
 
 function fieldsOf(nationalId: string | null): Suggestion[] {

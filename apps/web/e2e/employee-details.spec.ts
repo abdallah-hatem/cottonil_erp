@@ -91,6 +91,9 @@ test('the name on a card links to the same details page', async ({ page }) => {
   await card.getByRole('link', { name: person.fullName, exact: true }).click();
   await expect(page).toHaveURL('/en/hr/employees/' + person.id);
   await expect(value(page, 'National ID')).toHaveText(person.nationalId);
+  // Not recorded for this person.
+  await expect(value(page, "Mother's name")).toHaveText('Not set');
+  await expect(value(page, 'ID expiry date')).toHaveText('Not set');
 });
 
 test('an unknown or malformed employee id shows not found with a way back', async ({ page }) => {

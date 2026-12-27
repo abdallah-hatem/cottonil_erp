@@ -138,6 +138,7 @@ test('mother’s name and ID expiry are saved and shown; left out or empty means
   for (const changes of [
     { idExpiryDate: '2031-02-30' },
     { idExpiryDate: '24/08/2031' },
+    { idExpiryDate: '0000-01-01' },
     { motherName: 'ه'.repeat(151) },
     { motherName: 5 },
   ])

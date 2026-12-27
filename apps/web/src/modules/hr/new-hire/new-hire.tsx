@@ -681,7 +681,6 @@ export function NewHire() {
               <input
                 id="nh-motherName"
                 name="motherName"
-                dir="auto"
                 maxLength={hireNameMax}
                 placeholder={t('Fatma Mahmoud Ali', 'فاطمة محمود علي')}
                 aria-invalid={notes.motherName.invalid || undefined}

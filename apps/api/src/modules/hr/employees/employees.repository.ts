@@ -53,8 +53,9 @@ export class EmployeesRepository {
       fullName,
       nationalId,
       birthDate: new Date(birthDate),
-      motherName: input.motherName || null,
-      idExpiryDate: input.idExpiryDate ? new Date(input.idExpiryDate) : null,
+      // Only when given, so a hire without them keeps the fingerprint it had before they existed.
+      ...(input.motherName && { motherName: input.motherName }),
+      ...(input.idExpiryDate && { idExpiryDate: new Date(input.idExpiryDate) }),
       departmentId,
       jobTitle,
       startDate: new Date(startDate),

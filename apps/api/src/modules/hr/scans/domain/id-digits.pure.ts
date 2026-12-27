@@ -1,4 +1,4 @@
-import { isValidEgyptianId } from '@cottonil/shared';
+import { cairoDay, isValidEgyptianId, yearsBefore } from '@cottonil/shared';
 import TEMPLATES from './id-digit-templates.json';
 
 /**
@@ -550,6 +550,17 @@ export function readExpiryDate(input: Pixels): string | null {
   // A date has no check digit, so one exposure alone is not enough to offer it.
   const [best] = [...tally].sort((a, b) => b[1].votes - a[1].votes || a[1].score - b[1].score);
   return best && best[1].votes >= 2 ? best[0] : null;
+}
+
+/**
+ * The date separate readings of a card's expiry agree on, or null. It has no check digit, so
+ * readings that differ, or one more than ten years from `today`, are left for HR (§2).
+ */
+export function agreedExpiry(readings: (string | null)[], today = cairoDay()): string | null {
+  const dates = [...new Set(readings.filter((read) => read !== null))];
+  if (dates.length !== 1) return null;
+  const date = new Date(dates[0]);
+  return date >= yearsBefore(today, 10) && date <= yearsBefore(today, -10) ? dates[0] : null;
 }
 
 /** Best valid YYYYMMDD from eight glyphs' candidates: a 20xx year, a real month and day. */

@@ -6,7 +6,7 @@ import {
   lastName,
   type PageLine,
 } from './certificate.pure';
-import { readExpiryDate, readNationalIdNumber } from './id-digits.pure';
+import { agreedExpiry, readExpiryDate, readNationalIdNumber } from './id-digits.pure';
 import TEMPLATES from './id-digit-templates.json';
 
 // Made-up people and check-digit-valid synthetic IDs only.
@@ -128,6 +128,13 @@ describe('computer-printed birth certificate', () => {
       'هالة منير صادق',
     );
     expect(motherOf(...top, ...child, ...father.slice(0, 3), ...mother)).toBe('هالة منير صادق');
+    expect(motherOf(...top, ...child, ...father, ...mother.slice(1))).toBe('هالة منير صادق');
+    // A line split off inside the father's part is not her name, whether hers follows or not.
+    for (const stray of ['الرقم القومي', 'سامي فؤاد حسن']) {
+      const split = [father[0], father[1], father[2], stray, father[3]];
+      expect(motherOf(...top, ...child, ...split)).toBeNull();
+      expect(motherOf(...top, ...child, ...split, ...mother)).toBe('هالة منير صادق');
+    }
     // Her part is cut off, or her name has a misread word: left for HR.
     expect(motherOf(...top, ...child, ...father)).toBeNull();
     expect(motherOf(...top, ...child, ...father, mother[0], 'هالة Boy صادق', mother[2])).toBeNull();
@@ -191,7 +198,18 @@ describe('the printed number', () => {
   test('the card’s expiry date is read; one that is no real date is not offered', () => {
     expect(readExpiryDate(drawn('2031/08/24'))).toBe('2031-08-24');
     expect(readExpiryDate(drawn('20310824'))).toBeNull();
-    expect(readExpiryDate(drawn('9931/08/24'))).not.toBe('9931-08-24');
+    expect(readExpiryDate(drawn('2031/18/24'))).not.toBe('2031-18-24');
+  });
+
+  test('an expiry date is offered only when its readings agree, within ten years of today', () => {
+    const on = new Date(TODAY);
+    expect(agreedExpiry(['2031-08-24', null, '2031-08-24'], on)).toBe('2031-08-24');
+    expect(agreedExpiry(['2031-08-24', '2032-08-24', '2031-08-24'], on)).toBeNull();
+    expect(agreedExpiry([null, null, null], on)).toBeNull();
+    expect(agreedExpiry(['2016-12-27'], on)).toBe('2016-12-27');
+    expect(agreedExpiry(['2016-12-26'], on)).toBeNull();
+    expect(agreedExpiry(['2036-12-27'], on)).toBe('2036-12-27');
+    expect(agreedExpiry(['2036-12-28'], on)).toBeNull();
   });
 
   test('a strip full of marks is skipped, so it cannot hold up the API', () => {
