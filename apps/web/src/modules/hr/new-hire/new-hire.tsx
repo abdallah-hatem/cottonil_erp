@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   applyScans,
+  birthDateFromId,
   cairoDay,
   chooseConflictValue,
   confirmHire,
@@ -12,8 +13,10 @@ import {
   documentsInConflict,
   editField,
   emptyHireForm,
+  hireAddressMax,
   hireFields,
   hireJobTitleMax,
+  hireMotherNameMax,
   hireNameMax,
   hirePayloadSignature,
   isoDay,
@@ -24,6 +27,7 @@ import {
   readFrom,
   readOtherwise,
   reconcileSuggestions,
+  religions as religionCodes,
   validateHireDraft,
   type DocumentKind,
   type Employee,
@@ -35,6 +39,7 @@ import {
   type HireScans,
   type IdentityField,
   type ListItemRef,
+  type Religion,
   type ScanResult,
 } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
@@ -42,7 +47,9 @@ import { Checkbox } from '@/shared/checkbox';
 import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
+import { Choice } from '@/shared/select';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
+import { isPdf, pdfPages, scannableImage } from './pdf-pages';
 import { useNewHireLabels, type FieldProblem, type ScanErrorKind } from './labels';
 
 type Slots = Record<DocumentKind, SlotState>;
@@ -52,6 +59,10 @@ const fieldIds: Record<HireFormField, string> = {
   fullName: 'nh-fullName',
   nationalId: 'nh-nationalId',
   birthDate: 'nh-birthDate',
+  motherName: 'nh-motherName',
+  address: 'nh-address',
+  religion: 'nh-religion',
+  idExpiryDate: 'nh-idExpiryDate',
   departmentId: 'nh-department',
   jobTitle: 'nh-jobTitle',
   startDate: 'nh-startDate',
@@ -103,6 +114,17 @@ function liveScanIds(slots: Slots): string[] {
   });
 }
 
+const identity: readonly string[] = [
+  'fullName',
+  'nationalId',
+  'birthDate',
+  'motherName',
+  'address',
+  'religion',
+  'idExpiryDate',
+];
+const isIdentity = (field: HireFormField): field is IdentityField => identity.includes(field);
+
 function generateUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -116,8 +138,18 @@ function generateUuid(): string {
 
 export function NewHire() {
   const router = useRouter();
-  const { ar, t, docs, fields, problem, readFromDocs, readOtherwiseBy, idBirthDate } =
-    useNewHireLabels();
+  const {
+    ar,
+    t,
+    docs,
+    fields,
+    religions,
+    fromId,
+    problem,
+    readFromDocs,
+    readOtherwiseBy,
+    idBirthDate,
+  } = useNewHireLabels();
   const [activeDoc, setActiveDoc] = useState<DocumentKind>('nationalId');
   const [mobileTab, setMobileTab] = useState<'docs' | 'form'>('docs');
   const [slots, setSlots] = useState<Slots>({
@@ -260,8 +292,28 @@ export function NewHire() {
     }
   }
 
-  function handleUpload(kind: DocumentKind, file: File) {
-    void runScan(kind, file, false);
+  async function handleUpload(kind: DocumentKind, file: File) {
+    // The scanner reads JPEG and PNG photos: a PDF's pages, and any other image the browser
+    // can open (WebP, a photo over the size limit), are turned into one here first.
+    let pages: File[];
+    try {
+      pages = isPdf(file) ? await pdfPages(file) : [await scannableImage(file)];
+    } catch {
+      const { scan, status } = slotsRef.current[kind];
+      revokePreview(kind);
+      commitSlot(kind, {
+        ...emptySlot,
+        status: 'error',
+        error: isPdf(file) ? 'pdf' : 'unsupported',
+      });
+      if (status !== 'expired') void discardScan(scan?.scanId);
+      return;
+    }
+    void runScan(kind, pages[0], false);
+    // A scanned card often has its back on the second page: it fills an empty back slot.
+    const back = slotsRef.current.nationalIdBack;
+    if (kind === 'nationalId' && pages[1] && !back.file && !back.scan)
+      void runScan('nationalIdBack', pages[1], false);
   }
 
   function handleRetry(kind: DocumentKind) {
@@ -325,6 +377,10 @@ export function NewHire() {
       fullName: values.fullName.trim(),
       nationalId: normalizeDigits(values.nationalId.trim()),
       birthDate: values.birthDate.trim(),
+      motherName: values.motherName.trim() || null,
+      address: values.address.trim() || null,
+      religion: (values.religion as Religion) || null,
+      idExpiryDate: values.idExpiryDate.trim() || null,
       departmentId: values.departmentId,
       jobTitle: values.jobTitle.trim(),
       startDate: values.startDate.trim(),
@@ -399,6 +455,11 @@ export function NewHire() {
     }
   }
 
+  /** How a value reads on screen: a religion by its name, anything else as it is. */
+  function shown(field: IdentityField, value: string): string {
+    return field === 'religion' ? (religions[value as Religion] ?? value) : value;
+  }
+
   /** The lines under a field, most pressing first. */
   function notesFor(field: HireFormField): Note[] {
     const notes: Omit<Note, 'id'>[] = [];
@@ -410,11 +471,23 @@ export function NewHire() {
       const inId = otherBirthDateInId(values.nationalId, values.birthDate);
       if (inId) notes.push({ kind: 'warning', text: idBirthDate(inId) });
     }
-    if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
+    if (
+      field === 'birthDate' &&
+      !form.touched.birthDate &&
+      values.birthDate &&
+      values.birthDate === birthDateFromId(values.nationalId)
+    ) {
+      notes.push({ kind: 'read', text: fromId });
+    }
+    if (isIdentity(field) && field !== 'birthDate') {
       const kinds = readFrom(form, field, scans);
       if (kinds.length) notes.push({ kind: 'read', text: readFromDocs(kinds) });
       const other = readOtherwise(form, field, scans);
-      if (other) notes.push({ kind: 'differs', text: readOtherwiseBy(other.kinds, other.value) });
+      if (other)
+        notes.push({
+          kind: 'differs',
+          text: readOtherwiseBy(other.kinds, shown(field, other.value)),
+        });
     }
     return notes.map((note) => ({ ...note, id: `${fieldIds[field]}-${note.kind}` }));
   }
@@ -438,6 +511,11 @@ export function NewHire() {
     };
   }
 
+  function conflictClass(field: IdentityField) {
+    const conflict = reconciled.conflicts[field];
+    return conflict && !conflict.resolved ? ' conflict' : '';
+  }
+
   function renderIdentityBadge(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (conflict) {
@@ -456,7 +534,7 @@ export function NewHire() {
   function renderConflictBox(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (!conflict) return null;
-    const ltr = field !== 'fullName';
+    const ltr = field === 'nationalId' || field === 'idExpiryDate';
 
     return (
       <div className="nhConflictBox" role="status" data-resolved={conflict.resolved || undefined}>
@@ -481,7 +559,7 @@ export function NewHire() {
               onClick={() => resolveConflict(conflict, value)}
             >
               <span className="nhPickSource">{docs[kind]}:</span>{' '}
-              <bdi dir={ltr ? 'ltr' : undefined}>{value}</bdi>
+              <bdi dir={ltr ? 'ltr' : undefined}>{shown(field, value)}</bdi>
             </button>
           ))}
         </div>
@@ -493,6 +571,10 @@ export function NewHire() {
     fullName: noted('fullName'),
     nationalId: noted('nationalId'),
     birthDate: noted('birthDate'),
+    motherName: noted('motherName'),
+    address: noted('address'),
+    religion: noted('religion'),
+    idExpiryDate: noted('idExpiryDate'),
     departmentId: noted('departmentId'),
     jobTitle: noted('jobTitle'),
     startDate: noted('startDate'),
@@ -664,6 +746,91 @@ export function NewHire() {
               />
               {notes.birthDate.lines}
               {renderConflictBox('birthDate')}
+            </div>
+          </div>
+
+          <div className="nhDivider">{t('From the documents', 'من المستندات')}</div>
+
+          <div className="nhGrid">
+            <div className={'nhField nhSpan2' + conflictClass('motherName')}>
+              <label htmlFor="nh-motherName">
+                <span>{fields.motherName}</span>
+                {renderIdentityBadge('motherName')}
+              </label>
+              <input
+                id="nh-motherName"
+                name="motherName"
+                dir="auto"
+                maxLength={hireMotherNameMax}
+                placeholder={t('Fatma Mahmoud Ali', 'فاطمة محمود علي')}
+                aria-invalid={notes.motherName.invalid || undefined}
+                aria-describedby={notes.motherName.describedBy}
+                value={values.motherName}
+                onChange={(e) => updateField('motherName', e.target.value)}
+              />
+              {notes.motherName.lines}
+              {renderConflictBox('motherName')}
+            </div>
+
+            <div className={'nhField nhSpan2' + conflictClass('address')}>
+              <label htmlFor="nh-address">
+                <span>{fields.address}</span>
+                {renderIdentityBadge('address')}
+              </label>
+              <input
+                id="nh-address"
+                name="address"
+                dir="auto"
+                maxLength={hireAddressMax}
+                placeholder={t(
+                  '12 El-Nasr St. - Maadi - Cairo',
+                  '12 شارع النصر - المعادي - القاهرة',
+                )}
+                aria-invalid={notes.address.invalid || undefined}
+                aria-describedby={notes.address.describedBy}
+                value={values.address}
+                onChange={(e) => updateField('address', e.target.value)}
+              />
+              {notes.address.lines}
+              {renderConflictBox('address')}
+            </div>
+
+            <div className={'nhField' + conflictClass('religion')}>
+              <label htmlFor="nh-religion">
+                <span>{fields.religion}</span>
+                {renderIdentityBadge('religion')}
+              </label>
+              <div id="nh-religion" tabIndex={-1} aria-describedby={notes.religion.describedBy}>
+                <Choice
+                  label={fields.religion}
+                  value={values.religion || 'none'}
+                  options={[
+                    ['none', t('Not recorded', 'غير مسجلة')] as const,
+                    ...religionCodes.map((code) => [code, religions[code]] as const),
+                  ]}
+                  onChange={(next) => updateField('religion', next === 'none' ? '' : next)}
+                />
+              </div>
+              {notes.religion.lines}
+              {renderConflictBox('religion')}
+            </div>
+
+            <div className={'nhField' + conflictClass('idExpiryDate')}>
+              <label htmlFor="nh-idExpiryDate">
+                <span>{fields.idExpiryDate}</span>
+                {renderIdentityBadge('idExpiryDate')}
+              </label>
+              <DatePicker
+                id="nh-idExpiryDate"
+                name="idExpiryDate"
+                placeholder="2030-06-14"
+                ariaInvalid={notes.idExpiryDate.invalid}
+                ariaDescribedBy={notes.idExpiryDate.describedBy}
+                value={values.idExpiryDate}
+                onChange={(next) => updateField('idExpiryDate', next)}
+              />
+              {notes.idExpiryDate.lines}
+              {renderConflictBox('idExpiryDate')}
             </div>
           </div>
 

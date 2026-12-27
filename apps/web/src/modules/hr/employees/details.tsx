@@ -1,7 +1,7 @@
 'use client';
 import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
-import type { EmployeeProfile } from '@cottonil/shared';
+import type { EmployeeProfile, Religion } from '@cottonil/shared';
 import { ApiError } from '@/lib/api';
 import { Icon } from '@/shared/icon';
 import { localName } from '@/shared/locale';
@@ -53,7 +53,7 @@ export function DetailsSkeleton() {
     <div aria-hidden="true">
       <div className="skeleton edHeadSkeleton" />
       <div className="edGrid">
-        {['edSkLong', 'edSkLong', 'edSkShort'].map((size, i) => (
+        {['edSkLong', 'edSkLong', 'edSkShort', 'edSkShort'].map((size, i) => (
           <div key={i} className={'skeleton ' + size} />
         ))}
       </div>
@@ -64,6 +64,12 @@ export function DetailsSkeleton() {
 function Profile({ person: p }: { person: EmployeeProfile }) {
   const { t, ar, fields, states, date, dateTime } = useLabels();
   const department = localName(p.department, ar);
+  const religions: Record<Religion, string> = {
+    muslim: t('Muslim', 'مسلم'),
+    christian: t('Christian', 'مسيحي'),
+    jewish: t('Jewish', 'يهودي'),
+    other: t('Other', 'أخرى'),
+  };
   return (
     <>
       <header className="box edHead">
@@ -96,6 +102,18 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             { label: fields.nationalId, value: p.nationalId, kind: 'code' },
             { label: fields.birthDate, value: date(p.birthDate) },
             { label: fields.age, value: <bdi>{p.age}</bdi> },
+            { label: t("Mother's name", 'اسم الأم'), value: p.motherName, kind: 'words' },
+            { label: t('Religion', 'الديانة'), value: p.religion && religions[p.religion] },
+          ]}
+        />
+        <DetailsCard
+          title={t('National ID card', 'بطاقة الرقم القومي')}
+          items={[
+            { label: t('Address', 'العنوان'), value: p.address, kind: 'words' },
+            {
+              label: t('ID expiry date', 'تاريخ انتهاء البطاقة'),
+              value: p.idExpiryDate && date(p.idExpiryDate),
+            },
           ]}
         />
         <DetailsCard

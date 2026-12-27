@@ -142,3 +142,44 @@ test('duplicate ID refused without saying whose it is', async () => {
   expect(JSON.stringify(body)).not.toContain(fullName);
   expect(JSON.stringify(body)).not.toContain(nationalId);
 });
+
+test('mother, address, religion and ID expiry are saved and shown on the profile; each is optional', async () => {
+  const { body } = await post({
+    motherName: '  فاطمة محمود علي ',
+    address: '12 شارع النصر - المعادي',
+    religion: 'muslim',
+    idExpiryDate: '2030-05-14',
+  }).expect(201);
+  expect(body.data).toMatchObject({
+    motherName: 'فاطمة محمود علي',
+    address: '12 شارع النصر - المعادي',
+    religion: 'muslim',
+    idExpiryDate: '2030-05-14',
+  });
+  const profile = (await hr.get(`${people}/${body.data.id}`).expect(200)).body.data;
+  expect(profile).toMatchObject({ religion: 'muslim', idExpiryDate: '2030-05-14' });
+  // Left out, null or empty: saved as not recorded.
+  for (const changes of [
+    {},
+    { motherName: null, religion: null },
+    { address: '', idExpiryDate: '' },
+  ]) {
+    const saved = (await post(changes).expect(201)).body.data;
+    expect([saved.motherName, saved.address, saved.religion, saved.idExpiryDate]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  }
+});
+
+test('a religion outside the list, a bad expiry date or an overlong address: 400', async () => {
+  for (const changes of [
+    { religion: 'pagan' },
+    { idExpiryDate: '2030-02-30' },
+    { address: 'x'.repeat(301) },
+    { motherName: 'x'.repeat(151) },
+  ])
+    expect((await post(changes).expect(400)).body.error).toBe('INVALID_INPUT');
+});

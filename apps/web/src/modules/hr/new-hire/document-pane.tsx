@@ -70,7 +70,7 @@ export function DocumentPane({
         ? t(`Scanned · ${read}/1 field`, `تم المسح · ${read}/1 حقل`)
         : t(`Scanned · ${read}/${total} fields`, `تم المسح · ${read}/${total} حقول`);
     }
-    return t('Optional · JPEG/PNG', 'اختياري · JPEG/PNG');
+    return t('Optional · JPEG/PNG/PDF', 'اختياري · JPEG/PNG/PDF');
   }
 
   return (
@@ -102,7 +102,7 @@ export function DocumentPane({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png"
+        accept="image/*,application/pdf,.pdf"
         className="srOnly"
         // The visible upload button opens this input; hide it so it is not a second control.
         tabIndex={-1}
@@ -131,7 +131,7 @@ export function DocumentPane({
         <div className="nhDrop">
           <p>
             {docHints[activeDoc]}{' '}
-            {t('JPEG or PNG, up to 8 MiB.', 'JPEG أو PNG بحد أقصى 8 ميجابايت.')}
+            {t('JPEG, PNG or PDF, up to 8 MiB.', 'JPEG أو PNG أو PDF بحد أقصى 8 ميجابايت.')}
           </p>
           <button
             type="button"
@@ -168,7 +168,7 @@ export function DocumentPane({
             onClick={() => inputRef.current?.click()}
           >
             <Icon name="upload" />
-            {t('Replace image', 'استبدال الصورة')}
+            {t('Replace file', 'استبدال الملف')}
           </button>
           {/* A failed scan has its Retry beside the message above. */}
           {current.file && current.status !== 'error' && (

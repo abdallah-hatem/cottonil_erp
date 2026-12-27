@@ -15,7 +15,14 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { maxScansPerHire, type Hire } from '@cottonil/shared';
+import {
+  hireAddressMax,
+  hireMotherNameMax,
+  maxScansPerHire,
+  religions,
+  type Hire,
+  type Religion,
+} from '@cottonil/shared';
 export const trim = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 export class EmployeeDto implements Hire {
@@ -36,6 +43,24 @@ export class EmployeeDto implements Hire {
   @Matches(/^[0-9]{14}$/)
   nationalId: string;
   @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) birthDate: string;
+  // Read from the documents and reviewed by HR (§2); each may be left out, null or empty.
+  @ValidateIf((_, v) => v != null && v !== '')
+  @trim()
+  @IsString()
+  @MaxLength(hireMotherNameMax)
+  motherName: string | null = null;
+  @ValidateIf((_, v) => v != null && v !== '')
+  @trim()
+  @IsString()
+  @MaxLength(hireAddressMax)
+  address: string | null = null;
+  @ValidateIf((_, v) => v != null && v !== '')
+  @IsIn(religions)
+  religion: Religion | null = null;
+  @ValidateIf((_, v) => v != null && v !== '')
+  @Matches(/^\d{4}-\d\d-\d\d$/)
+  @IsDateString({ strict: true })
+  idExpiryDate: string | null = null;
   // A shown department from HR's list (§4); unknown or hidden is refused with 400.
   @IsUUID('4') departmentId: string;
   @trim() @Matches(/\S/) @MaxLength(100) jobTitle: string;

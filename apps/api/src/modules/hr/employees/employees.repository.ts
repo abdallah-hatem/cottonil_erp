@@ -8,7 +8,13 @@ import { DatabaseService } from '../../../database/database.service';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { DepartmentsRepository } from '../lists/departments.repository';
 import { listItemRef } from '../lists/list-names.pure';
-import type { Employee, Paginated, EmployeeSummary, PayrollEmployeeOption } from '@cottonil/shared';
+import type {
+  Employee,
+  Paginated,
+  Religion,
+  EmployeeSummary,
+  PayrollEmployeeOption,
+} from '@cottonil/shared';
 const summary = {
   id: true,
   fullName: true,
@@ -18,8 +24,34 @@ const summary = {
 } as const;
 // The payroll lookup shows these four only — never identity or profile fields (§3).
 const option = { id: true, code: true, fullName: true, department: listItemRef } as const;
-const details = { ...summary, code: true, birthDate: true, nationalId: true } as const;
+const details = {
+  ...summary,
+  code: true,
+  birthDate: true,
+  nationalId: true,
+  motherName: true,
+  address: true,
+  religion: true,
+  idExpiryDate: true,
+} as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
+/** The stored row's dates as `YYYY-MM-DD`, and its religion as the code it was saved as. */
+function dated<
+  R extends {
+    birthDate: Date;
+    startDate: Date;
+    idExpiryDate: Date | null;
+    religion: string | null;
+  },
+>(row: R) {
+  return {
+    ...row,
+    birthDate: iso(row.birthDate),
+    startDate: iso(row.startDate),
+    idExpiryDate: row.idExpiryDate && iso(row.idExpiryDate),
+    religion: row.religion as Religion | null,
+  };
+}
 @Injectable()
 export class EmployeesRepository {
   constructor(
@@ -37,6 +69,10 @@ export class EmployeesRepository {
       fullName,
       nationalId,
       birthDate: new Date(birthDate),
+      motherName: input.motherName || null,
+      address: input.address || null,
+      religion: input.religion || null,
+      idExpiryDate: input.idExpiryDate ? new Date(input.idExpiryDate) : null,
       departmentId,
       jobTitle,
       startDate: new Date(startDate),
@@ -71,7 +107,7 @@ export class EmployeesRepository {
         await audit(tx, createdBy, 'hr.employee.created', employee.id);
         return employee;
       });
-      return { ...row, startDate: iso(row.startDate), birthDate: iso(row.birthDate) };
+      return dated(row);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
         throw new HttpException('DUPLICATE_ID', 409);
@@ -181,13 +217,11 @@ export class EmployeesRepository {
     const { creator, ...row } = found;
     const today = cairoDay();
     return {
-      ...row,
+      ...dated(row),
       createdBy: creator.displayName,
       createdAt: createdAt?.toISOString() ?? null,
       age: ageOn(row.birthDate, today),
       status: startState(row.startDate, today),
-      birthDate: iso(row.birthDate),
-      startDate: iso(row.startDate),
     };
   }
 }

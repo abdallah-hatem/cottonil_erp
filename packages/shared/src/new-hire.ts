@@ -1,7 +1,16 @@
 import { ageOn, cairoDay, yearsBefore } from './cairo-day';
 import { decodeEgyptianIdBirthDate, isValidEgyptianId } from './egyptian-id';
 
-export type IdentityField = 'fullName' | 'nationalId' | 'birthDate';
+/** What a scan can read. `motherName` from a birth certificate, `address` from the ID front,
+ * `religion` and `idExpiryDate` from the ID back. */
+export type ScanField =
+  'fullName' | 'nationalId' | 'birthDate' | 'motherName' | 'address' | 'religion' | 'idExpiryDate';
+/** As the ID card's back prints it, stored as a code. */
+export type Religion = 'muslim' | 'christian' | 'jewish' | 'other';
+export const religions: readonly Religion[] = ['muslim', 'christian', 'jewish', 'other'];
+/** Fields a document can speak to. `birthDate` is not read from documents: it is calculated
+ * from the national ID number, unless HR typed one. */
+export type IdentityField = ScanField;
 export type DocumentKind = 'nationalId' | 'nationalIdBack' | 'birthCertificate';
 
 export interface ScanFieldsSource {
@@ -12,6 +21,14 @@ export interface HireDraft {
   fullName: string;
   nationalId: string;
   birthDate: string;
+  /** From the birth certificate; '' when unknown. */
+  motherName: string;
+  /** From the ID card's front; '' when unknown. */
+  address: string;
+  /** A `Religion` code from the ID card's back; '' when unknown. */
+  religion: string;
+  /** The ID card's expiry date, `YYYY-MM-DD`, from its back; '' when unknown. */
+  idExpiryDate: string;
   /** The chosen department's id (§4), '' until one is chosen. */
   departmentId: string;
   jobTitle: string;
@@ -57,12 +74,27 @@ export const emptyHireDraft: HireDraft = {
   fullName: '',
   nationalId: '',
   birthDate: '',
+  motherName: '',
+  address: '',
+  religion: '',
+  idExpiryDate: '',
   departmentId: '',
   jobTitle: '',
   startDate: '',
 };
 
-const identityFields: readonly IdentityField[] = ['fullName', 'nationalId', 'birthDate'];
+const identityFields: readonly IdentityField[] = [
+  'fullName',
+  'nationalId',
+  'birthDate',
+  'motherName',
+  'address',
+  'religion',
+  'idExpiryDate',
+];
+
+/** The identity fields documents fill; the birth date follows the national ID instead. */
+const scannedFields: readonly IdentityField[] = identityFields.filter((f) => f !== 'birthDate');
 
 /** What each scanned document said, by document. */
 export type HireScans = Partial<Record<DocumentKind, ScanFieldsSource | undefined>>;
@@ -74,11 +106,15 @@ export const documentKinds: readonly DocumentKind[] = [
   'birthCertificate',
 ];
 
-/** Fields each document can suggest. The ID card's back carries the national ID only (§2). */
+/**
+ * Fields each document can suggest: the front its name, number and address; the back its number,
+ * religion and expiry date; the certificate the child's name and number and the mother's name.
+ * None suggests the birth date: it is calculated from the national ID number.
+ */
 export const readableFields: Record<DocumentKind, readonly IdentityField[]> = {
-  nationalId: identityFields,
-  nationalIdBack: ['nationalId'],
-  birthCertificate: identityFields,
+  nationalId: ['fullName', 'nationalId', 'address'],
+  nationalIdBack: ['nationalId', 'religion', 'idExpiryDate'],
+  birthCertificate: ['fullName', 'nationalId', 'motherName'],
 };
 
 /** A hire references at most one scan of each document (§2: 0–3 scans). */
@@ -91,8 +127,22 @@ export function normalizeDigits(value: string): string {
 function normalizeForCompare(field: IdentityField, value: string): string {
   const trimmed = value.trim();
   if (field === 'nationalId') return normalizeDigits(trimmed).replace(/\s+/g, '');
-  if (field === 'fullName') return trimmed.replace(/\s+/g, ' ');
+  if (field === 'fullName' || field === 'motherName' || field === 'address')
+    return trimmed.replace(/\s+/g, ' ');
   return trimmed;
+}
+
+/** The birth date a national ID encodes (Western or Arabic-Indic digits), or null. */
+export function birthDateFromId(nationalId: string): string | null {
+  return decodeEgyptianIdBirthDate(normalizeForCompare('nationalId', nationalId));
+}
+
+/** While HR has not typed a birth date, it follows the national ID (empty when none decodes). */
+function deriveBirthDate<S extends ReconcileState>(state: S): S {
+  if (state.touched.birthDate) return state;
+  const birthDate = birthDateFromId(state.values.nationalId) ?? '';
+  if (birthDate === state.values.birthDate) return state;
+  return { ...state, values: { ...state.values, birthDate } };
 }
 
 /** The value a field takes when filled from a document or a conflict choice. */
@@ -151,7 +201,7 @@ export function reconcileSuggestions(state: ReconcileState, scans: HireScans): R
   const conflicts: Partial<Record<IdentityField, FieldConflict>> = {};
   const matched: Partial<Record<IdentityField, boolean>> = {};
 
-  for (const field of identityFields) {
+  for (const field of scannedFields) {
     const values = sourcesOf(field, scans);
     if (!state.touched[field]) {
       nextValues[field] = scannedValue(field, state.values[field], values);
@@ -168,6 +218,8 @@ export function reconcileSuggestions(state: ReconcileState, scans: HireScans): R
       matched[field] = true;
     }
   }
+
+  if (!state.touched.birthDate) nextValues.birthDate = birthDateFromId(nextValues.nationalId) ?? '';
 
   return { values: nextValues, conflicts, matched };
 }
@@ -291,13 +343,13 @@ export function chooseConflictValue<S extends ReconcileState & Partial<Pick<Hire
 ): S {
   const { field } = conflict;
   const sources = conflict.values.map((source) => source.value);
-  return {
+  return deriveBirthDate({
     ...state,
     values: { ...state.values, [field]: fillValue(field, value) },
     touched: { ...state.touched, [field]: false },
     reviewed: { ...state.reviewed, [field]: true },
     resolved: { ...state.resolved, [field]: seenValues(field, sources, value) },
-  };
+  });
 }
 
 /**
@@ -313,14 +365,16 @@ export function editField<S extends ReconcileState>(
 ): S {
   const identity = (identityFields as readonly string[]).includes(field);
   const sources = conflict?.values.map((source) => source.value) ?? [];
-  return {
+  // Clearing the birth date hands it back to the national ID.
+  const touched = field === 'birthDate' && !raw.trim() ? false : true;
+  return deriveBirthDate({
     ...state,
     values: { ...state.values, [field]: raw },
-    touched: { ...state.touched, [field]: true },
+    touched: { ...state.touched, [field]: touched },
     resolved: identity
       ? { ...state.resolved, [field]: seenValues(field as IdentityField, sources, raw) }
       : state.resolved,
-  };
+  });
 }
 
 function isValidIsoDate(value: string): boolean {
@@ -334,6 +388,8 @@ function isValidIsoDate(value: string): boolean {
 export const minHireAge = 15;
 export const hireNameMax = 150;
 export const hireJobTitleMax = 100;
+export const hireMotherNameMax = 150;
+export const hireAddressMax = 300;
 
 /** The latest start date HR may enter: one year ahead of `today` (§2). */
 export function latestStart(today: Date = cairoDay()): Date {
@@ -384,6 +440,10 @@ export const hireFields = [
   'fullName',
   'nationalId',
   'birthDate',
+  'motherName',
+  'address',
+  'religion',
+  'idExpiryDate',
   'departmentId',
   'jobTitle',
   'startDate',
@@ -403,6 +463,11 @@ export type HireProblems = Partial<Record<HireFormField, HireProblem>>;
 
 function textProblem(value: string, max: number): HireProblem | undefined {
   if (!value.trim()) return 'REQUIRED';
+  return value.trim().length > max ? 'TOO_LONG' : undefined;
+}
+
+/** An optional field: nothing wrong while it is empty. */
+function optionalText(value: string, max: number): HireProblem | undefined {
   return value.trim().length > max ? 'TOO_LONG' : undefined;
 }
 
@@ -427,6 +492,9 @@ export function validateHireDraft(
         ? undefined
         : 'NOT_14_DIGITS',
     birthDate: dateProblem(draft.birthDate),
+    motherName: optionalText(draft.motherName, hireMotherNameMax),
+    address: optionalText(draft.address, hireAddressMax),
+    idExpiryDate: draft.idExpiryDate.trim() ? dateProblem(draft.idExpiryDate) : undefined,
     departmentId: draft.departmentId ? undefined : 'REQUIRED',
     jobTitle: textProblem(draft.jobTitle, hireJobTitleMax),
     startDate: dateProblem(draft.startDate),
@@ -454,6 +522,10 @@ export function hirePayloadSignature(draft: HireDraft, scanIds: readonly string[
     draft.fullName.trim(),
     normalizeDigits(draft.nationalId.trim()),
     draft.birthDate.trim(),
+    draft.motherName.trim(),
+    draft.address.trim(),
+    draft.religion,
+    draft.idExpiryDate.trim(),
     draft.departmentId,
     draft.jobTitle.trim(),
     draft.startDate.trim(),
