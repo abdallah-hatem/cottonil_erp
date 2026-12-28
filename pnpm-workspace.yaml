@@ -18,3 +18,7 @@ onlyBuiltDependencies:
 overrides:
   '@prisma/config>deepmerge-ts': 8.0.2
   '@prisma/config>effect': 3.22.6
+
+# pdf.js uses it only to draw outside a browser; we draw in the browser.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'

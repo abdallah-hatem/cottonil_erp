@@ -13,7 +13,7 @@ import {
 import { useText } from '@/shared/locale';
 
 export type ScanErrorKind =
-  'tooLarge' | 'unsupported' | 'unreadable' | 'busy' | 'network' | 'expired';
+  'tooLarge' | 'unsupported' | 'unreadable' | 'busy' | 'network' | 'expired' | 'pdf';
 
 /** What is wrong with one part of the form: the form's own checks, or the API's refusal. */
 export type FieldProblem = HireProblem | 'DUPLICATE_ID' | 'DEPARTMENT_GONE';
@@ -33,12 +33,12 @@ export function useNewHireLabels() {
   // What each document gives, shown before an upload.
   const docHints: Record<DocumentKind, string> = {
     nationalId: t(
-      'Photo of the card front: name, national ID and date of birth.',
-      'صورة وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد.',
+      'Card front: name, national ID and date of birth. A PDF with both sides fills the back too.',
+      'وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد. ملف PDF يضم الوجهين يملأ الظهر أيضاً.',
     ),
     nationalIdBack: t(
-      'Photo of the card back: national ID and expiry date.',
-      'صورة ظهر البطاقة: الرقم القومي وتاريخ الانتهاء.',
+      'Card back: national ID and expiry date.',
+      'ظهر البطاقة: الرقم القومي وتاريخ الانتهاء.',
     ),
     birthCertificate: t(
       "Birth certificate: the child's name, national ID and date of birth, and the mother's name.",
@@ -61,13 +61,18 @@ export function useNewHireLabels() {
     switch (kind) {
       case 'tooLarge':
         return t(
-          'Image exceeds the 8 MiB limit. Choose a smaller JPEG or PNG, or enter fields manually.',
-          'حجم الصورة يتجاوز 8 ميجابايت. اختر صورة أصغر أو أدخل البيانات يدوياً.',
+          'The file exceeds the 8 MiB limit. Choose a smaller one, or enter fields manually.',
+          'حجم الملف يتجاوز 8 ميجابايت. اختر ملفاً أصغر أو أدخل البيانات يدوياً.',
         );
       case 'unsupported':
         return t(
-          'Unsupported file format. Upload a JPEG or PNG image, or enter fields manually.',
-          'صيغة الملف غير مدعومة. ارفع صورة JPEG أو PNG أو أدخل البيانات يدوياً.',
+          'Unsupported file format. Upload a JPEG, PNG or PDF, or enter fields manually.',
+          'صيغة الملف غير مدعومة. ارفع ملف JPEG أو PNG أو PDF أو أدخل البيانات يدوياً.',
+        );
+      case 'pdf':
+        return t(
+          'Could not open this PDF. It may be damaged, blank or locked with a password. Try another file or a photo, or enter fields manually.',
+          'تعذر فتح ملف PDF. قد يكون تالفاً أو فارغاً أو محمياً بكلمة مرور. جرّب ملفاً آخر أو صورة، أو أدخل البيانات يدوياً.',
         );
       case 'unreadable':
         return t(
