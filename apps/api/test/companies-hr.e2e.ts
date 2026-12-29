@@ -123,7 +123,7 @@ describe('working in another company', () => {
     expect(await me(agent)).toMatchObject({
       tenantId: TENANT,
       company: { id: TENANT },
-      permissions: ['hr', 'payroll', 'admin'],
+      permissions: ['hr', 'payroll', 'accounting', 'admin'],
       mustChangePassword: false,
     });
     const homeDepartment = await department(agent);
@@ -268,7 +268,7 @@ describe('working in another company', () => {
       await admin.agent.patch(`${accounts}/${id}`).send({ superAdmin }).expect(200);
     expect(await me(agent)).toMatchObject({
       tenantId: TENANT,
-      permissions: ['hr', 'payroll', 'admin'],
+      permissions: ['hr', 'payroll', 'accounting', 'admin'],
     });
   });
 

@@ -213,7 +213,9 @@ function NoAccess({
             ? t('Super admin access required.', 'يتطلب صلاحيات المسؤول العام.')
             : needs === 'payroll'
               ? t('Payroll access required.', 'يتطلب صلاحيات الرواتب.')
-              : t('HR access required.', 'يتطلب صلاحيات الموارد البشرية.')}
+              : needs === 'accounting'
+                ? t('Accounting access required.', 'يتطلب صلاحيات الحسابات.')
+                : t('HR access required.', 'يتطلب صلاحيات الموارد البشرية.')}
         </p>
       )}
       {home ? (

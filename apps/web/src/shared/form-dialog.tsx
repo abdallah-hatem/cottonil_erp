@@ -22,6 +22,7 @@ export function FormDialog({
   busyLabel,
   ready = true,
   danger = false,
+  wide = false,
   saving,
   failure,
   formRef,
@@ -38,6 +39,8 @@ export function FormDialog({
   ready?: boolean;
   /** The button ends something (someone's access). */
   danger?: boolean;
+  /** Room for a table of fields (attendance, a penalty scale). */
+  wide?: boolean;
   saving: boolean;
   /** What went wrong, above the buttons. */
   failure?: string | null;
@@ -55,7 +58,7 @@ export function FormDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
-          className="profile box ndDialog"
+          className={'profile box ndDialog' + (wide ? ' fdWide' : '')}
           aria-describedby={undefined}
           dir={ar ? 'rtl' : 'ltr'}
           onOpenAutoFocus={(e) => {
@@ -114,5 +117,95 @@ export function FormDialog({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** A labelled field inside a form dialog or a rules form. */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="nhField">
+      <label htmlFor={htmlFor}>{label}</label>
+      {children}
+      {hint ? <p className="ptNote">{hint}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * A count field (days, minutes, a percent — never money, which is `MoneyInput`): digits in any of
+ * the three digit sets read as Western, `٫` as the dot. The parent holds a number or `null` (empty
+ * or not a number); the field keeps what is typed, so `1.` can become `1.5`.
+ */
+export function NumberInput({
+  id,
+  value,
+  onChange,
+  step = 1,
+  min = 0,
+  max,
+  disabled,
+  ariaLabel,
+  placeholder,
+}: {
+  id?: string;
+  value: number | null;
+  onChange: (next: number | null) => void;
+  /** 0.25 for days, 1 for minutes, 0.01 for a percent: how many decimals are allowed. */
+  step?: number;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  ariaLabel?: string;
+  /** A valid example; by default the smallest step above the minimum. */
+  placeholder?: string;
+}) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+  const [shown, setShown] = useState(value);
+  // A value set from outside (a reset, a loaded record) replaces what is typed.
+  if (value !== shown) {
+    setShown(value);
+    if (value !== parse(text)) setText(value === null ? '' : String(value));
+  }
+  const decimals = step < 1 ? (String(step).split('.')[1]?.length ?? 2) : 0;
+  function parse(raw: string): number | null {
+    if (raw.trim() === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  return (
+    <input
+      id={id}
+      dir="ltr"
+      className="numInput"
+      inputMode={decimals ? 'text' : 'numeric'}
+      autoComplete="off"
+      aria-label={ariaLabel}
+      placeholder={placeholder ?? String(decimals ? step : Math.max(min, 1))}
+      disabled={disabled}
+      value={text}
+      onChange={(e) => {
+        const raw = e.target.value
+          .replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) & 15))
+          .replace(/٫/g, '.')
+          .replace(/\s/g, '');
+        const allowed = decimals ? new RegExp(`^\\d*(\\.\\d{0,${decimals}})?$`) : /^\d*$/;
+        if (!allowed.test(raw)) return;
+        const n = parse(raw);
+        if (n !== null && (n < min || (max !== undefined && n > max))) return;
+        setText(raw);
+        setShown(n);
+        onChange(n);
+      }}
+    />
   );
 }

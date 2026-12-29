@@ -10,6 +10,7 @@ import {
   Headers,
   BadRequestException,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import type { Session } from '@cottonil/shared';
@@ -17,6 +18,8 @@ import { Actor, RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { EmployeesService } from './employees.service';
+import { EmployeePayDto } from './pay.dto';
+import { LookupQuery } from '../payroll/lookup.dto';
 @RequirePermission('hr')
 @Controller('hr/employees')
 export class EmployeesController {
@@ -33,10 +36,23 @@ export class EmployeesController {
     return ResponseUtil.paginated(await this.employees.list(actor.tenantId, query));
   }
 
+  /** HR's employee picker (penalties, incentives): code, name and department, by name or code. */
+  @Get('options') async options(@Actor() actor: Session, @Query() query: LookupQuery) {
+    return ResponseUtil.paginated(await this.employees.lookup(actor.tenantId, query));
+  }
+
   @Post('search')
   @HttpCode(200)
   async search(@Actor() actor: Session, @Body() input: SearchDto) {
     return ResponseUtil.paginated(await this.employees.search(actor.tenantId, input));
+  }
+  /** Pay and social insurance (an insured employee must have an insurance number). */
+  @Put(':id/pay') pay(
+    @Actor() actor: Session,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: EmployeePayDto,
+  ) {
+    return this.employees.changePay(actor, id, input);
   }
   @Get(':id') profile(@Actor() actor: Session, @Param('id', ParseUUIDPipe) id: string) {
     return this.employees.profile(actor.tenantId, id);

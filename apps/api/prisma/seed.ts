@@ -26,7 +26,16 @@ async function seed() {
     permissions: Grant[];
     isSuperAdmin?: boolean;
   }[] = [
-    { email: 'hr@cottonil.example', displayName: 'HR Demo', permissions: ['hr', 'payroll'] },
+    {
+      email: 'hr@cottonil.example',
+      displayName: 'HR Demo',
+      permissions: ['hr', 'payroll', 'accounting'],
+    },
+    {
+      email: 'accounting@cottonil.example',
+      displayName: 'Accounting Demo',
+      permissions: ['accounting'],
+    },
     { email: 'payroll@cottonil.example', displayName: 'Payroll Demo', permissions: ['payroll'] },
     { email: 'hronly@cottonil.example', displayName: 'HR Only Demo', permissions: ['hr'] },
     { email: 'nogrant@cottonil.example', displayName: 'No Access Demo', permissions: [] },
@@ -40,7 +49,20 @@ async function seed() {
   ];
   for (const { email, displayName, permissions, isSuperAdmin } of accounts)
     await db.$transaction(async (tx) => {
-      if (await tx.user.findUnique({ where: { email } })) return;
+      const existing = await tx.user.findUnique({
+        where: { email },
+        select: { permissions: true },
+      });
+      if (existing) {
+        // A rerun adds a grant this seed introduced since (accounting), never removes one.
+        const missing = permissions.filter((p) => !existing.permissions.includes(p));
+        if (missing.length)
+          await tx.user.update({
+            where: { email },
+            data: { permissions: [...existing.permissions, ...missing] },
+          });
+        return;
+      }
       const user = await tx.user.create({
         data: { tenantId, email, passwordHash, displayName, permissions, isSuperAdmin },
       });
@@ -117,6 +139,31 @@ async function seed() {
         'payroll.item_type.created',
         id,
       );
+    });
+  // Employee levels: names only (owner, 2026-12-30). Each follows the company rules until HR gives
+  // it its own; violations and incentive rules are HR's to add. A level already there (by either
+  // name) is left as it is.
+  const levels = [
+    ['Worker', 'عامل'],
+    ['Skilled worker', 'عامل ماهر'],
+    ['Supervisor', 'مشرف'],
+    ['Management', 'الإدارة'],
+  ] as const;
+  for (const [index, [nameEn, nameAr]] of levels.entries())
+    await db.$transaction(async (tx) => {
+      const taken = await tx.employeeLevel.findFirst({
+        where: {
+          tenantId: hr.tenantId,
+          OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }],
+        },
+        select: { id: true },
+      });
+      if (taken) return;
+      const { id } = await tx.employeeLevel.create({
+        data: { tenantId: hr.tenantId, nameEn, nameAr, sortOrder: index + 1 },
+        select: { id: true },
+      });
+      await audit(tx, hrActor, 'hr.level.created', id);
     });
   // A second company (§5), so switching has somewhere to go. Left as it is once it exists.
   await db.$transaction(async (tx) => {

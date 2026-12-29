@@ -33,6 +33,7 @@ const toAccount = ({ tenant, isSuperAdmin, permissions, ...row }: Row): UserAcco
 const access = ({ permissions, superAdmin, isActive }: UserAccount) => ({
   hr: permissions.includes('hr'),
   payroll: permissions.includes('payroll'),
+  accounting: permissions.includes('accounting'),
   superAdmin,
   isActive,
 });

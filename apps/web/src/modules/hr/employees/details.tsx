@@ -10,6 +10,7 @@ import { usePageTitle } from '@/shared/page-title';
 import { useDirectoryAddress } from './directory-search';
 import { useLabels } from './labels';
 import { employeesPath, Failure, initials, StartPill, useRecord } from './parts';
+import { PayCard } from './pay-card';
 
 /** A label and its value; `kind` picks how the value reads in either direction. */
 interface Item {
@@ -123,6 +124,7 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             },
           ]}
         />
+        <PayCard employeeId={p.id} pay={p.pay} level={p.level} />
       </div>
     </>
   );

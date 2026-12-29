@@ -3,12 +3,19 @@ import { ageOn, cairoDay, searchWhere, startState, textSearch } from './employee
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
-import { audit, firstAuditAt, type TenantActor } from '../../../core/audit';
+import { audit, auditEdit, firstAuditAt, type TenantActor } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { DepartmentsRepository } from '../lists/departments.repository';
-import { listItemRef } from '../lists/list-names.pure';
-import type { Employee, Paginated, EmployeeSummary, PayrollEmployeeOption } from '@cottonil/shared';
+import { assertSelectable, listItemRef } from '../lists/list-names.pure';
+import type {
+  Employee,
+  EmployeePay,
+  Paginated,
+  EmployeeSummary,
+  PayrollEmployeeOption,
+} from '@cottonil/shared';
+import type { EmployeePayDto } from './pay.dto';
 const summary = {
   id: true,
   fullName: true,
@@ -27,6 +34,71 @@ const details = {
   idExpiryDate: true,
 } as const;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
+const paySelect = {
+  basicSalary: true,
+  allowances: true,
+  insuranceStatus: true,
+  insuranceNumber: true,
+  insuredWage: true,
+  insuranceStartDate: true,
+  levelId: true,
+  fingerprintId: true,
+} as const;
+type PayRow = {
+  basicSalary: bigint | null;
+  allowances: bigint;
+  insuranceStatus: EmployeePay['insuranceStatus'];
+  insuranceNumber: string | null;
+  insuredWage: bigint | null;
+  insuranceStartDate: Date | null;
+  levelId: string | null;
+  fingerprintId: string | null;
+};
+/** Pay and insurance as the API returns them (BigInt piastres → number). */
+export const payFromRow = (row: PayRow): EmployeePay => ({
+  basicSalary: row.basicSalary === null ? null : Number(row.basicSalary),
+  allowances: Number(row.allowances),
+  insuranceStatus: row.insuranceStatus,
+  insuranceNumber: row.insuranceNumber,
+  insuredWage: row.insuredWage === null ? null : Number(row.insuredWage),
+  insuranceStartDate: row.insuranceStartDate && iso(row.insuranceStartDate),
+  levelId: row.levelId,
+  fingerprintId: row.fingerprintId,
+});
+/** A row's pay and insurance fields, and the rest of it. */
+function splitPay<R extends PayRow>(row: R) {
+  const {
+    basicSalary,
+    allowances,
+    insuranceStatus,
+    insuranceNumber,
+    insuredWage,
+    insuranceStartDate,
+    levelId,
+    fingerprintId,
+    ...rest
+  } = row;
+  const pay = payFromRow({
+    basicSalary,
+    allowances,
+    insuranceStatus,
+    insuranceNumber,
+    insuredWage,
+    insuranceStartDate,
+    levelId,
+    fingerprintId,
+  });
+  return { pay, rest };
+}
+/** Who payroll pays for a month: started by its last day. */
+export interface RosterEmployee extends EmployeePay {
+  id: string;
+  code: string;
+  fullName: string;
+  startDate: string;
+  jobTitle: string;
+  department: { id: string; nameEn: string; nameAr: string };
+}
 /** A stored row with its dates as `YYYY-MM-DD`. */
 const dated = <R extends { birthDate: Date; startDate: Date; idExpiryDate: Date | null }>(
   row: R,
@@ -196,19 +268,112 @@ export class EmployeesRepository {
       })),
     };
   }
+  /**
+   * Replaces an employee's pay and insurance, audited field by field. 409 `DUPLICATE_INSURANCE_NUMBER`
+   * when another employee has the number (the unique index is the last word).
+   */
+  async updatePay(actor: TenantActor, id: string, input: EmployeePayDto): Promise<EmployeePay> {
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const { tenantId } = actor;
+        const before = await tx.employee.findUnique({
+          where: { id, tenantId },
+          select: paySelect,
+        });
+        if (!before) throw new HttpException('NOT_FOUND', 404);
+        // A new level must be shown; one the employee already has may since have been hidden.
+        if (input.levelId && input.levelId !== before.levelId)
+          assertSelectable(
+            'LEVEL',
+            await tx.employeeLevel.findUnique({
+              where: { id: input.levelId, tenantId },
+              select: { isActive: true },
+            }),
+          );
+        const row = await tx.employee.update({
+          where: { id, tenantId },
+          data: {
+            basicSalary: input.basicSalary === null ? null : BigInt(input.basicSalary),
+            allowances: BigInt(input.allowances),
+            insuranceStatus: input.insuranceStatus,
+            insuranceNumber: input.insuranceNumber,
+            insuredWage: input.insuredWage === null ? null : BigInt(input.insuredWage),
+            insuranceStartDate: input.insuranceStartDate && new Date(input.insuranceStartDate),
+            levelId: input.levelId,
+            fingerprintId: input.fingerprintId,
+          },
+          select: paySelect,
+        });
+        const [old, pay] = [payFromRow(before), payFromRow(row)];
+        const audited = ({
+          basicSalary,
+          allowances,
+          insuranceStatus,
+          insuredWage,
+        }: EmployeePay) => ({
+          basicSalary,
+          allowances,
+          insuranceStatus,
+          insuredWage,
+        });
+        await auditEdit(tx, actor, 'hr.employee.pay_updated', id, audited(old), audited(pay));
+        return pay;
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        throw new HttpException(
+          JSON.stringify(err.meta?.target ?? '').includes('fingerprint')
+            ? 'DUPLICATE_FINGERPRINT_ID'
+            : 'DUPLICATE_INSURANCE_NUMBER',
+          409,
+        );
+      throw err;
+    }
+  }
+
+  /** Everyone who started by `lastDay`, with pay and insurance, ordered by code. */
+  async roster(tenantId: string, lastDay: Date): Promise<RosterEmployee[]> {
+    const rows = await this.db.employee.findMany({
+      where: { tenantId, startDate: { lte: lastDay } },
+      select: { ...option, jobTitle: true, startDate: true, ...paySelect },
+      orderBy: [{ codeNumber: 'asc' }, { code: 'asc' }],
+    });
+    return rows.map((row) => {
+      const { pay, rest } = splitPay(row);
+      return { ...rest, startDate: iso(rest.startDate), ...pay };
+    });
+  }
+
+  /** Employees by id with code and name (for HR's record lists). */
+  async names(tenantId: string, ids: readonly string[]) {
+    if (!ids.length) return [];
+    return this.db.employee.findMany({
+      where: { tenantId, id: { in: [...new Set(ids)] } },
+      select: { id: true, code: true, fullName: true },
+    });
+  }
+
   async profile(tenantId: string, id: string): Promise<EmployeeProfile> {
     const [found, createdAt] = await Promise.all([
       this.db.employee.findUnique({
         where: { id, tenantId },
-        select: { ...details, creator: { select: { displayName: true } } },
+        select: {
+          ...details,
+          ...paySelect,
+          level: listItemRef,
+          creator: { select: { displayName: true } },
+        },
       }),
       firstAuditAt(this.db, tenantId, 'hr.employee.created', id),
     ]);
     if (!found) throw new HttpException('NOT_FOUND', 404);
-    const { creator, ...row } = found;
+    const { creator, level, ...withPay } = found;
+    const { pay, rest: row } = splitPay(withPay);
     const today = cairoDay();
     return {
       ...dated(row),
+      pay,
+      level,
       createdBy: creator.displayName,
       createdAt: createdAt?.toISOString() ?? null,
       age: ageOn(row.birthDate, today),

@@ -1019,7 +1019,11 @@ describe('payroll employee lookup', () => {
 
   test('lookup with no q lists the first page of every employee in code order', async () => {
     const { body } = await find('').expect(200);
-    expect(body.meta).toMatchObject({ page: 1, limit: 20, total: await db.employee.count() });
+    expect(body.meta).toMatchObject({
+      page: 1,
+      limit: 20,
+      total: await db.employee.count({ where: { tenantId: TENANT } }),
+    });
     expect(body.data).toHaveLength(20);
     const codes = body.data.map((o: Option) => number(o.code));
     expect(codes).toEqual([...codes].sort((a, b) => a - b));

@@ -1,4 +1,12 @@
-import { hireDateProblems, normalizeValue, validRule, type EmployeeSearch } from '@cottonil/shared';
+import {
+  employeePayProblem,
+  hireDateProblems,
+  normalizeValue,
+  validRule,
+  type EmployeeSearch,
+  type Month,
+} from '@cottonil/shared';
+import type { EmployeePayDto } from './pay.dto';
 import { Injectable, HttpException } from '@nestjs/common';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import type { TenantActor } from '../../../core/audit';
@@ -45,6 +53,24 @@ export class EmployeesService {
     if (!rules.every(validRule)) throw new HttpException('INVALID_INPUT', 400);
     return this.employees.search(tenantId, { ...input, rules });
   }
+  /** Pay and insurance (HR): the insurance fields must agree with the status. */
+  changePay(actor: TenantActor, id: string, input: EmployeePayDto) {
+    const problem = employeePayProblem(input);
+    if (problem) throw new HttpException(problem, 400);
+    return this.employees.updatePay(actor, id, input);
+  }
+
+  /** Who payroll pays for `month`: everyone who started by its last day, with pay and insurance. */
+  roster(tenantId: string, month: Month) {
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    return this.employees.roster(tenantId, new Date(Date.UTC(y, m, 0)));
+  }
+
+  /** Code and name of employees by id. */
+  names(tenantId: string, ids: readonly string[]) {
+    return this.employees.names(tenantId, ids);
+  }
+
   profile(tenantId: string, id: string) {
     return this.employees.profile(tenantId, id);
   }

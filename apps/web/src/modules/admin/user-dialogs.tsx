@@ -397,10 +397,15 @@ export function UserDialog({
                     'HR: employees, hiring, departments',
                     'الموارد البشرية: الموظفون والتعيين والأقسام',
                   )
-                : t(
-                    'Payroll: pay preview, additions and deductions',
-                    'الرواتب: معاينة الراتب والإضافات والخصومات',
-                  )}
+                : key === 'payroll'
+                  ? t(
+                      'Payroll: monthly runs, pay preview, additions and deductions',
+                      'الرواتب: المسيرات الشهرية ومعاينة الراتب والإضافات والخصومات',
+                    )
+                  : t(
+                      'Accounting: payroll review, tax and insurance',
+                      'الحسابات: مراجعة الرواتب والضرائب والتأمينات',
+                    )}
             </label>
           </div>
         ))}

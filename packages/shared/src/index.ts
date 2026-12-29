@@ -44,8 +44,8 @@ export interface Paginated<T> extends Required<Meta> {
 }
 
 /** What a user may be given in their company. */
-export type Grant = 'hr' | 'payroll';
-export const grants: readonly Grant[] = ['hr', 'payroll'];
+export type Grant = 'hr' | 'payroll' | 'accounting';
+export const grants: readonly Grant[] = ['hr', 'payroll', 'accounting'];
 /** What a session may do. `admin` is a super admin (§5): it is never stored as a grant. */
 export type Permission = Grant | 'admin';
 /** A company as other records show it (§5). */
@@ -228,9 +228,12 @@ export * from './egyptian-id';
 export * from './employee-search';
 export * from './money';
 export * from './new-hire';
+export * from './payroll';
+export * from './payroll-rules';
 export * from './search';
 import type { StartState } from './employee-search';
 import type { IdentityField } from './new-hire';
+import type { EmployeePay } from './payroll';
 
 export interface EmployeeCard extends EmployeeSummary {
   code: string;
@@ -238,6 +241,10 @@ export interface EmployeeCard extends EmployeeSummary {
   status: StartState;
 }
 export interface EmployeeProfile extends Employee {
+  /** Pay and social insurance (HR only). */
+  pay: EmployeePay;
+  /** The level whose rules apply; null → the company's default rules. */
+  level: ListItemRef | null;
   age: number;
   status: StartState;
   /** Display name of the operator who registered the record. */

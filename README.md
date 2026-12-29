@@ -1,6 +1,6 @@
 # Cottonil ERP
 
-Phase 1 is a local HR demo backend for registering selected hires and previewing monthly pay. Use synthetic documents and fictional people only. The Next.js web app includes the bilingual HR employee directory.
+Phase 1 is a local HR demo for registering hires and running the monthly payroll: HR's attendance, penalties and incentives, payroll's monthly runs with salary tax and social insurance, and accounting's review of each approved month. Use synthetic documents and fictional people only. The Next.js web app includes the bilingual HR employee directory.
 
 ## Local setup
 
@@ -14,7 +14,7 @@ APP_ORIGIN=http://127.0.0.1:3000 pnpm start
 
 Setup generates private credentials once in apps/api/.env, starts the dedicated PostgreSQL 17 service on 127.0.0.1:55432, generates Prisma, applies migrations, builds the API, web app and shared package and seeds the demo operator. Keep the env file with the local database volume. Repeating setup preserves the existing user. Stop the API with Ctrl+C and stop PostgreSQL with `docker compose --env-file apps/api/.env stop db`.
 
-The API listens at http://127.0.0.1:4201/api/v1. Sign in through POST /auth/login with email `hr@cottonil.example` and the local DEMO_PASSWORD value. Use a client with a cookie jar. The account has both HR and payroll permissions. Browser requests must use the same origin unless APP_ORIGIN is configured.
+The API listens at http://127.0.0.1:4201/api/v1. Sign in through POST /auth/login with email `hr@cottonil.example` and the local DEMO_PASSWORD value. Use a client with a cookie jar. The account has HR, payroll and accounting permissions; `payroll@`, `hronly@` and `accounting@cottonil.example` have one each. Browser requests must use the same origin unless APP_ORIGIN is configured.
 
 ## Employee directory
 
@@ -33,6 +33,38 @@ The local wordmark comes from [Cottonil’s official store](https://www.cottonil
 
 Extraction is tuned to labeled synthetic input. Accuracy on real card layouts, photographs and unfamiliar templates has not been established.
 
+## Monthly payroll
+
+The menu has three areas, each behind its own permission. Every pay rule below was confirmed by the owner. HR and accounting enter the company's bands, scale and rates; no bands and no tax scale are set by default, so nothing is deducted, paid or taxed for them until they are entered.
+
+**Employee levels** (`/hr/levels`, HR): each employee is set to a level on their Pay & insurance card. A level can have its own rules (shift, lateness, early leave, overtime, absence rate, penalty repeat window), its own penalty for each violation and its own value for each incentive. Anything a level leaves unset follows the company rules (Attendance rules, `/hr/pay-rules`), as does an employee without a level. The seed creates the level names Worker, Skilled worker, Supervisor and Management, with no rules of their own.
+
+**Attendance from the ZK fingerprint machines** (HR):
+
+- **Machines push punches** over ADMS (the machine's Cloud Server setting) to `/iclock/cdata` on the API's port, outside `/api/v1`. Only machines registered by serial number under Attendance → Fingerprint machines are accepted. The protocol carries no password, so keep that port on the factory network, and start the API with `HOST=0.0.0.0` so the machines can reach it.
+- **USB fallback:** a machine without push is read by importing the attendance log it saves to a USB stick (`*_attlog.dat`). A punch already stored is skipped.
+- **Linking employees:** each employee's user number on the machines is their Fingerprint ID, on the Pay & insurance card.
+- **Build from fingerprints** reads each working day against the employee's level shift (company default 08:00–17:00, Saturday to Thursday). No punch: an absence, unless HR dated leave on that day. One punch: a missing punch for HR to check and mark fixed, with lateness counted from that punch. Two or more: late arrival (shift start to first punch), early leave (last punch to shift end) and overtime (shift end to last punch). Rest days are not counted. Absence and leave (paid or unpaid) are always dated, whole days, whether built or entered by hand. HR records leave and may correct any day.
+
+**How a month is worked out** (Payroll, `/payroll/runs`):
+
+- **A day's value** is basic salary ÷ 30, allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days and a mid-month joiner's days before the start date.
+- **Lateness:** a daily grace, then from–to minute bands, each costing days; priced per day and added up.
+- **Early leave:** its own from–to minute bands, with no grace.
+- **Overtime:** whether the level is paid overtime, a minimum, and from–to hour bands, each paying days; per day, added up.
+- **Penalties** (`/hr/penalties`, rules on Penalty rules): each approved repeat of a violation within the calendar year takes its next level; after the last level the last repeats. Day deductions and suspensions come off the month.
+- **Incentives** (`/hr/incentives`, rules on Incentive rules): a fixed amount, days of pay or a percent of basic. An automatic perfect-attendance rule is judged per half month (1st–15th, 16th–end); each perfect half earns half its value. A dated absence, any dated leave, counted lateness or early leave, or an unfixed missing punch breaks only the half it falls in.
+- **Gross** = salary + allowances − the attendance and penalty deductions (never below zero) + overtime + incentives + one-off additions.
+- **Tax comes last**, on gross − the employee's insurance − one-off deductions − the martyrs' fund, through the monthly scale after the monthly exemption. Social insurance (11% employee, 18.75% company, insured wage 2,700–16,700 EGP a month) and the martyrs' fund (0.05%) are defaults for the accountant to check on Tax & insurance.
+- **Net** = gross − insurance − fund − one-off deductions − tax, never below zero (flagged).
+- **Approval** is refused while penalties or incentives of the month are pending. Approving locks HR's records of that month and hands it to accounting.
+
+**Accounting** (`accounting`): Payroll review (`/accounting/payroll`) reviews each approved month's insurance and tax by employee, then returns it to payroll with a reason (which unlocks it) or marks it paid. No journal entries are made. Tax & insurance (`/accounting/tax-rules`) holds the monthly scale and rates.
+
+**Demo data**: after `pnpm run setup` (or `pnpm seed`), run `pnpm --filter api run seed:demo`. It adds 500 synthetic employees across the departments and levels, with pay, social insurance (each insured one with a unique number, a few without a salary) and a Fingerprint ID. It registers two demo machines and generates punches for October and November 2026, with the attendance built from them. It records penalties and incentives only from the rules HR has added. Then open Monthly payroll and calculate either month. Rerunning it adds nothing.
+
+A run keeps the rules it was calculated with and a snapshot of every employee's line, so later edits never change an approved month. Each employee's payslip is at `/payroll/runs/YYYY-MM/:employeeId`.
+
 ## Verification
 
 Run `pnpm ci:local` for type checking, ESLint, dependency-cruiser and formatting. It works without Docker once dependencies and the Prisma client are installed.
@@ -43,7 +75,7 @@ To reserve tests for GitHub Actions across all clones and worktrees on one machi
 
 ## Tenants
 
-The app is multi-tenant: a tenant is a company of the group. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant Cottonil (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. National IDs and list names are unique within a tenant. A composite foreign key stops an employee from pointing at another tenant's department. Employee codes come from one shared sequence and stay globally unique.
+The app is multi-tenant: a tenant is a company of the group. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant Cottonil (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. National IDs, insurance numbers, fingerprint IDs and list names (levels, violations and incentive rules included) are unique within a tenant. Composite foreign keys stop a row from pointing at another tenant's department, employee, level, rule or payroll run. Each company has its own pay rules, tax rules, payroll runs and month locks. A ZK machine's serial number is unique across tenants: the machine names itself by it alone, and its punches belong to the company that registered it. Employee codes come from one shared sequence and stay globally unique.
 
 A super admin (`User.isSuperAdmin`) works in any company, one at a time, with every permission, and keeps the companies and users under `/admin`. `Session.tenantId` is the company being worked in, so records point at their user by id alone. The web app sends the company on screen as `X-Company`; when the session has moved to another one, the API answers 409 `COMPANY_CHANGED` and does nothing. Users made on screen start with a temporary password and can use only `/auth/*` until they change it. An installation's first super admin is made from an existing user, after `pnpm build`:
 

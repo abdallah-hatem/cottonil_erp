@@ -4291,3 +4291,583 @@ html:not(.dark) .signin .brand {
     flex-basis: 100%;
   }
 }
+
+/* ==========================================================================
+   Payroll, attendance, penalties, incentives & accounting (pr*)
+   ========================================================================== */
+.prMonth {
+  min-width: 220px;
+}
+.prStatus {
+  min-width: 180px;
+}
+.prTools {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.prBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.prBack:hover {
+  color: var(--primary-ink);
+}
+.prNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  border: 1px solid var(--shade-stroke-0);
+  color: var(--fg);
+  font-size: 13px;
+}
+.prNotice p {
+  margin: 0;
+}
+.prNotice p + p {
+  margin-top: 4px;
+}
+.prNotice[data-tone='warn'] {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+.prNotice > svg {
+  margin-top: 1px;
+  color: var(--primary-ink);
+}
+.prNotice[data-tone='warn'] > svg {
+  color: var(--warning);
+}
+.prTable .num,
+.prSlipTable .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.prTable th.num {
+  text-align: end;
+}
+.prTable td[data-warn] {
+  color: var(--warning);
+  font-weight: 700;
+}
+.prTable tr[data-flagged] td:first-child {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+[dir='rtl'] .prTable tr[data-flagged] td:first-child {
+  box-shadow: inset -3px 0 0 var(--warning);
+}
+.prName {
+  display: block;
+  font-weight: 700;
+  color: var(--fg);
+  text-decoration: none;
+}
+a.prName:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+.prCode {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.prSub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.prFlag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+}
+.prNowrap {
+  white-space: nowrap;
+}
+.prNotRecorded {
+  font-size: 13px;
+}
+.prActions {
+  white-space: nowrap;
+  text-align: end;
+}
+.prActions button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.prDanger {
+  color: var(--danger);
+}
+.prPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.prPill[data-status='PENDING'],
+.prPill[data-status='DRAFT'] {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+.prPill[data-status='APPROVED'],
+.prPill[data-status='POSTED'] {
+  background: var(--primary-soft);
+  border-color: var(--shade-stroke-0);
+  color: var(--primary-ink);
+}
+.prPill[data-status='PAID'] {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+.prPill[data-status='CANCELLED'] {
+  text-decoration: line-through;
+}
+h1 .prPill {
+  font-size: 13px;
+  margin-inline-start: 6px;
+}
+.prLevels {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+}
+.prLevelSet {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.prLevelSet legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prLevelRow {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 90px;
+  gap: 8px;
+  align-items: center;
+}
+.prLevelName {
+  font-size: 13px;
+  font-weight: 700;
+}
+.numInput {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+[dir='rtl'] .numInput {
+  text-align: end;
+}
+.prCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.prCard {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.prCard h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0;
+}
+.prWide {
+  grid-column: 1 / -1;
+}
+.prTry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.prTry p {
+  margin: 0 0 10px;
+}
+.prYear {
+  gap: 4px;
+}
+.prYear strong {
+  min-width: 48px;
+  text-align: center;
+  font-size: 17px;
+}
+.prMonths {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.prMonthCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 150ms ease-out;
+}
+a.prMonthCard:hover {
+  border-color: var(--primary);
+}
+.prMonthCard[data-future] {
+  opacity: 0.55;
+}
+.prMonthName {
+  font-weight: 800;
+}
+.prMonthNet {
+  font-size: 13px;
+}
+.prTotals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.prTotal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+.prTotal > span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.prTotal strong {
+  font-size: 17px;
+}
+.prTotal[data-tone='neg'] strong {
+  color: var(--danger);
+}
+.prTotal[data-tone='net'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.prLines td {
+  vertical-align: top;
+}
+.prAdjust {
+  margin-top: 16px;
+}
+.prAdjList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.prAdjList li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.prAdjList li:last-child {
+  border-bottom: 0;
+}
+[data-tone='danger'] {
+  color: var(--danger);
+}
+.prEntry {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.prEntry tfoot th,
+.prEntry tfoot td,
+.prSlipTable tfoot th,
+.prSlipTable tfoot td {
+  padding: 10px 16px;
+  background: var(--surface-2);
+  text-align: start;
+}
+.prEntry tfoot td,
+.prSlipTable tfoot td {
+  text-align: end;
+}
+.prEntryBlock + .prEntryBlock {
+  margin-top: 12px;
+}
+.prJournal {
+  grid-template-columns: 1fr;
+}
+.fdWide {
+  width: min(720px, calc(100vw - 2rem));
+}
+.fdGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.fdOutput {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+.ndBody textarea {
+  width: 100%;
+  resize: vertical;
+}
+.prSlip {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.prSlip h1 {
+  margin: 0 0 4px;
+}
+.prSlip p {
+  margin: 0;
+}
+.prSlipDays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.prSlipDays div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+.prSlipDays dt {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.prSlipDays dd {
+  margin: 2px 0 0;
+  font-weight: 800;
+}
+.prSlipCols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+.prSlipCols h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.prSlipTable {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.prSlipNet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  font-weight: 800;
+}
+.prSlipNet strong {
+  font-size: 20px;
+}
+.prSlipNote {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .fdGrid {
+    grid-template-columns: 1fr;
+  }
+  .prLevelRow {
+    grid-template-columns: 1fr;
+  }
+  .prMonth,
+  .prStatus {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .prSlip {
+    padding: 16px;
+  }
+}
+@media print {
+  .prNoPrint,
+  nav,
+  aside,
+  header.top {
+    display: none !important;
+  }
+  .prSlip {
+    border: 0;
+    box-shadow: none;
+  }
+}
+/* An amount and its currency stay on one line in the payroll tables. */
+.prTable .money,
+.prSlipTable .money,
+.prTotal .money {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.prLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--primary-ink);
+  text-decoration: none;
+}
+.prLink:hover {
+  text-decoration: underline;
+}
+.prLevelPart {
+  margin-bottom: 16px;
+}
+.prLevelPart .lmTools h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0;
+}
+.prWeekdays,
+.prLateDays {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.prLateDays {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.prWeekdays legend,
+.prLateDays legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prWeekdays label {
+  gap: 6px;
+  font-size: 13px;
+}
+.prLateRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.prBands td {
+  padding: 6px 8px;
+}
+.prFromPunches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary-ink);
+}
+.prSteps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+/* A header with several actions: the title and description take their own line first. */
+.prHead > .grow {
+  flex: 1 1 100%;
+}
+.prOtRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.prInlineCheck {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .prOtRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.prMissing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prMissing li {
+  font-size: 13px;
+  font-weight: 700;
+}
+.prLateHead span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prDates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.prDates li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.prDates li button {
+  padding: 4px;
+}
+.prDateAdd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}

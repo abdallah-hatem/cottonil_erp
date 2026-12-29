@@ -29,12 +29,14 @@ export function EmployeePicker(props: {
   ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
+  /** The lookup route: payroll's by default, HR's (`hr/employees/options`) on HR screens. */
+  path?: string;
 }) {
   const { ar, t } = useText();
   return (
     <SearchPicker
       {...props}
-      path="hr/payroll/employees"
+      path={props.path ?? 'hr/payroll/employees'}
       render={(option) => <OptionText option={option} ar={ar} />}
       describe={(option) => option.fullName}
       copy={{

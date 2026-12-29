@@ -4,7 +4,8 @@ import type { TenantActor } from '../../../core/audit';
 import type { PayItemTypesQuery, UpdatePayItemTypeDto } from './pay-item-type.dto';
 import { ListItemsService } from './list-items.service';
 import { PayItemTypesRepository } from './pay-item-types.repository';
-import { refuseKindChange, typedLines } from './pay-item-types.pure';
+import { PAY_ITEM_TYPE, refuseKindChange, typedLines } from './pay-item-types.pure';
+import { assertSelectable } from './list-names.pure';
 
 @Injectable()
 export class PayItemTypesService extends ListItemsService<PayItemType> {
@@ -38,5 +39,17 @@ export class PayItemTypesService extends ListItemsService<PayItemType> {
       additions: typedLines('ADDITION', input.additions, types),
       deductions: typedLines('DEDUCTION', input.deductions, types),
     };
+  }
+
+  /** Types by id, shown or hidden (a run's adjustments keep their names). */
+  byIds(tenantId: string, ids: readonly string[]) {
+    return this.types.byIds(tenantId, ids);
+  }
+
+  /** A shown type a new adjustment may use: 400 `PAY_ITEM_TYPE_NOT_FOUND` / `_HIDDEN` otherwise. */
+  async requireSelectable(tenantId: string, id: string): Promise<PayItemType> {
+    const [type] = await this.types.byIds(tenantId, [id]);
+    assertSelectable(PAY_ITEM_TYPE, type ?? null);
+    return type!;
   }
 }

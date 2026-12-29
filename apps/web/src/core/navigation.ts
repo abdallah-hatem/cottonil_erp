@@ -27,7 +27,7 @@ interface Area {
   pages: [Page, ...Page[]];
 }
 
-/** In the order "the first area the operator may use" reads them (§1): HR, payroll, the group. */
+/** In the order "the first area the operator may use" reads them (§1): HR, payroll, accounting, the group. */
 export const areas: readonly Area[] = [
   {
     grant: 'hr',
@@ -52,6 +52,47 @@ export const areas: readonly Area[] = [
         icon: 'building',
         label: { en: 'Departments', ar: 'الأقسام' },
       },
+      {
+        path: '/hr/levels',
+        icon: 'users',
+        label: { en: 'Employee levels', ar: 'مستويات الموظفين' },
+        under: [
+          { match: /^\/[^/]+$/, label: { en: 'Level rules', ar: 'قواعد المستوى' }, record: true },
+        ],
+      },
+      {
+        path: '/hr/attendance',
+        icon: 'clock',
+        label: { en: 'Attendance', ar: 'الحضور والانصراف' },
+        under: [
+          { match: /^\/devices$/, label: { en: 'Fingerprint machines', ar: 'أجهزة البصمة' } },
+        ],
+      },
+      {
+        path: '/hr/penalties',
+        icon: 'alert',
+        label: { en: 'Penalties', ar: 'الجزاءات' },
+      },
+      {
+        path: '/hr/violations',
+        icon: 'book',
+        label: { en: 'Penalty rules', ar: 'لائحة الجزاءات' },
+      },
+      {
+        path: '/hr/incentives',
+        icon: 'award',
+        label: { en: 'Incentives', ar: 'الحوافز' },
+      },
+      {
+        path: '/hr/incentive-types',
+        icon: 'book',
+        label: { en: 'Incentive rules', ar: 'لائحة الحوافز' },
+      },
+      {
+        path: '/hr/pay-rules',
+        icon: 'settings',
+        label: { en: 'Attendance rules', ar: 'قواعد الحضور والخصم' },
+      },
     ],
   },
   {
@@ -59,6 +100,19 @@ export const areas: readonly Area[] = [
     icon: 'money',
     label: { en: 'Payroll', ar: 'الرواتب' },
     pages: [
+      {
+        path: '/payroll/runs',
+        icon: 'calculator',
+        label: { en: 'Monthly payroll', ar: 'مسير الرواتب الشهري' },
+        under: [
+          { match: /^\/\d{4}-\d\d$/, label: { en: 'Payroll month', ar: 'شهر الرواتب' } },
+          {
+            match: /^\/\d{4}-\d\d\/[^/]+$/,
+            label: { en: 'Payslip', ar: 'قسيمة الراتب' },
+            record: true,
+          },
+        ],
+      },
       {
         path: '/payroll/preview',
         icon: 'money',
@@ -68,6 +122,24 @@ export const areas: readonly Area[] = [
         path: '/payroll/item-types',
         icon: 'plusMinus',
         label: { en: 'Additions & deductions', ar: 'الإضافات والخصومات' },
+      },
+    ],
+  },
+  {
+    grant: 'accounting',
+    icon: 'bank',
+    label: { en: 'Accounting', ar: 'الحسابات' },
+    pages: [
+      {
+        path: '/accounting/payroll',
+        icon: 'invoice',
+        label: { en: 'Payroll review', ar: 'مراجعة الرواتب' },
+        under: [{ match: /^\/\d{4}-\d\d$/, label: { en: 'Payroll month', ar: 'شهر الرواتب' } }],
+      },
+      {
+        path: '/accounting/tax-rules',
+        icon: 'percent',
+        label: { en: 'Tax & insurance', ar: 'الضرائب والتأمينات' },
       },
     ],
   },
