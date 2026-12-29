@@ -345,6 +345,41 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
   await expect(page.getByRole('heading', { name: 'Recovered Sample', level: 1 })).toBeVisible();
 });
 
+test('pages reach the end of a wide screen and the attendance rule tables stay inside their cards', async ({
+  page,
+}) => {
+  await openAs(page, DEMO, '/en/hr/pay-rules');
+  await expect(page.getByRole('heading', { name: 'Attendance rules', level: 1 })).toBeVisible();
+  const add = page.getByRole('button', { name: 'Add a band' });
+  await expect(add).toHaveCount(3);
+  // Two bands each: the first shows all three fields. Nothing is saved.
+  for (const button of await add.all()) {
+    await button.click();
+    await button.click();
+  }
+  for (const width of [1024, 1453, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const escaped = await page.locator('.prCard').evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect();
+        return [...card.querySelectorAll('table, input, button')]
+          .filter((el) => {
+            const box = el.getBoundingClientRect();
+            return box.right > edge.right || box.left < edge.left;
+          })
+          .map((el) => el.outerHTML.slice(0, 80));
+      }),
+    );
+    expect(escaped, `${width}px`).toEqual([]);
+    expect(await overflows(page), `${width}px`).toBe(false);
+    // Up to the space kept for the scrollbar.
+    const gap = await page
+      .locator('main')
+      .evaluate((main) => window.innerWidth - main.getBoundingClientRect().right);
+    expect(gap, `${width}px`).toBeLessThanOrEqual(16);
+  }
+});
+
 test('Arabic phone: the drawer opens from the right, controls fit a finger and nothing overflows at 320 px', async ({
   page,
 }, info) => {

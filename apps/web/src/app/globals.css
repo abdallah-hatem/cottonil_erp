@@ -382,7 +382,6 @@ main {
   margin-inline-start: 248px;
   padding: 22px 34px 48px;
   min-height: 100dvh;
-  max-width: 1320px;
 }
 
 .top {
@@ -3106,7 +3105,9 @@ article.card {
   color: var(--muted);
 }
 
+/* Positioned, so a hidden label in a wide table scrolls with it instead of widening the page. */
 .lmScroll {
+  position: relative;
   overflow-x: auto;
   container: lm-list / inline-size;
 }
@@ -4485,7 +4486,7 @@ h1 .prPill {
 }
 .prCards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -4495,6 +4496,9 @@ h1 .prPill {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+.prCard > .flex {
+  flex-wrap: wrap;
 }
 .prCard h2 {
   font-size: 15px;
@@ -4787,8 +4791,17 @@ a.prMonthCard:hover {
   gap: 8px;
   align-items: center;
 }
+/* Three equal columns that shrink with their card; the headings wrap instead of widening it. */
+.prBands {
+  table-layout: fixed;
+}
+.prBands th,
 .prBands td {
-  padding: 6px 8px;
+  padding: 6px;
+}
+.prBands th {
+  white-space: normal;
+  vertical-align: bottom;
 }
 .prFromPunches {
   display: flex;
