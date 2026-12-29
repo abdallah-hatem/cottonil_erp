@@ -14,6 +14,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
+import { TENANT } from './tenant';
 
 // §2 rules for a confirmed hire. The database is shared with hr.e2e.ts: every row here is this
 // file's own, with random names, and is removed at the end.
@@ -48,7 +49,11 @@ async function refused(code: string, changes: object) {
   const nationalId = '9' + digits(13);
   const { body } = await post({ ...changes, nationalId }).expect(400);
   expect(body.error).toBe(code);
-  expect(await db.employee.findUnique({ where: { nationalId } })).toBeNull();
+  expect(
+    await db.employee.findUnique({
+      where: { tenantId_nationalId: { tenantId: TENANT, nationalId } },
+    }),
+  ).toBeNull();
 }
 
 beforeAll(async () => {
@@ -63,6 +68,7 @@ beforeAll(async () => {
   const password = randomUUID();
   const user = await db.user.create({
     data: {
+      tenantId: TENANT,
       email,
       passwordHash: await hash(password, 4),
       displayName: 'Hire rules',
@@ -72,7 +78,9 @@ beforeAll(async () => {
   userId = user.id;
   const name = 'Rules ' + randomUUID();
   departmentId = (
-    await db.department.create({ data: { nameEn: name, nameAr: name, sortOrder: 1 } })
+    await db.department.create({
+      data: { tenantId: TENANT, nameEn: name, nameAr: name, sortOrder: 1 },
+    })
   ).id;
   hr = request.agent(app.getHttpServer());
   await hr.post('/api/v1/auth/login').send({ email, password }).expect(200);

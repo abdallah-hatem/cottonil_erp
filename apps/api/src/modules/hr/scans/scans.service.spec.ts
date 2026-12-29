@@ -15,6 +15,8 @@ function service() {
   return new ScansService(scans);
 }
 
+const actor = { tenantId: 'tenant', userId: 'user' };
+
 afterEach(() => jest.restoreAllMocks());
 
 test("one hire's three documents scan together; a fourth at once gets 429 SCAN_BUSY", async () => {
@@ -29,8 +31,8 @@ test("one hire's three documents scan together; a fourth at once gets 429 SCAN_B
   const kinds = ['nationalId', 'nationalIdBack', 'birthCertificate'] as const;
   expect(kinds).toHaveLength(maxScansPerHire);
 
-  const running = kinds.map((kind) => svc.create('user', kind, image));
-  await expect(svc.create('user', 'nationalId', image)).rejects.toMatchObject({
+  const running = kinds.map((kind) => svc.create(actor, kind, image));
+  await expect(svc.create(actor, 'nationalId', image)).rejects.toMatchObject({
     status: 429,
     message: 'SCAN_BUSY',
   });
@@ -39,7 +41,7 @@ test("one hire's three documents scan together; a fourth at once gets 429 SCAN_B
   await expect(Promise.all(running)).resolves.toHaveLength(3);
   // A slot frees once a scan finishes.
   jest.spyOn(ocr, 'recognizeImage').mockResolvedValue([]);
-  await expect(svc.create('user', 'nationalId', image)).resolves.toMatchObject({
+  await expect(svc.create(actor, 'nationalId', image)).resolves.toMatchObject({
     kind: 'nationalId',
   });
 });

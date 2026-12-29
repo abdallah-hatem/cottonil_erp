@@ -41,6 +41,10 @@ Run `pnpm ci:local` for type checking, ESLint, dependency-cruiser and formatting
 
 To reserve tests for GitHub Actions across all clones and worktrees on one machine, create `~/.config/cottonil-erp/ci-only`. For a single clone, set `git config --local ci.skipUnitTests true`. Either setting blocks both suites before Jest loads or the integration runner accesses the database. These settings stay local.
 
+## Tenants
+
+The app is multi-tenant. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant `cottonil` (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. The session (`/auth/me`) carries `tenantId`. Every repository query filters on it. National IDs and list names are unique within a tenant. Composite foreign keys `(tenantId, id)` stop a row from pointing at another tenant's user or department. Employee codes come from one shared sequence and stay globally unique. New repository code must take the caller's `tenantId` and filter by it.
+
 ## API module boundaries
 
 - Register each business area under `apps/api/src/modules/<name>` with its own Nest module. Import another area only through its `index.ts`. Expose services, keep repositories private. Core areas follow the same convention.

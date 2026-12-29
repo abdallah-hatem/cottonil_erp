@@ -8,8 +8,29 @@ datasource db {
 }
 
 // ── core ──
+/// A company using the ERP. Every other table carries its `tenantId`; a row only ever points at rows
+/// of its own tenant (the composite foreign keys below), and every query is scoped to the caller's.
+model Tenant {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  /// Short stable handle, lower case (`cottonil`).
+  slug         String        @unique
+  createdAt    DateTime      @default(now())
+  users        User[]
+  sessions     Session[]
+  scans        Scan[]
+  employees    Employee[]
+  departments  Department[]
+  payItemTypes PayItemType[]
+  audits       Audit[]
+}
+
+// ── core ──
 model User {
   id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @db.Uuid
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// Unique across tenants: signing in by email finds the user and so their tenant.
   email        String     @unique
   passwordHash String
   displayName  String
@@ -18,49 +39,62 @@ model User {
   scans        Scan[]
   hires        Employee[]
   events       Audit[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
 }
 
 // ── core ──
 model Session {
   id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId           String   @db.Uuid
-  user             User     @relation(fields: [userId], references: [id])
+  user             User     @relation(fields: [tenantId, userId], references: [tenantId, id])
   accessHash       String   @unique
   refreshHash      String   @unique
   accessExpiresAt  DateTime
   refreshExpiresAt DateTime
 
   @@index([refreshExpiresAt])
+  @@index([tenantId, userId])
 }
 
 // ── hr ──
 model Scan {
   id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId    String   @db.Uuid
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [tenantId, userId], references: [tenantId, id])
   kind      String
   expiresAt DateTime
 
   @@index([expiresAt])
+  @@index([tenantId, userId])
 }
 
 // ── hr ──
 model Employee {
+  /// From one sequence shared by every tenant, so a code is unique across tenants too.
   code         String     @unique @default(dbgenerated("('EMP-'::text || nextval('\"Employee_code_seq\"'::regclass))"))
   id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @db.Uuid
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   fullName     String
-  nationalId   String     @unique @db.VarChar(14)
+  /// Unique within a tenant: the same person may work for two companies.
+  nationalId   String     @db.VarChar(14)
   birthDate    DateTime   @db.Date
   /// From the birth certificate, reviewed by HR (§2).
   motherName   String?
   /// The ID card's expiry date, from its back (§2).
   idExpiryDate DateTime?  @db.Date
   departmentId String     @db.Uuid
-  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  department   Department @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
   jobTitle     String
   startDate    DateTime   @db.Date
   createdBy    String     @db.Uuid
-  creator      User       @relation(fields: [createdBy], references: [id])
+  creator      User       @relation(fields: [tenantId, createdBy], references: [tenantId, id])
   requestKey   String     @db.Uuid
   fingerprint  String
 
@@ -76,9 +110,11 @@ model Employee {
   /// The number at the end of the code, so EMP-10000 is ordered after EMP-9999 (§3 payroll lookup).
   codeNumber    BigInt? @default(dbgenerated()) @map("code_number")
 
+  @@unique([tenantId, nationalId])
   @@unique([createdBy, requestKey])
-  @@index([departmentId])
-  @@index([codeNumber])
+  @@index([tenantId, departmentId])
+  @@index([tenantId, createdBy])
+  @@index([tenantId, codeNumber])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
   @@index([foldName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_fold_name_idx")
@@ -89,6 +125,8 @@ model Employee {
 /// A department HR maintains (§4). Never deleted: `isActive: false` hides it from new hires.
 model Department {
   id        String     @id @default(uuid()) @db.Uuid
+  tenantId  String     @db.Uuid
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   nameEn    String
   nameAr    String
   sortOrder Int
@@ -97,16 +135,19 @@ model Department {
   updatedAt DateTime   @updatedAt
   employees Employee[]
 
-  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language (§4)
-  /// and the directory's department filter. Read-only, never written or returned by the app.
-  foldEn String? @unique(map: "Department_fold_en_key") @default(dbgenerated()) @map("fold_en")
-  foldAr String? @unique(map: "Department_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
+  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language within a
+  /// tenant (§4) and the directory's department filter. Read-only, never written or returned by the app.
+  foldEn String? @default(dbgenerated()) @map("fold_en")
+  foldAr String? @default(dbgenerated()) @map("fold_ar")
 
   /// The folds with every space removed, for the list's search (عبد الرحمن finds عبدالرحمن).
   compactEn String? @default(dbgenerated()) @map("compact_en")
   compactAr String? @default(dbgenerated()) @map("compact_ar")
 
-  @@index([sortOrder, nameEn])
+  @@unique([tenantId, id])
+  @@unique([tenantId, foldEn], map: "Department_tenantId_fold_en_key")
+  @@unique([tenantId, foldAr], map: "Department_tenantId_fold_ar_key")
+  @@index([tenantId, sortOrder, nameEn])
 }
 
 // ── hr ──
@@ -120,6 +161,8 @@ enum PayItemKind {
 /// it from new preview lines. The kind never changes after it is created.
 model PayItemType {
   id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   kind          PayItemKind
   nameEn        String
   nameAr        String
@@ -131,7 +174,7 @@ model PayItemType {
   updatedAt     DateTime    @updatedAt
 
   /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language within a
-  /// kind (§4). Read-only, never written or returned by the app.
+  /// tenant's kind (§4). Read-only, never written or returned by the app.
   foldEn String? @default(dbgenerated()) @map("fold_en")
   foldAr String? @default(dbgenerated()) @map("fold_ar")
 
@@ -139,21 +182,24 @@ model PayItemType {
   compactEn String? @default(dbgenerated()) @map("compact_en")
   compactAr String? @default(dbgenerated()) @map("compact_ar")
 
-  @@unique([kind, foldEn], map: "PayItemType_kind_fold_en_key")
-  @@unique([kind, foldAr], map: "PayItemType_kind_fold_ar_key")
-  @@index([sortOrder, nameEn])
+  @@unique([tenantId, kind, foldEn], map: "PayItemType_tenantId_kind_fold_en_key")
+  @@unique([tenantId, kind, foldAr], map: "PayItemType_tenantId_kind_fold_ar_key")
+  @@index([tenantId, sortOrder, nameEn])
 }
 
 // ── core ──
 model Audit {
   id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId    String   @db.Uuid
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [tenantId, userId], references: [tenantId, id])
   action    String
   recordId  String   @db.Uuid
   /// An edit's changed fields, `[{ field, before, after }]` (§1). Null on every other entry.
   changes   Json?
   createdAt DateTime @default(now())
 
-  @@index([recordId, createdAt])
+  @@index([tenantId, recordId, createdAt])
+  @@index([tenantId, userId])
 }

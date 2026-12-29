@@ -16,6 +16,7 @@ import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
 import * as ocr from '../src/modules/hr/scans/ocr';
 import { ScansRepository } from '../src/modules/hr/scans/scans.repository';
+import { TENANT } from './tenant';
 
 let app: INestApplication, db: DatabaseService;
 let api: ReturnType<typeof request.agent>, hr: typeof api, payroll: typeof api;
@@ -42,7 +43,7 @@ const payTypes = { transport: '', overtime: '', lateness: '' };
 const payType = async (kind: 'ADDITION' | 'DEDUCTION', nameEn: string, nameAr: string) =>
   (
     await db.payItemType.create({
-      data: { kind, nameEn, nameAr, sortOrder: 1 },
+      data: { tenantId: TENANT, kind, nameEn, nameAr, sortOrder: 1 },
       select: { id: true },
     })
   ).id;
@@ -59,7 +60,7 @@ const pay = () => ({
 const departments: Record<string, { id: string; nameEn: string; nameAr: string }> = {};
 const department = async (nameEn: string, nameAr: string = nameEn) =>
   (departments[nameEn] = await db.department.create({
-    data: { nameEn, nameAr, sortOrder: Object.keys(departments).length + 1 },
+    data: { tenantId: TENANT, nameEn, nameAr, sortOrder: Object.keys(departments).length + 1 },
     select: { id: true, nameEn: true, nameAr: true },
   }));
 const post = (data: object, key: string = randomUUID()) =>
@@ -80,6 +81,7 @@ beforeAll(async () => {
     const email = name + '@cottonil.example';
     const user = await db.user.create({
       data: {
+        tenantId: TENANT,
         email,
         passwordHash: await hash(password, 4),
         displayName: name,
@@ -142,7 +144,12 @@ test('S3 reject foreign and expired scans', async () => {
     [operator, -60000],
   ] as const) {
     const scan = await db.scan.create({
-      data: { userId, kind: 'nationalId', expiresAt: new Date(Date.now() + offset) },
+      data: {
+        tenantId: TENANT,
+        userId,
+        kind: 'nationalId',
+        expiresAt: new Date(Date.now() + offset),
+      },
     });
     await post({ ...hire, nationalId: '00000000000002', scanIds: [scan.id] }).expect(404);
   }
@@ -295,7 +302,9 @@ describe('ID card back scans', () => {
     }
   }
   const scanRow = (userId: string, kind: string) =>
-    db.scan.create({ data: { userId, kind, expiresAt: new Date(Date.now() + 60000) } });
+    db.scan.create({
+      data: { tenantId: TENANT, userId, kind, expiresAt: new Date(Date.now() + 60000) },
+    });
   beforeAll(async () => {
     // A blank card-sized image: nothing on it can be read.
     card = await sharp({
@@ -414,7 +423,7 @@ describe('ID card back scans', () => {
     });
     expect(printed.filter((line) => line.includes(nationalId))).toEqual([]);
     const row = await db.scan.findUniqueOrThrow({ where: { id: scan.scanId } });
-    expect(Object.keys(row).sort()).toEqual(['expiresAt', 'id', 'kind', 'userId']);
+    expect(Object.keys(row).sort()).toEqual(['expiresAt', 'id', 'kind', 'tenantId', 'userId']);
     expect(row).toMatchObject({ userId: operator, kind: 'nationalIdBack' });
     expect(JSON.stringify(row)).not.toContain(nationalId);
     const audits = await db.audit.findMany({ where: { recordId: scan.scanId } });
@@ -451,6 +460,7 @@ describe('ID card back scans', () => {
   test("back-scan ID equal to an existing employee's: 409 as today, no profile disclosed", async () => {
     const existing = await db.employee.create({
       data: {
+        tenantId: TENANT,
         fullName: 'Hana Duplicate Fixture',
         nationalId: '29806170104564',
         birthDate: new Date('1998-06-17'),
@@ -813,6 +823,7 @@ describe('payroll employee lookup', () => {
   ) =>
     db.employee.create({
       data: {
+        tenantId: TENANT,
         fullName,
         nationalId,
         birthDate: new Date('1990-01-01'),
@@ -847,7 +858,13 @@ describe('payroll employee lookup', () => {
       ahmeds.push(await fixture(`Ahmed Lookup ${i}`, '300000000000' + String(i).padStart(2, '0')));
     const email = 'none@cottonil.example';
     await db.user.create({
-      data: { email, passwordHash: await hash(password, 4), displayName: 'none', permissions: [] },
+      data: {
+        tenantId: TENANT,
+        email,
+        passwordHash: await hash(password, 4),
+        displayName: 'none',
+        permissions: [],
+      },
     });
     none = request.agent(app.getHttpServer());
     await none
@@ -1111,6 +1128,7 @@ describe('search_fold (SQL) equals searchKey (JS)', () => {
   test('the generated columns follow inserts and updates, and the client never returns them', async () => {
     const row = await db.employee.create({
       data: {
+        tenantId: TENANT,
         fullName: '  Abdel  Rahman عَبْد الرَّحمٰن ',
         nationalId: '29505051111119',
         birthDate: new Date('1995-05-05'),

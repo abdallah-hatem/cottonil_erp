@@ -12,13 +12,13 @@ import type { ListItemsService } from './list-items.service';
 export abstract class ListItemsController {
   protected constructor(private readonly service: ListItemsService) {}
 
-  @Get() async read(@Query() query: ListItemsQuery) {
-    const result = await this.service.read(query);
+  @Get() async read(@Actor() actor: Session, @Query() query: ListItemsQuery) {
+    const result = await this.service.read(actor.tenantId, query);
     return Array.isArray(result) ? result : ResponseUtil.paginated(result);
   }
 
   @Post() create(@Actor() actor: Session, @Body() input: CreateListItemDto) {
-    return this.service.create(actor.userId, input);
+    return this.service.create(actor, input);
   }
 
   @Patch(':id') update(
@@ -26,6 +26,6 @@ export abstract class ListItemsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: UpdateListItemDto,
   ) {
-    return this.service.update(actor.userId, id, input);
+    return this.service.update(actor, id, input);
   }
 }

@@ -1,5 +1,6 @@
 import { maxScansPerHire, type ScanResult } from '@cottonil/shared';
 import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { TenantActor } from '../../../core/audit';
 import { ScansRepository } from './scans.repository';
 import { recognizeImage } from './ocr';
 
@@ -26,7 +27,7 @@ export class ScansService implements OnModuleInit, OnModuleDestroy {
   }
 
   async create(
-    userId: string,
+    actor: TenantActor,
     kind: ScanResult['kind'],
     image?: Express.Multer.File,
   ): Promise<ScanResult> {
@@ -35,14 +36,14 @@ export class ScansService implements OnModuleInit, OnModuleDestroy {
     this.activeScans++;
     try {
       const fields = await recognizeImage(image.buffer, image.mimetype, kind);
-      const ref = await this.scans.registerScan(userId, kind);
+      const ref = await this.scans.registerScan(actor, kind);
       return { ...ref, kind, expiresAt: ref.expiresAt.toISOString(), fields };
     } finally {
       this.activeScans--;
     }
   }
 
-  remove(userId: string, id: string) {
-    return this.scans.discardScan(userId, id);
+  remove(actor: TenantActor, id: string) {
+    return this.scans.discardScan(actor, id);
   }
 }

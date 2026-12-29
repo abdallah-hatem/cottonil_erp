@@ -36,11 +36,11 @@ export class ScansController {
     @Body() body: ScanDto,
     @UploadedFile() image?: Express.Multer.File,
   ) {
-    return this.scans.create(actor.userId, body.kind, image);
+    return this.scans.create(actor, body.kind, image);
   }
 
   @Delete(':scanId')
   remove(@Actor() actor: Session, @Param('scanId', ParseUUIDPipe) id: string) {
-    return this.scans.remove(actor.userId, id);
+    return this.scans.remove(actor, id);
   }
 }

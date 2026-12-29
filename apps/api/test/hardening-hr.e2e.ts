@@ -9,6 +9,7 @@ import { setup } from '../src/app.setup';
 import { AuthRepository } from '../src/core/auth/auth.repository';
 import { DatabaseService } from '../src/database/database.service';
 import { EmployeesRepository } from '../src/modules/hr/employees/employees.repository';
+import { TENANT } from './tenant';
 
 /*
  * What the API refuses, limits, logs and records (docs/plans/2026-12-24-audit-fixes.md, section B).
@@ -39,6 +40,7 @@ const tagged = (name: string) => `${name} ${randomUUID().slice(0, 8)}`;
 async function person(permissions: Permission[] = []) {
   const user = await db.user.create({
     data: {
+      tenantId: TENANT,
       email: email(),
       passwordHash: await hash(password, 4),
       displayName: 'Hardening',
@@ -78,6 +80,7 @@ const department = async () =>
 const employee = async (startDate: string) =>
   db.employee.create({
     data: {
+      tenantId: TENANT,
       fullName: tagged('Hardening Employee'),
       nationalId: '8' + String(randomInt(10 ** 13)).padStart(13, '0'),
       birthDate: new Date('1990-01-01'),

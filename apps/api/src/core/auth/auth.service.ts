@@ -8,8 +8,14 @@ import { LoginDto } from './login.dto';
 export const ACCESS_MS = 15 * 60 * 1000;
 export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PURGE_MS = 60 * 60 * 1000;
-function userSession(user: { id: string; displayName: string; permissions: string[] }): Session {
+function userSession(user: {
+  id: string;
+  tenantId: string;
+  displayName: string;
+  permissions: string[];
+}): Session {
   return {
+    tenantId: user.tenantId,
     userId: user.id,
     displayName: user.displayName,
     permissions: user.permissions.filter(
@@ -74,7 +80,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       throw new HttpException('INVALID_CREDENTIALS', 401);
     }
     const { tokens, row } = issue();
-    await this.sessions.create(user.id, row);
+    await this.sessions.create({ tenantId: user.tenantId, userId: user.id }, row);
     return { tokens, actor: userSession(user) };
   }
 

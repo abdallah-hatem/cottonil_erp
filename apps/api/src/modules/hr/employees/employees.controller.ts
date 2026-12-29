@@ -27,18 +27,18 @@ export class EmployeesController {
     @Body() input: EmployeeDto,
   ) {
     if (!isUUID(key, '4')) throw new BadRequestException();
-    return this.employees.create(actor.userId, key, input);
+    return this.employees.create(actor, key, input);
   }
-  @Get() async list(@Query() query: EmployeeQuery) {
-    return ResponseUtil.paginated(await this.employees.list(query));
+  @Get() async list(@Actor() actor: Session, @Query() query: EmployeeQuery) {
+    return ResponseUtil.paginated(await this.employees.list(actor.tenantId, query));
   }
 
   @Post('search')
   @HttpCode(200)
-  async search(@Body() input: SearchDto) {
-    return ResponseUtil.paginated(await this.employees.search(input));
+  async search(@Actor() actor: Session, @Body() input: SearchDto) {
+    return ResponseUtil.paginated(await this.employees.search(actor.tenantId, input));
   }
-  @Get(':id') profile(@Param('id', ParseUUIDPipe) id: string) {
-    return this.employees.profile(id);
+  @Get(':id') profile(@Actor() actor: Session, @Param('id', ParseUUIDPipe) id: string) {
+    return this.employees.profile(actor.tenantId, id);
   }
 }

@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ListItem, ListItemInput, ListItemUpdate, Paginated } from '@cottonil/shared';
-import { audit, auditEdit } from '../../../core/audit';
+import { audit, auditEdit, type TenantActor } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
 import {
   assertSelectable,
@@ -25,11 +25,21 @@ interface ListDelegate {
     skip?: number;
   }): Promise<Row[]>;
   count(args: { where: Where }): Promise<number>;
-  findUnique(args: { where: { id: string }; select: Select }): Promise<Row | null>;
+  findUnique(args: {
+    where: { id: string; tenantId: string };
+    select: Select;
+  }): Promise<Row | null>;
   findFirst(args: { where: Where; select: Select }): Promise<Row | null>;
-  aggregate(args: { _max: { sortOrder: true } }): Promise<{ _max: { sortOrder: number | null } }>;
+  aggregate(args: {
+    where: Where;
+    _max: { sortOrder: true };
+  }): Promise<{ _max: { sortOrder: number | null } }>;
   create(args: { data: Row; select: Select }): Promise<Row>;
-  update(args: { where: { id: string }; data: Row; select: Select }): Promise<Row>;
+  update(args: {
+    where: { id: string; tenantId: string };
+    data: Row;
+    select: Select;
+  }): Promise<Row>;
 }
 type Client = DatabaseService | Prisma.TransactionClient;
 
@@ -56,10 +66,11 @@ const order = [{ sortOrder: 'asc' }, { nameEn: 'asc' }, { id: 'asc' }];
 
 /**
  * One managed list (§4) — departments, pay addition / deduction types. A subclass gives its
- * `ListConfig`. Names are unique per language after the §3 fold (within `uniqueWithin`), across
+ * `ListConfig`. Each tenant has its own list: every read and write is scoped to one `tenantId`.
+ * Names are unique per language after the §3 fold (within the tenant and `uniqueWithin`), across
  * shown and hidden items; the database's unique `fold_en` / `fold_ar` indexes are the last word, the
- * check here names the language. Writes run under a per-list advisory lock, so the check, the
- * "goes last" position and the write cannot interleave with another write to the same list.
+ * check here names the language. Writes run under a per-tenant, per-list advisory lock, so the
+ * check, the "goes last" position and the write cannot interleave with another write to that list.
  */
 export abstract class ListItemsRepository<T extends ListItem = ListItem> {
   private readonly select: Select;
@@ -84,10 +95,10 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     return this.config.toData ? this.config.toData(defined) : defined;
   }
 
-  /** The whole list in order (a form's choices), narrowed by `where` (a pay item type's kind). */
-  async all(includeHidden: boolean, where: Where = {}): Promise<T[]> {
+  /** The tenant's whole list in order (a form's choices), narrowed by `where` (a pay item type's kind). */
+  async all(tenantId: string, includeHidden: boolean, where: Where = {}): Promise<T[]> {
     const rows = await this.list().findMany({
-      where: { ...where, ...(includeHidden ? {} : { isActive: true }) },
+      where: { ...where, tenantId, ...(includeHidden ? {} : { isActive: true }) },
       orderBy: order,
       select: this.select,
     });
@@ -96,6 +107,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
 
   /** One page in order, searched by either name (`eitherName`). */
   async page(query: {
+    tenantId: string;
     includeHidden: boolean;
     page: number;
     limit: number;
@@ -105,6 +117,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     const { includeHidden, page, limit } = query;
     const where: Where = {
       ...query.where,
+      tenantId: query.tenantId,
       ...(includeHidden ? {} : { isActive: true }),
       ...eitherName(query.q),
     };
@@ -133,50 +146,58 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
   }
 
   /** Adds an item; without a position it goes last. `input` carries the list's own fields too. */
-  async create(actorId: string, input: ListItemInput & Partial<T>): Promise<T> {
+  async create(actor: TenantActor, input: ListItemInput & Partial<T>): Promise<T> {
     const keys = nameKeys(input);
-    return this.write(async (tx) => {
-      await this.refuseTaken(tx, keys, this.scope(input));
-      const sortOrder =
-        input.sortOrder ??
-        ((await this.list(tx).aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0) + 1;
+    const { tenantId } = actor;
+    return this.write(tenantId, async (tx) => {
+      await this.refuseTaken(tx, tenantId, keys, this.scope(input));
+      const last = await this.list(tx).aggregate({
+        where: { tenantId },
+        _max: { sortOrder: true },
+      });
+      const sortOrder = input.sortOrder ?? (last._max.sortOrder ?? 0) + 1;
       const item = this.toItem(
         await this.list(tx).create({
-          data: this.toData({ ...input, sortOrder } as Row),
+          // The tenant last, so nothing in the input can move the item to another tenant.
+          data: { ...this.toData({ ...input, sortOrder } as Row), tenantId },
           select: this.select,
         }),
       );
-      await audit(tx, actorId, `${this.config.audit}.created`, item.id);
+      await audit(tx, actor, `${this.config.audit}.created`, item.id);
       return item;
     });
   }
 
   /** Rename, reorder, hide or show (and the list's own fields). A save that changes nothing writes nothing. */
-  async update(actorId: string, id: string, input: ListItemUpdate & Partial<T>): Promise<T> {
+  async update(actor: TenantActor, id: string, input: ListItemUpdate & Partial<T>): Promise<T> {
     const keys = nameKeys(input);
-    return this.write(async (tx) => {
-      const row = await this.list(tx).findUnique({ where: { id }, select: this.select });
+    const { tenantId } = actor;
+    return this.write(tenantId, async (tx) => {
+      const row = await this.list(tx).findUnique({ where: { id, tenantId }, select: this.select });
       if (!row) throw new HttpException('NOT_FOUND', 404);
       const item = this.toItem(row);
       if (!changes(item, input)) return item;
-      await this.refuseTaken(tx, keys, this.scope(item), id);
+      await this.refuseTaken(tx, tenantId, keys, this.scope(item), id);
       const updated = this.toItem(
         await this.list(tx).update({
-          where: { id },
+          where: { id, tenantId },
           data: this.toData({ ...input } as Row),
           select: this.select,
         }),
       );
-      await auditEdit(tx, actorId, `${this.config.audit}.updated`, id, item, updated);
+      await auditEdit(tx, actor, `${this.config.audit}.updated`, id, item, updated);
       return updated;
     });
   }
 
-  /** The items with these ids (unknown ids are left out), inside the caller's transaction or not. */
-  async byIds(ids: readonly string[], client: Client = this.db): Promise<T[]> {
+  /**
+   * The tenant's items with these ids (unknown ids and other tenants' are left out), inside the
+   * caller's transaction or not.
+   */
+  async byIds(tenantId: string, ids: readonly string[], client: Client = this.db): Promise<T[]> {
     if (!ids.length) return [];
     const rows = await this.list(client).findMany({
-      where: { id: { in: [...new Set(ids)] } },
+      where: { tenantId, id: { in: [...new Set(ids)] } },
       orderBy: order,
       select: this.select,
     });
@@ -185,10 +206,14 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
 
   /**
    * For a new record pointing at an item, inside the caller's transaction: 400 when the item is
-   * unknown or hidden (§4).
+   * unknown, another tenant's or hidden (§4).
    */
-  async requireSelectable(tx: Prisma.TransactionClient, id: string): Promise<void> {
-    const row = await this.list(tx).findUnique({ where: { id }, select: this.select });
+  async requireSelectable(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    id: string,
+  ): Promise<void> {
+    const row = await this.list(tx).findUnique({ where: { id, tenantId }, select: this.select });
     assertSelectable(this.config.code, row && this.toItem(row));
   }
 
@@ -200,6 +225,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
 
   private async refuseTaken(
     tx: Prisma.TransactionClient,
+    tenantId: string,
     keys: { en?: string; ar?: string },
     scope: Where,
     id?: string,
@@ -209,17 +235,20 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
       if (key === undefined) continue;
       const fold = language === 'en' ? { foldEn: key } : { foldAr: key };
       const clash = await this.list(tx).findFirst({
-        where: { ...scope, ...fold, ...(id ? { id: { not: id } } : {}) },
+        where: { ...scope, tenantId, ...fold, ...(id ? { id: { not: id } } : {}) },
         select: { id: true },
       });
       if (clash) throw nameTaken(this.config.code, language);
     }
   }
 
-  private async write<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  private async write<T>(
+    tenantId: string,
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
     try {
       return await this.db.$transaction(async (tx) => {
-        const lock = 'list:' + this.config.code;
+        const lock = `list:${tenantId}:${this.config.code}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
         return work(tx);
       });

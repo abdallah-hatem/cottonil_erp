@@ -18,7 +18,8 @@ import {
   type Adjustment,
   type PreviewInput,
 } from '@cottonil/shared';
-import { RequirePermission } from '../../../core/auth';
+import type { Session } from '@cottonil/shared';
+import { Actor, RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { EmployeesService } from '../employees/employees.service';
 import { monthBeforeStart, preview } from './domain/preview';
@@ -54,14 +55,17 @@ export class PayrollController {
     private types: PayItemTypesService,
   ) {}
   /** Employee picker for payroll: code, name and department only (§3). */
-  @Get('employees') async lookup(@Query() query: LookupQuery) {
-    return ResponseUtil.paginated(await this.employees.lookup(query));
+  @Get('employees') async lookup(@Actor() actor: Session, @Query() query: LookupQuery) {
+    return ResponseUtil.paginated(await this.employees.lookup(actor.tenantId, query));
   }
-  @Post('preview') @HttpCode(200) async calculate(@Body() input: PayrollDto) {
+  @Post('preview') @HttpCode(200) async calculate(
+    @Actor() actor: Session,
+    @Body() input: PayrollDto,
+  ) {
     // Each line's type must exist, be shown and match its kind (§4) — 400 with its own code.
-    const result = preview({ ...input, ...(await this.types.lines(input)) });
+    const result = preview({ ...input, ...(await this.types.lines(actor.tenantId, input)) });
     if (!result) throw new HttpException('INVALID_INPUT', 400);
-    const { startDate } = await this.employees.requireEmployee(input.employeeId);
+    const { startDate } = await this.employees.requireEmployee(actor.tenantId, input.employeeId);
     // Refused without saying when they started: the lookup never tells payroll that (§3).
     if (monthBeforeStart(input.month, startDate))
       throw new HttpException('MONTH_BEFORE_START', 400);

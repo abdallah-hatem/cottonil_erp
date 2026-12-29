@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { audit } from '../audit';
-const publicUser = { id: true, displayName: true, permissions: true } as const;
+const publicUser = { id: true, tenantId: true, displayName: true, permissions: true } as const;
 
 interface SessionData {
   accessHash: string;
@@ -18,10 +18,11 @@ export class AuthRepository {
       select: { ...publicUser, passwordHash: true },
     });
   }
-  create(userId: string, row: SessionData) {
+  create(actor: { tenantId: string; userId: string }, row: SessionData) {
     return this.db.$transaction(async (tx) => {
-      const session = await tx.session.create({ data: { ...row, userId } });
-      await audit(tx, userId, 'auth.session.created', session.id);
+      const { tenantId, userId } = actor;
+      const session = await tx.session.create({ data: { ...row, tenantId, userId } });
+      await audit(tx, actor, 'auth.session.created', session.id);
     });
   }
   findSession(accessHash: string) {
@@ -48,7 +49,7 @@ export class AuthRepository {
   }
   revoke(accessHash?: string, refreshHash?: string) {
     return this.db.$transaction(async (tx) => {
-      const select = { id: true, userId: true };
+      const select = { id: true, tenantId: true, userId: true };
       // Prefer the live refresh session. Never revoke two rows for mismatched cookies.
       const now = new Date();
       const refreshSession = refreshHash
@@ -68,7 +69,7 @@ export class AuthRepository {
       if (!session) return;
       // The row ID survives rotation. Only the winning delete emits an audit entry.
       const result = await tx.session.deleteMany({ where: { id: session.id } });
-      if (result.count) await audit(tx, session.userId, 'auth.session.revoked', session.id);
+      if (result.count) await audit(tx, session, 'auth.session.revoked', session.id);
     });
   }
   /** Sessions whose refresh has expired can never be used again. */
