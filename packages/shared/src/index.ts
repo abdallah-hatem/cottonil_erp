@@ -43,13 +43,66 @@ export interface Paginated<T> extends Required<Meta> {
   data: T[];
 }
 
-export type Permission = 'hr' | 'payroll';
+/** What a user may be given in their company. */
+export type Grant = 'hr' | 'payroll';
+export const grants: readonly Grant[] = ['hr', 'payroll'];
+/** What a session may do. `admin` is a super admin (§5): it is never stored as a grant. */
+export type Permission = Grant | 'admin';
+/** A company as other records show it (§5). */
+export type CompanyRef = Pick<ListItem, 'id' | 'nameEn' | 'nameAr'>;
 export interface Session {
-  /** The company the user belongs to: every record they see or write is that tenant's. */
+  /** The company being worked in: every record the session sees or writes is that tenant's. */
   tenantId: Uuid;
+  /** The same company, with its names. */
+  company: CompanyRef;
   userId: Uuid;
   displayName: string;
+  /** A super admin has all of them, in whichever company they work in. */
   permissions: Permission[];
+  /** Signed in with a temporary password: nothing but `auth/*` answers until it is changed. */
+  mustChangePassword: boolean;
+}
+/** The company the page on screen belongs to. Not the session's any more: 409 `COMPANY_CHANGED`. */
+export const companyHeader = 'X-Company';
+/** Characters in a new password; at most `passwordMaxBytes` once encoded (bcrypt reads no more). */
+export const passwordMin = 10;
+export const passwordMaxBytes = 72;
+export const displayNameMax = 100;
+/** One company in the super admin's list (§5). */
+export interface Company extends CompanyRef {
+  /** Active users who belong to it. */
+  users: number;
+}
+export interface CompanyInput {
+  nameEn: string;
+  nameAr: string;
+}
+/** One user in the super admin's list (§5). Never deleted: `isActive: false` ends their access. */
+export interface UserAccount {
+  id: Uuid;
+  email: string;
+  displayName: string;
+  /** Fixed when the user is created. */
+  company: CompanyRef;
+  /** Their own grants; a super admin may do everything whatever these say. */
+  permissions: Grant[];
+  superAdmin: boolean;
+  isActive: boolean;
+  /** Has a temporary password they have not changed yet. */
+  mustChangePassword: boolean;
+}
+/** `PATCH` body: any of these. */
+export interface UserUpdate {
+  displayName?: string;
+  permissions?: Grant[];
+  superAdmin?: boolean;
+  isActive?: boolean;
+}
+export interface UserInput extends Required<Omit<UserUpdate, 'isActive'>> {
+  companyId: Uuid;
+  email: string;
+  /** Temporary: they choose their own at the first sign-in. */
+  password: string;
 }
 export interface Suggestion {
   field: IdentityField;

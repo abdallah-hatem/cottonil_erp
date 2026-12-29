@@ -1,18 +1,8 @@
 import { Transform, Type } from 'class-transformer';
-import {
-  IsBoolean,
-  IsInt,
-  IsString,
-  Matches,
-  Max,
-  MaxLength,
-  Min,
-  ValidateIf,
-} from 'class-validator';
+import { IsBoolean, IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { listNameMax, type ListItemInput, type ListItemUpdate } from '@cottonil/shared';
-import { trim } from '../employees/employee.dto';
-
-export const present = ValidateIf((_, value) => value !== undefined);
+import { present, trim } from '../../../common/utils/dto.util';
+export { present };
 
 /** `POST` on a managed list (§4): both names, trimmed, required, ≤ 100 characters. */
 export class CreateListItemDto implements ListItemInput {

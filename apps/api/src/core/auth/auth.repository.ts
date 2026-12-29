@@ -1,7 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
-import { audit } from '../audit';
-const publicUser = { id: true, tenantId: true, displayName: true, permissions: true } as const;
+import { audit, type TenantActor } from '../audit';
+
+const company = { select: { id: true, nameEn: true, nameAr: true } } as const;
+const sessionUser = {
+  id: true,
+  displayName: true,
+  permissions: true,
+  isSuperAdmin: true,
+  mustChangePassword: true,
+  tenant: company,
+} as const;
 
 interface SessionData {
   accessHash: string;
@@ -15,7 +24,7 @@ export class AuthRepository {
   findUser(email: string) {
     return this.db.user.findUnique({
       where: { email },
-      select: { ...publicUser, passwordHash: true },
+      select: { ...sessionUser, isActive: true, passwordHash: true },
     });
   }
   create(actor: { tenantId: string; userId: string }, row: SessionData) {
@@ -27,8 +36,8 @@ export class AuthRepository {
   }
   findSession(accessHash: string) {
     return this.db.session.findUnique({
-      where: { accessHash, accessExpiresAt: { gt: new Date() } },
-      select: { id: true, user: { select: publicUser } },
+      where: { accessHash, accessExpiresAt: { gt: new Date() }, user: { isActive: true } },
+      select: { id: true, tenant: company, user: { select: sessionUser } },
     });
   }
   /** Renews a session silently: no audit row, or renewals would bury the real entries (§1). */
@@ -36,15 +45,53 @@ export class AuthRepository {
     return this.db.$transaction(async (tx) => {
       // Match the old hash in the write so concurrent refreshes have just one winner.
       const result = await tx.session.updateMany({
-        where: { refreshHash, refreshExpiresAt: { gt: new Date() } },
+        where: { refreshHash, refreshExpiresAt: { gt: new Date() }, user: { isActive: true } },
         data: row,
       });
       if (!result.count) return null;
-      const session = await tx.session.findUniqueOrThrow({
+      return tx.session.findUniqueOrThrow({
         where: { accessHash: row.accessHash },
-        select: { user: { select: publicUser } },
+        select: { tenant: company, user: { select: sessionUser } },
       });
-      return session.user;
+    });
+  }
+  /** Points the user's session at another company, recorded in that company's history. */
+  enterCompany(userId: string, sessionId: string, companyId: string) {
+    return this.db.$transaction(async (tx) => {
+      const found = await tx.tenant.findUnique({ where: { id: companyId }, ...company });
+      if (!found) throw new HttpException('NOT_FOUND', 404);
+      const { count } = await tx.session.updateMany({
+        where: { id: sessionId, userId },
+        data: { tenantId: companyId },
+      });
+      // Signed out in the meantime.
+      if (!count) throw new HttpException('SESSION_REQUIRED', 401);
+      await audit(tx, { tenantId: companyId, userId }, 'auth.company.entered', sessionId);
+      return found;
+    });
+  }
+  async passwordHash(userId: string) {
+    const { passwordHash } = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    return passwordHash;
+  }
+  /**
+   * Replaces the password that was checked, and ends the user's other sessions. False when it is
+   * no longer that one: a super admin reset it, or another tab changed it first.
+   */
+  changePassword(actor: TenantActor, sessionId: string, checked: string, passwordHash: string) {
+    const { userId } = actor;
+    return this.db.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, passwordHash: checked, isActive: true },
+        data: { passwordHash, mustChangePassword: false },
+      });
+      if (!count) return false;
+      await tx.session.deleteMany({ where: { userId, id: { not: sessionId } } });
+      await audit(tx, actor, 'auth.password.changed', userId);
+      return true;
     });
   }
   revoke(accessHash?: string, refreshHash?: string) {

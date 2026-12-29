@@ -4,12 +4,13 @@ import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared'
 
 // The Cairo day and the age rule live in `packages/shared`: the new-hire screen uses them too (§2).
 import { yearsBefore as cutoff } from '@cottonil/shared';
+import { literal } from '../../../common/utils/names.pure';
+export { literal };
 export { ageOn, cairoDay } from '@cottonil/shared';
 export function startState(start: Date, today: Date): StartState {
   return start > today ? 'upcoming' : 'started';
 }
 type Where = Prisma.EmployeeWhereInput;
-export const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 /**
  * The free-text employee search, ported from the school ERP's `searchWhere` (school 11c5a92b,
  * apps/api/src/common/repositories/search.ts). The database keeps `search_text` (search_fold of

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import type { Session } from '@cottonil/shared';
+import { companyHeader, type Session } from '@cottonil/shared';
 import { AuthService } from './auth.service';
 
 type Permission = Session['permissions'][number];
@@ -38,9 +38,28 @@ export function routeAccess(reflector: Reflector, context: ExecutionContext) {
   ]);
 }
 
+/**
+ * What a permitted session still may not do outside `auth/*`: anything before choosing its own
+ * password, and anything from a page that shows another company than the session's (a super admin
+ * switched in another tab), which would otherwise be done in the wrong one (§5).
+ */
+function refuseStale(request: AuthRequest, actor: Session) {
+  if (actor.mustChangePassword) throw new HttpException('PASSWORD_CHANGE_REQUIRED', 403);
+  const shown = request.headers[companyHeader.toLowerCase()];
+  if (shown !== undefined && shown !== actor.tenantId) {
+    throw new HttpException('COMPANY_CHANGED', 409);
+  }
+}
+
 export const Actor = createParamDecorator(
   (_data: unknown, context: ExecutionContext) =>
     context.switchToHttp().getRequest<AuthRequest>().actor,
+);
+
+/** The caller's own session row. */
+export const SessionId = createParamDecorator(
+  (_data: unknown, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<AuthRequest>().sessionId,
 );
 
 @Injectable()
@@ -58,6 +77,8 @@ export class SessionGuard implements CanActivate {
     if (!access || (access !== 'authenticated' && !actor.permissions.includes(access))) {
       throw new HttpException('FORBIDDEN', 403);
     }
+    // `authenticated` marks the session's own routes: who am I, change my password.
+    if (access !== 'authenticated') refuseStale(request, actor);
     request.actor = actor;
     request.sessionId = sessionId;
     return true;

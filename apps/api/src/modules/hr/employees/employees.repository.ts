@@ -69,11 +69,12 @@ export class EmployeesRepository {
       .digest('hex');
     try {
       const row = await this.db.$transaction(async (tx) => {
-        // Serialize retries for this actor and key before looking at single-use scan IDs.
-        const lock = createdBy + requestKey.toLowerCase();
+        // Serialize retries for this actor and key before looking at single-use scan IDs. A super
+        // admin's key counts in one company: a retry never answers with another one's employee.
+        const lock = tenantId + createdBy + requestKey.toLowerCase();
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
         const prior = await tx.employee.findUnique({
-          where: { createdBy_requestKey: { createdBy, requestKey } },
+          where: { tenantId_createdBy_requestKey: { tenantId, createdBy, requestKey } },
           select: { ...details, fingerprint: true },
         });
         if (prior) {

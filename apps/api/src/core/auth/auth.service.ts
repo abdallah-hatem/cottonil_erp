@@ -1,26 +1,41 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { compare, hash } from 'bcryptjs';
-import type { Session } from '@cottonil/shared';
+import { grants, type CompanyRef, type Session } from '@cottonil/shared';
 import { AuthRepository } from './auth.repository';
 import { LoginDto } from './login.dto';
+import { fitsBcrypt, hashPassword } from './password';
+import type { ChangePasswordDto } from './session.dto';
 
 export const ACCESS_MS = 15 * 60 * 1000;
 export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PURGE_MS = 60 * 60 * 1000;
-function userSession(user: {
+/** A user as sign-in and session lookups read them, with their own company. */
+interface SessionUser {
   id: string;
-  tenantId: string;
   displayName: string;
   permissions: string[];
-}): Session {
+  isSuperAdmin: boolean;
+  mustChangePassword: boolean;
+  tenant: CompanyRef;
+}
+
+/**
+ * What a session is and may do. Only a super admin works in the company the session names; anyone
+ * else is always in their own, so losing the flag brings them back at once (§5). `admin` comes from
+ * the flag alone: a stored permission of that name gives nothing.
+ */
+function userSession(user: SessionUser, chosen: CompanyRef = user.tenant): Session {
+  const company = user.isSuperAdmin ? chosen : user.tenant;
   return {
-    tenantId: user.tenantId,
+    tenantId: company.id,
+    company,
     userId: user.id,
     displayName: user.displayName,
-    permissions: user.permissions.filter(
-      (key): key is 'hr' | 'payroll' => key === 'hr' || key === 'payroll',
-    ),
+    permissions: user.isSuperAdmin
+      ? [...grants, 'admin']
+      : grants.filter((grant) => user.permissions.includes(grant)),
+    mustChangePassword: user.mustChangePassword,
   };
 }
 
@@ -76,26 +91,55 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   async login({ email, password }: LoginDto) {
     const user = await this.sessions.findUser(email);
     const valid = await compare(password, user?.passwordHash ?? (await this.dummyHash));
-    if (!user || !valid || Buffer.byteLength(password) > 72) {
+    if (!user?.isActive || !valid || !fitsBcrypt(password)) {
       throw new HttpException('INVALID_CREDENTIALS', 401);
     }
     const { tokens, row } = issue();
-    await this.sessions.create({ tenantId: user.tenantId, userId: user.id }, row);
+    await this.sessions.create({ tenantId: user.tenant.id, userId: user.id }, row);
     return { tokens, actor: userSession(user) };
   }
 
   async authenticate(token: unknown) {
     const session = await this.sessions.findSession(digest(token));
     if (!session) throw new HttpException('SESSION_REQUIRED', 401);
-    return { sessionId: session.id, actor: userSession(session.user) };
+    return { sessionId: session.id, actor: userSession(session.user, session.tenant) };
   }
 
   async refresh(token: unknown) {
     const refreshHash = digest(token);
     const { tokens, row } = issue();
-    const actor = await this.sessions.rotate(refreshHash, row);
-    if (!actor) throw new HttpException('SESSION_REQUIRED', 401);
-    return { tokens, actor: userSession(actor) };
+    const session = await this.sessions.rotate(refreshHash, row);
+    if (!session) throw new HttpException('SESSION_REQUIRED', 401);
+    return { tokens, actor: userSession(session.user, session.tenant) };
+  }
+
+  /** Moves a super admin's session to another company; the route admits nobody else. */
+  async enterCompany(actor: Session, sessionId: string, companyId: string): Promise<Session> {
+    if (companyId === actor.tenantId) return actor;
+    const company = await this.sessions.enterCompany(actor.userId, sessionId, companyId);
+    return { ...actor, tenantId: company.id, company };
+  }
+
+  /** The caller's own password. Every other session of theirs ends. */
+  async changePassword(
+    actor: Session,
+    sessionId: string,
+    { currentPassword, newPassword }: ChangePasswordDto,
+  ): Promise<Session> {
+    const current = await this.sessions.passwordHash(actor.userId);
+    // Not 401: the session is fine, and the web app would try to renew it.
+    if (!fitsBcrypt(currentPassword) || !(await compare(currentPassword, current))) {
+      throw new HttpException('CURRENT_PASSWORD_WRONG', 400);
+    }
+    if (newPassword === currentPassword) throw new HttpException('PASSWORD_SAME', 400);
+    const changed = await this.sessions.changePassword(
+      actor,
+      sessionId,
+      current,
+      await hashPassword(newPassword),
+    );
+    if (!changed) throw new HttpException('CURRENT_PASSWORD_WRONG', 400);
+    return { ...actor, mustChangePassword: false };
   }
 
   async logout(access: unknown, refresh: unknown) {

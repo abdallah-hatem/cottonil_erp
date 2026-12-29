@@ -52,10 +52,10 @@ export class RateLimitGuard extends ThrottlerGuard {
       });
     }
     const caller = await this.callerOf(context, request);
-    return (
-      caller === null ||
-      super.handleRequest({ ...props, limit: rateLimits.user, getTracker: () => caller })
-    );
+    // A signed-in route that checks a password allows as few tries as sign-in does.
+    const guessing = this.reflector.get<boolean | undefined>(accountLimitKey, context.getHandler());
+    const limit = guessing ? rateLimits.account : rateLimits.user;
+    return caller === null || super.handleRequest({ ...props, limit, getTracker: () => caller });
   }
 
   /** The account a sign-in is about; null on other routes and when no email was sent (a 400). */

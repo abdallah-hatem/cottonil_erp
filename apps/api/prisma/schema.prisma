@@ -8,13 +8,14 @@ datasource db {
 }
 
 // ── core ──
-/// A company using the ERP. Every other table carries its `tenantId`; a row only ever points at rows
-/// of its own tenant (the composite foreign keys below), and every query is scoped to the caller's.
+/// A company using the ERP (§5). Every other table carries its `tenantId`, and every query is scoped
+/// to the company the caller is working in (`tenant-rules.spec.ts` checks it). A record points at
+/// records of its own tenant (the composite foreign key below), but at a user of any: a super admin
+/// works in every company.
 model Tenant {
   id           String        @id @default(uuid()) @db.Uuid
-  name         String
-  /// Short stable handle, lower case (`cottonil`).
-  slug         String        @unique
+  nameEn       String
+  nameAr       String
   createdAt    DateTime      @default(now())
   users        User[]
   sessions     Session[]
@@ -23,41 +24,59 @@ model Tenant {
   departments  Department[]
   payItemTypes PayItemType[]
   audits       Audit[]
+
+  /// The names folded, and folded without spaces, kept by the database: unique per language and
+  /// searched on, like a department's (§4). Read-only, never written or returned by the app.
+  foldEn    String? @unique(map: "Tenant_fold_en_key") @default(dbgenerated()) @map("fold_en")
+  foldAr    String? @unique(map: "Tenant_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
 }
 
 // ── core ──
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  tenantId     String     @db.Uuid
-  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id                 String     @id @default(uuid()) @db.Uuid
+  /// The company they belong to. A super admin works in others too (`Session.tenantId`).
+  tenantId           String     @db.Uuid
+  tenant             Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   /// Unique across tenants: signing in by email finds the user and so their tenant.
-  email        String     @unique
-  passwordHash String
-  displayName  String
-  permissions  String[]
-  sessions     Session[]
-  scans        Scan[]
-  hires        Employee[]
-  events       Audit[]
+  email              String     @unique
+  passwordHash       String
+  displayName        String
+  permissions        String[]
+  /// Works in any company with every permission, and keeps the companies and users (§5).
+  isSuperAdmin       Boolean    @default(false)
+  /// Never deleted: false ends their access and keeps their name in the history (§5).
+  isActive           Boolean    @default(true)
+  /// Signed in with a temporary password; only `auth/*` answers until they choose their own (§5).
+  mustChangePassword Boolean    @default(false)
+  sessions           Session[]
+  scans              Scan[]
+  hires              Employee[]
+  events             Audit[]
 
-  @@unique([tenantId, id])
+  /// search_fold(displayName), kept by the database for the users search. Read-only.
+  foldName String? @default(dbgenerated()) @map("fold_name")
+
   @@index([tenantId])
 }
 
 // ── core ──
 model Session {
   id               String   @id @default(uuid()) @db.Uuid
+  /// The company being worked in: the user's own, or the one a super admin chose.
   tenantId         String   @db.Uuid
   tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId           String   @db.Uuid
-  user             User     @relation(fields: [tenantId, userId], references: [tenantId, id])
+  user             User     @relation(fields: [userId], references: [id])
   accessHash       String   @unique
   refreshHash      String   @unique
   accessExpiresAt  DateTime
   refreshExpiresAt DateTime
 
   @@index([refreshExpiresAt])
-  @@index([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
 }
 
 // ── hr ──
@@ -66,12 +85,13 @@ model Scan {
   tenantId  String   @db.Uuid
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId    String   @db.Uuid
-  user      User     @relation(fields: [tenantId, userId], references: [tenantId, id])
+  user      User     @relation(fields: [userId], references: [id])
   kind      String
   expiresAt DateTime
 
   @@index([expiresAt])
-  @@index([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
 }
 
 // ── hr ──
@@ -94,7 +114,7 @@ model Employee {
   jobTitle     String
   startDate    DateTime   @db.Date
   createdBy    String     @db.Uuid
-  creator      User       @relation(fields: [tenantId, createdBy], references: [tenantId, id])
+  creator      User       @relation(fields: [createdBy], references: [id])
   requestKey   String     @db.Uuid
   fingerprint  String
 
@@ -111,9 +131,9 @@ model Employee {
   codeNumber    BigInt? @default(dbgenerated()) @map("code_number")
 
   @@unique([tenantId, nationalId])
-  @@unique([createdBy, requestKey])
+  @@unique([tenantId, createdBy, requestKey])
   @@index([tenantId, departmentId])
-  @@index([tenantId, createdBy])
+  @@index([createdBy])
   @@index([tenantId, codeNumber])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
@@ -193,7 +213,7 @@ model Audit {
   tenantId  String   @db.Uuid
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId    String   @db.Uuid
-  user      User     @relation(fields: [tenantId, userId], references: [tenantId, id])
+  user      User     @relation(fields: [userId], references: [id])
   action    String
   recordId  String   @db.Uuid
   /// An edit's changed fields, `[{ field, before, after }]` (§1). Null on every other entry.
@@ -201,5 +221,5 @@ model Audit {
   createdAt DateTime @default(now())
 
   @@index([tenantId, recordId, createdAt])
-  @@index([tenantId, userId])
+  @@index([userId])
 }
