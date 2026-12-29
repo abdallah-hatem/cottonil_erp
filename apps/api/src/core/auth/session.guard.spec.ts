@@ -15,7 +15,7 @@ class Example {
   signin() {}
 }
 
-const actor = { userId: 'demo', displayName: 'Demo', permissions: ['hr'] };
+const actor = { tenantId: 'tenant', userId: 'demo', displayName: 'Demo', permissions: ['hr'] };
 
 function fixture(handler: () => void, controller: object = Example) {
   const request = { cookies: { cottonil_access: 'cookie' } } as unknown as AuthRequest;

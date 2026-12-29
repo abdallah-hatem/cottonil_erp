@@ -45,6 +45,8 @@ export interface Paginated<T> extends Required<Meta> {
 
 export type Permission = 'hr' | 'payroll';
 export interface Session {
+  /** The company the user belongs to: every record they see or write is that tenant's. */
+  tenantId: Uuid;
   userId: Uuid;
   displayName: string;
   permissions: Permission[];

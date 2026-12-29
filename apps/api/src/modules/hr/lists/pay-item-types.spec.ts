@@ -128,38 +128,43 @@ describe('§4 pay item types service', () => {
 
   test('?kind= narrows the whole list and a page', async () => {
     const { repo, service } = make();
-    await service.list({ kind: 'DEDUCTION' });
-    await service.list({});
-    await service.list({ kind: 'ADDITION', q: 'trans' });
+    await service.list('t1', { kind: 'DEDUCTION' });
+    await service.list('t1', {});
+    await service.list('t1', { kind: 'ADDITION', q: 'trans' });
     expect(repo.all.mock.calls).toEqual([
-      [false, { kind: 'DEDUCTION' }],
-      [false, {}],
+      ['t1', false, { kind: 'DEDUCTION' }],
+      ['t1', false, {}],
     ]);
-    expect(repo.page.mock.calls[0][0]).toMatchObject({ q: 'trans', where: { kind: 'ADDITION' } });
+    expect(repo.page.mock.calls[0][0]).toMatchObject({
+      tenantId: 't1',
+      q: 'trans',
+      where: { kind: 'ADDITION' },
+    });
   });
 
   test('a kind change never reaches the repository', async () => {
     const { repo, service } = make();
-    expect(() => service.change('u', 'id', { kind: 'ADDITION' })).toThrow(
+    const actor = { tenantId: 't1', userId: 'u' };
+    expect(() => service.change(actor, 'id', { kind: 'ADDITION' })).toThrow(
       'PAY_ITEM_TYPE_KIND_FIXED',
     );
-    await service.change('u', 'id', { defaultAmount: null });
-    expect(repo.update.mock.calls).toEqual([['u', 'id', { defaultAmount: null }]]);
+    await service.change(actor, 'id', { defaultAmount: null });
+    expect(repo.update.mock.calls).toEqual([[actor, 'id', { defaultAmount: null }]]);
   });
 
   test('preview lines read each type once and check both lists', async () => {
     const { repo, service } = make([...types.values()]);
-    const lines = await service.lines({
+    const lines = await service.lines('t1', {
       additions: [
         { typeId: 'transport', amount: 1 },
         { typeId: 'transport', amount: 2 },
       ],
       deductions: [{ typeId: 'lateness', amount: 3 }],
     });
-    expect(repo.byIds.mock.calls).toEqual([[['transport', 'transport', 'lateness']]]);
+    expect(repo.byIds.mock.calls).toEqual([['t1', ['transport', 'transport', 'lateness']]]);
     expect(lines.additions.map((l) => l.amount)).toEqual([1, 2]);
     await expect(
-      service.lines({ additions: [], deductions: [{ typeId: 'overtime', amount: 1 }] }),
+      service.lines('t1', { additions: [], deductions: [{ typeId: 'overtime', amount: 1 }] }),
     ).rejects.toThrow('PAY_ITEM_TYPE_WRONG_KIND');
   });
 });

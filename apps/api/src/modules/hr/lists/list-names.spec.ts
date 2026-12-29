@@ -91,24 +91,24 @@ describe('§4 reading a list: whole for choices, a page when asked', () => {
     const { repo, service } = make();
     expect(wantsPage({})).toBe(false);
     expect(wantsPage({ includeHidden: true })).toBe(false);
-    await service.read({});
-    await service.read({ includeHidden: true });
+    await service.read('t1', {});
+    await service.read('t1', { includeHidden: true });
     expect(repo.all.mock.calls).toEqual([
-      [false, {}],
-      [true, {}],
+      ['t1', false, {}],
+      ['t1', true, {}],
     ]);
     expect(repo.page).not.toHaveBeenCalled();
   });
 
   test('page, limit or q: one page with defaults page 1, limit 20', async () => {
     const { repo, service } = make();
-    await service.read({ q: 'sew' });
-    await service.read({ page: 3, includeHidden: true });
-    await service.read({ limit: 5 });
+    await service.read('t1', { q: 'sew' });
+    await service.read('t1', { page: 3, includeHidden: true });
+    await service.read('t1', { limit: 5 });
     expect(repo.page.mock.calls).toEqual([
-      [{ includeHidden: false, page: 1, limit: 20, q: 'sew', where: {} }],
-      [{ includeHidden: true, page: 3, limit: 20, q: undefined, where: {} }],
-      [{ includeHidden: false, page: 1, limit: 5, q: undefined, where: {} }],
+      [{ tenantId: 't1', includeHidden: false, page: 1, limit: 20, q: 'sew', where: {} }],
+      [{ tenantId: 't1', includeHidden: true, page: 3, limit: 20, q: undefined, where: {} }],
+      [{ tenantId: 't1', includeHidden: false, page: 1, limit: 5, q: undefined, where: {} }],
     ]);
   });
 });

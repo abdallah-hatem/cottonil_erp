@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
+import { TENANT } from './tenant';
 
 /*
  * §1 the directory's search box and filters, and the payroll lookup's order (§3). Shares its
@@ -33,7 +34,13 @@ type Rule = [field: string, condition: string, ...values: string[]];
 async function signIn(permissions: string[]) {
   const email = `${permissions.join('-')}-${tag}@cottonil.example`;
   const user = await db.user.create({
-    data: { email, passwordHash: await hash(password, 4), displayName: tag, permissions },
+    data: {
+      tenantId: TENANT,
+      email,
+      passwordHash: await hash(password, 4),
+      displayName: tag,
+      permissions,
+    },
   });
   users.push(user.id);
   const agent = request.agent(app.getHttpServer());
@@ -45,7 +52,13 @@ async function signIn(permissions: string[]) {
 }
 async function department(name: string, isActive = true) {
   const row = await db.department.create({
-    data: { nameEn: `${name} ${tag}`, nameAr: `${name} ع ${tag}`, sortOrder: 9999, isActive },
+    data: {
+      tenantId: TENANT,
+      nameEn: `${name} ${tag}`,
+      nameAr: `${name} ع ${tag}`,
+      sortOrder: 9999,
+      isActive,
+    },
     select: { id: true, nameEn: true },
   });
   departments.push(row.id);
@@ -58,6 +71,7 @@ const employee = (
 ) =>
   db.employee.create({
     data: {
+      tenantId: TENANT,
       fullName: `${fullName} ${tag}`,
       nationalId: '7' + String(randomInt(1e9)).padStart(9, '0') + String(serial++).padStart(4, '0'),
       birthDate: new Date('1990-01-01'),
