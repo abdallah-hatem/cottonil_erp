@@ -38,7 +38,10 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   page,
 }, info) => {
   await signIn(page, HR, '/en/hr/employees');
-  const person = await createEmployee(page.request, `Details Sample ${tag()}`);
+  const person = await createEmployee(page.request, `Details Sample ${tag()}`, {
+    motherName: 'Hala Mounir Sadek',
+    idExpiryDate: '2031-08-24',
+  });
   const card = await findCard(page, person);
   await expect(card).not.toContainText(person.nationalId);
   await expect(card).toContainText('•••• ' + person.nationalId.slice(-4));
@@ -60,6 +63,8 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   });
   await expect(value(page, 'Date of birth')).toHaveText(birth);
   await expect(value(page, 'Age')).toHaveText(/^\d{2}$/);
+  await expect(value(page, "Mother's name")).toHaveText('Hala Mounir Sadek');
+  await expect(value(page, 'ID expiry date')).toHaveText('24 Aug 2031');
   await expect(value(page, 'Employee code')).toHaveText(person.code);
   await expect(value(page, 'Department')).toHaveText('Sewing');
   await expect(value(page, 'Job title')).toHaveText('Machine Operator');
@@ -86,6 +91,9 @@ test('the name on a card links to the same details page', async ({ page }) => {
   await card.getByRole('link', { name: person.fullName, exact: true }).click();
   await expect(page).toHaveURL('/en/hr/employees/' + person.id);
   await expect(value(page, 'National ID')).toHaveText(person.nationalId);
+  // Not recorded for this person.
+  await expect(value(page, "Mother's name")).toHaveText('Not set');
+  await expect(value(page, 'ID expiry date')).toHaveText('Not set');
 });
 
 test('an unknown or malformed employee id shows not found with a way back', async ({ page }) => {

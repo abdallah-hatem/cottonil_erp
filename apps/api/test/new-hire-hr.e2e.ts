@@ -14,6 +14,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
+import { TENANT } from './tenant';
 
 // §2 rules for a confirmed hire. The database is shared with hr.e2e.ts: every row here is this
 // file's own, with random names, and is removed at the end.
@@ -48,7 +49,11 @@ async function refused(code: string, changes: object) {
   const nationalId = '9' + digits(13);
   const { body } = await post({ ...changes, nationalId }).expect(400);
   expect(body.error).toBe(code);
-  expect(await db.employee.findUnique({ where: { nationalId } })).toBeNull();
+  expect(
+    await db.employee.findUnique({
+      where: { tenantId_nationalId: { tenantId: TENANT, nationalId } },
+    }),
+  ).toBeNull();
 }
 
 beforeAll(async () => {
@@ -63,6 +68,7 @@ beforeAll(async () => {
   const password = randomUUID();
   const user = await db.user.create({
     data: {
+      tenantId: TENANT,
       email,
       passwordHash: await hash(password, 4),
       displayName: 'Hire rules',
@@ -72,7 +78,9 @@ beforeAll(async () => {
   userId = user.id;
   const name = 'Rules ' + randomUUID();
   departmentId = (
-    await db.department.create({ data: { nameEn: name, nameAr: name, sortOrder: 1 } })
+    await db.department.create({
+      data: { tenantId: TENANT, nameEn: name, nameAr: name, sortOrder: 1 },
+    })
   ).id;
   hr = request.agent(app.getHttpServer());
   await hr.post('/api/v1/auth/login').send({ email, password }).expect(200);
@@ -123,6 +131,26 @@ test('two wrong dates: the birth date is reported first', async () => {
 test('dates that are not ISO days stay invalid input', async () => {
   for (const birthDate of ['1998-02-30', '17/06/1998', '0000-01-01', ''])
     expect((await post({ birthDate }).expect(400)).body.error).toBe('INVALID_INPUT');
+});
+
+test('mother’s name and ID expiry are saved and shown; left out or empty means not recorded', async () => {
+  const shown = async (id: string) => (await hr.get(`${people}/${id}`).expect(200)).body.data;
+  const given = { motherName: 'هالة منير صادق', idExpiryDate: '2031-08-24' };
+  const { body } = await post({ ...given, motherName: '  هالة منير صادق ' }).expect(201);
+  expect(body.data).toMatchObject(given);
+  expect(await shown(body.data.id)).toMatchObject(given);
+  for (const changes of [{}, { motherName: ' ', idExpiryDate: '' }, { motherName: null }]) {
+    const { body: none } = await post(changes).expect(201);
+    expect(await shown(none.data.id)).toMatchObject({ motherName: null, idExpiryDate: null });
+  }
+  for (const changes of [
+    { idExpiryDate: '2031-02-30' },
+    { idExpiryDate: '24/08/2031' },
+    { idExpiryDate: '0000-01-01' },
+    { motherName: 'ه'.repeat(151) },
+    { motherName: 5 },
+  ])
+    expect((await post(changes).expect(400)).body.error).toBe('INVALID_INPUT');
 });
 
 test('ID and birth date differ: the hire is still saved', async () => {

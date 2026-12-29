@@ -6,6 +6,8 @@ export type Read = {
   fullName?: string | null;
   nationalId?: string | null;
   birthDate?: string | null;
+  motherName?: string | null;
+  idExpiryDate?: string | null;
 };
 
 /** A PNG holding `lines` of synthetic text, drawn in the page. */
@@ -45,11 +47,9 @@ export function scanRead(kind: Kind, read: Read) {
         scanId: randomUUID(),
         kind,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
-        fields: (['fullName', 'nationalId', 'birthDate'] as const).map((field) => ({
-          field,
-          value: read[field] ?? null,
-          needsReview: true,
-        })),
+        fields: (
+          ['fullName', 'nationalId', 'birthDate', 'motherName', 'idExpiryDate'] as const
+        ).map((field) => ({ field, value: read[field] ?? null, needsReview: true })),
       },
     }),
   };

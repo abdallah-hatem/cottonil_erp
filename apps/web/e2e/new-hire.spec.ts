@@ -490,7 +490,7 @@ test('Scenarios 2 & 11: Arabic phone zero-scan gating, tab switch and locale swi
   await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 });
 
-test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a front/back conflict lists every source and resolves', async ({
+test('ID card back: upload sends kind=nationalIdBack, reads its two fields, and a front/back conflict lists every source and resolves', async ({
   page,
 }, info) => {
   await signIn(page, 'en');
@@ -503,16 +503,27 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
     sent.push(kind);
     if (kind === 'nationalIdBack') {
       backReads += 1;
-      await route.fulfill(scanRead(kind, { nationalId: backReads === 1 ? frontId : backId }));
+      await route.fulfill(
+        scanRead(kind, {
+          nationalId: backReads === 1 ? frontId : backId,
+          idExpiryDate: '2031-08-24',
+        }),
+      );
       return;
     }
     const nationalId = kind === 'birthCertificate' ? certId : frontId;
     await route.fulfill(
-      scanRead(kind, { fullName: 'Laila Samir Fahmy', nationalId, birthDate: '1998-06-17' }),
+      scanRead(kind, {
+        fullName: 'Laila Samir Fahmy',
+        nationalId,
+        birthDate: '1998-06-17',
+        motherName: kind === 'birthCertificate' ? 'Hala Mounir Sadek' : null,
+      }),
     );
   });
   await routeScanDeletes(page);
-  let hired: { scanIds: string[]; nationalId: string } | undefined;
+  let hired:
+    { scanIds: string[]; nationalId: string; motherName: string; idExpiryDate: string } | undefined;
   await page.route('**/api/v1/hr/employees', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
     hired = route.request().postDataJSON();
@@ -533,13 +544,15 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   await expect(page.getByLabel('National ID (14 digits)')).toHaveValue(frontId);
   await expect(frontTab).toContainText('Scanned · 3/3 fields');
 
-  // Back matching the front: the ID is matched, the back reads its one field.
+  // Back matching the front: the ID is matched, the back reads its two fields.
   await backTab.click();
   await expect(backTab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Upload ID card · back' })).toBeVisible();
   await upload(page, 'back.png');
-  await expect(backTab).toContainText('Scanned · 1/1 field');
+  await expect(backTab).toContainText('Scanned · 2/2 fields');
   await expect(page.getByText('Sources agree')).toHaveCount(1);
+  await expect(page.locator('#nh-idExpiryDate')).toHaveValue('2031-08-24');
+  await expect(page.locator('#nh-idExpiryDate-read')).toBeVisible();
   expect(sent).toEqual(['nationalId', 'nationalIdBack']);
 
   // A new back image reads another ID: one conflict naming both sides.
@@ -564,6 +577,10 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   ).toBeVisible();
   await expect(page.getByText('1 conflict to resolve')).toBeVisible();
 
+  // Optional: the certificate's reading, corrected by HR.
+  await expect(page.getByLabel("Mother's name")).toHaveValue('Hala Mounir Sadek');
+  await page.getByLabel("Mother's name").fill('Hala Mounir Sadek Ali');
+
   await chooseDepartment(page, 'Quality');
   await page.getByLabel('Job title').fill('Inspector');
   await page.getByLabel('Start date').fill('2027-01-04');
@@ -581,6 +598,10 @@ test('ID card back: upload sends kind=nationalIdBack, reads 1/1 field, and a fro
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible();
   expect(hired?.nationalId).toBe(backId);
+  expect(hired).toMatchObject({
+    motherName: 'Hala Mounir Sadek Ali',
+    idExpiryDate: '2031-08-24',
+  });
   expect(hired?.scanIds).toHaveLength(3);
 });
 
@@ -613,7 +634,7 @@ test('ID card back 422: the scan error shows on the back tab and the hire is ent
   await expect(page.locator('main .bannerOk[role="status"]')).toContainText(/EMP-\d+/);
 });
 
-test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/back conflict resolves from the back', async ({
+test('Arabic phone: ID card back 422 then retry reads the number only, and a front/back conflict resolves from the back', async ({
   page,
 }, info) => {
   await signIn(page, 'ar');
@@ -654,7 +675,7 @@ test('Arabic phone: ID card back 422 then retry reads 1/1 field, and a front/bac
   // Retry reads the same ID as the front; a new image reads another one.
   await docsTab.click();
   await page.getByRole('button', { name: 'إعادة المحاولة', exact: true }).click();
-  await expect(backTab).toContainText('تم المسح · 1/1 حقل');
+  await expect(backTab).toContainText('تم المسح · 1/2 حقول');
   await upload(page, 'back-2.png');
   await expect(backTab).toContainText('تم المسح · تعارض');
 

@@ -45,12 +45,14 @@ export interface Paginated<T> extends Required<Meta> {
 
 export type Permission = 'hr' | 'payroll';
 export interface Session {
+  /** The company the user belongs to: every record they see or write is that tenant's. */
+  tenantId: Uuid;
   userId: Uuid;
   displayName: string;
   permissions: Permission[];
 }
 export interface Suggestion {
-  field: 'fullName' | 'nationalId' | 'birthDate';
+  field: IdentityField;
   value: string | null;
   needsReview: boolean;
 }
@@ -100,6 +102,10 @@ export interface Employee extends EmployeeSummary {
   code: string;
   nationalId: string;
   birthDate: IsoDate;
+  /** From the birth certificate; null when not recorded (§2). */
+  motherName: string | null;
+  /** The ID card's expiry date, from its back; null when not recorded (§2). */
+  idExpiryDate: IsoDate | null;
 }
 export interface Hire extends Omit<Employee, 'id' | 'code' | 'department'> {
   /** A shown department (§4); a hidden or unknown one is refused. */
@@ -171,6 +177,7 @@ export * from './money';
 export * from './new-hire';
 export * from './search';
 import type { StartState } from './employee-search';
+import type { IdentityField } from './new-hire';
 
 export interface EmployeeCard extends EmployeeSummary {
   code: string;

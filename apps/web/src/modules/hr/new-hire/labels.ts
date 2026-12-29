@@ -13,7 +13,7 @@ import {
 import { useText } from '@/shared/locale';
 
 export type ScanErrorKind =
-  'tooLarge' | 'unsupported' | 'unreadable' | 'busy' | 'network' | 'expired';
+  'tooLarge' | 'unsupported' | 'unreadable' | 'busy' | 'network' | 'expired' | 'pdf';
 
 /** What is wrong with one part of the form: the form's own checks, or the API's refusal. */
 export type FieldProblem = HireProblem | 'DUPLICATE_ID' | 'DEPARTMENT_GONE';
@@ -33,16 +33,16 @@ export function useNewHireLabels() {
   // What each document gives, shown before an upload.
   const docHints: Record<DocumentKind, string> = {
     nationalId: t(
-      'Photo of the card front: name, national ID and date of birth.',
-      'صورة وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد.',
+      'Card front: name, national ID and date of birth. A PDF with both sides fills the back too.',
+      'وجه البطاقة: الاسم والرقم القومي وتاريخ الميلاد. ملف PDF يضم الوجهين يملأ الظهر أيضاً.',
     ),
     nationalIdBack: t(
-      'Photo of the card back: the national ID only.',
-      'صورة ظهر البطاقة: الرقم القومي فقط.',
+      'Card back: national ID and expiry date.',
+      'ظهر البطاقة: الرقم القومي وتاريخ الانتهاء.',
     ),
     birthCertificate: t(
-      "Birth certificate: the child's name, national ID and date of birth.",
-      'شهادة الميلاد: اسم المولود ورقمه القومي وتاريخ ميلاده.',
+      "Birth certificate: the child's name, national ID and date of birth, and the mother's name.",
+      'شهادة الميلاد: اسم المولود ورقمه القومي وتاريخ ميلاده واسم الأم.',
     ),
   };
 
@@ -50,6 +50,8 @@ export function useNewHireLabels() {
     fullName: t('Full name', 'الاسم الكامل'),
     nationalId: t('National ID (14 digits)', 'الرقم القومي (14 رقم)'),
     birthDate: t('Date of birth', 'تاريخ الميلاد'),
+    motherName: t("Mother's name", 'اسم الأم'),
+    idExpiryDate: t('ID expiry date', 'تاريخ انتهاء البطاقة'),
     department: t('Department', 'القسم'),
     jobTitle: t('Job title', 'المسمى الوظيفي'),
     startDate: t('Start date', 'تاريخ التعيين'),
@@ -59,13 +61,18 @@ export function useNewHireLabels() {
     switch (kind) {
       case 'tooLarge':
         return t(
-          'Image exceeds the 8 MiB limit. Choose a smaller JPEG or PNG, or enter fields manually.',
-          'حجم الصورة يتجاوز 8 ميجابايت. اختر صورة أصغر أو أدخل البيانات يدوياً.',
+          'The file exceeds the 8 MiB limit. Choose a smaller one, or enter fields manually.',
+          'حجم الملف يتجاوز 8 ميجابايت. اختر ملفاً أصغر أو أدخل البيانات يدوياً.',
         );
       case 'unsupported':
         return t(
-          'Unsupported file format. Upload a JPEG or PNG image, or enter fields manually.',
-          'صيغة الملف غير مدعومة. ارفع صورة JPEG أو PNG أو أدخل البيانات يدوياً.',
+          'Unsupported file format. Upload a JPEG, PNG or PDF, or enter fields manually.',
+          'صيغة الملف غير مدعومة. ارفع ملف JPEG أو PNG أو PDF أو أدخل البيانات يدوياً.',
+        );
+      case 'pdf':
+        return t(
+          'Could not open this PDF. It may be damaged, blank or locked with a password. Try another file or a photo, or enter fields manually.',
+          'تعذر فتح ملف PDF. قد يكون تالفاً أو فارغاً أو محمياً بكلمة مرور. جرّب ملفاً آخر أو صورة، أو أدخل البيانات يدوياً.',
         );
       case 'unreadable':
         return t(
@@ -94,6 +101,8 @@ export function useNewHireLabels() {
     fullName: t('Enter the full name.', 'أدخل الاسم الكامل.'),
     nationalId: t('Enter the national ID.', 'أدخل الرقم القومي.'),
     birthDate: t('Enter the date of birth.', 'أدخل تاريخ الميلاد.'),
+    motherName: t("Enter the mother's name.", 'أدخل اسم الأم.'),
+    idExpiryDate: t('Enter the ID expiry date.', 'أدخل تاريخ انتهاء البطاقة.'),
     departmentId: t('Choose a department.', 'اختر القسم.'),
     jobTitle: t('Enter the job title.', 'أدخل المسمى الوظيفي.'),
     startDate: t('Enter the start date.', 'أدخل تاريخ التعيين.'),

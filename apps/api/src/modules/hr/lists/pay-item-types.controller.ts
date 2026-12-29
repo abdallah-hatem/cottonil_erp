@@ -15,13 +15,13 @@ import { PayItemTypesService } from './pay-item-types.service';
 export class PayItemTypesController {
   constructor(private readonly types: PayItemTypesService) {}
 
-  @Get() async read(@Query() query: PayItemTypesQuery) {
-    const result = await this.types.list(query);
+  @Get() async read(@Actor() actor: Session, @Query() query: PayItemTypesQuery) {
+    const result = await this.types.list(actor.tenantId, query);
     return Array.isArray(result) ? result : ResponseUtil.paginated(result);
   }
 
   @Post() create(@Actor() actor: Session, @Body() input: CreatePayItemTypeDto) {
-    return this.types.create(actor.userId, input);
+    return this.types.create(actor, input);
   }
 
   @Patch(':id') update(
@@ -29,6 +29,6 @@ export class PayItemTypesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: UpdatePayItemTypeDto,
   ) {
-    return this.types.change(actor.userId, id, input);
+    return this.types.change(actor, id, input);
   }
 }

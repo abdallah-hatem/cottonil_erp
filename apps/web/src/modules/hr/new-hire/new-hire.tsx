@@ -16,6 +16,7 @@ import {
   hireJobTitleMax,
   hireNameMax,
   hirePayloadSignature,
+  isIdentityField,
   isoDay,
   latestStart,
   nextIdempotencyKey,
@@ -43,6 +44,7 @@ import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
+import { isPdf, pdfDocuments, UnusablePdf } from './pdf-documents';
 import { useNewHireLabels, type FieldProblem, type ScanErrorKind } from './labels';
 
 type Slots = Record<DocumentKind, SlotState>;
@@ -52,11 +54,24 @@ const fieldIds: Record<HireFormField, string> = {
   fullName: 'nh-fullName',
   nationalId: 'nh-nationalId',
   birthDate: 'nh-birthDate',
+  motherName: 'nh-motherName',
+  idExpiryDate: 'nh-idExpiryDate',
   departmentId: 'nh-department',
   jobTitle: 'nh-jobTitle',
   startDate: 'nh-startDate',
   confirmed: 'nh-confirm',
 };
+
+/** An ID card's documents, in the order a PDF holds them. */
+const cardSides: readonly DocumentKind[] = ['nationalId', 'nationalIdBack'];
+/** The limit the API sets for a photo. */
+const maxPdfBytes = 8 * 1024 * 1024;
+
+/** How reading one picture ended. */
+type Reading = Pick<SlotState, 'scan' | 'error'> & { status: 'ready' | 'error' };
+
+const hasNumber = ({ scan }: Reading) =>
+  !!scan?.fields.some((f) => f.field === 'nationalId' && f.value);
 
 /** The API's refusals that belong to one field. */
 const refusals: Record<string, { field: keyof HireDraft; code: FieldProblem }> = {
@@ -154,6 +169,7 @@ export function NewHire() {
   // Scans finish on their own time: each one builds on the refs, never on a stale render.
   const slotsRef = useRef(slots);
   const formRef = useRef(form);
+  const leftRef = useRef(false);
 
   function commitForm(next: HireForm) {
     formRef.current = next;
@@ -181,7 +197,9 @@ export function NewHire() {
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
+    leftRef.current = false;
     return () => {
+      leftRef.current = true;
       for (const kind of documentKinds) {
         const url = urls[kind];
         if (url) URL.revokeObjectURL(url);
@@ -229,7 +247,8 @@ export function NewHire() {
     }
   }
 
-  async function runScan(kind: DocumentKind, file: File, keepPreview: boolean) {
+  /** Shows `file` in its place as being read. */
+  function startReading(kind: DocumentKind, file: File, keepPreview: boolean): SlotState {
     setSubmitError('');
     const prior = slotsRef.current[kind];
     let previewUrl = previewUrlsRef.current[kind];
@@ -238,35 +257,112 @@ export function NewHire() {
       previewUrl = URL.createObjectURL(file);
       previewUrlsRef.current[kind] = previewUrl;
     }
-
     const reading: SlotState = { file, previewUrl, status: 'uploading', scan: null, error: null };
     commitSlot(kind, reading);
-    // Another image took this document's place while this one was being read.
-    const superseded = () => slotsRef.current[kind] !== reading;
-
     if (prior.status !== 'expired') void discardScan(prior.scan?.scanId);
+    return reading;
+  }
 
+  async function read(kind: DocumentKind, file: File): Promise<Reading> {
     const body = new FormData();
     body.append('kind', kind);
     body.append('image', file);
-
     try {
       const { data: scan } = await api<ScanResult>('hr/scans', body);
-      if (superseded()) return void discardScan(scan.scanId);
-      commitSlot(kind, { ...reading, status: 'ready', scan });
+      return { status: 'ready', scan, error: null };
     } catch (err) {
-      if (!superseded())
-        commitSlot(kind, { ...reading, status: 'error', error: mapScanError(err) });
+      return { status: 'error', scan: null, error: mapScanError(err) };
     }
   }
 
+  /** Puts what was read in its place, unless another file took it or HR left meanwhile. */
+  function finishReading(kind: DocumentKind, reading: SlotState, result: Reading) {
+    if (leftRef.current || slotsRef.current[kind] !== reading)
+      return void discardScan(result.scan?.scanId);
+    commitSlot(kind, { ...reading, ...result });
+  }
+
+  async function runScan(kind: DocumentKind, file: File, keepPreview: boolean) {
+    const reading = startReading(kind, file, keepPreview);
+    finishReading(kind, reading, await read(kind, file));
+  }
+
+  /** A PDF becomes pictures here, then each is scanned like a photo (§2, 2026-12-28). */
+  async function openPdf(kind: DocumentKind, file: File) {
+    setSubmitError('');
+    const prior = slotsRef.current[kind];
+    revokePreview(kind);
+    const opening: SlotState = { ...emptySlot, status: 'uploading' };
+    commitSlot(kind, opening);
+    if (prior.status !== 'expired') void discardScan(prior.scan?.scanId);
+    // HR left the page or chose another file while this one was opening.
+    const superseded = () => leftRef.current || slotsRef.current[kind] !== opening;
+
+    if (file.size > maxPdfBytes)
+      return commitSlot(kind, { ...emptySlot, status: 'error', error: 'tooLarge' });
+    const side = cardSides.indexOf(kind);
+    let pictures: File[];
+    try {
+      pictures = await pdfDocuments(file, side >= 0);
+    } catch (err) {
+      if (superseded()) return;
+      const failed: SlotState = { ...emptySlot, status: 'error' };
+      // Kept for Retry only when the file is not at fault.
+      if (err instanceof UnusablePdf) commitSlot(kind, { ...failed, error: 'pdf' });
+      else commitSlot(kind, { ...failed, file, error: 'network' });
+      return;
+    }
+    if (superseded()) return;
+    if (pictures.length === 1) return void runScan(kind, pictures[0], false);
+    const other = slotsRef.current[cardSides[1 - side]];
+    if (other.file || other.scan || other.status === 'uploading')
+      return void runScan(kind, pictures[side], false);
+    await scanBothSides(pictures);
+  }
+
+  /**
+   * The front comes first in a PDF. When no number is read that way, the sides are tried the other
+   * way round, and that is kept only if it reads one: a name read the first time is never lost.
+   */
+  async function scanBothSides([first, second]: File[]) {
+    const front = startReading('nationalId', first, false);
+    const back = startReading('nationalIdBack', second, false);
+    const inOrder = await Promise.all([read('nationalId', first), read('nationalIdBack', second)]);
+    const stillHere = () =>
+      !leftRef.current &&
+      slotsRef.current.nationalId === front &&
+      slotsRef.current.nationalIdBack === back;
+    const wrongWay =
+      !hasNumber(inOrder[0]) &&
+      (inOrder[0].status === 'ready' || inOrder[0].error === 'unreadable') &&
+      inOrder[1].error === 'unreadable';
+    if (wrongWay && stillHere()) {
+      const swapped = await Promise.all([
+        read('nationalId', second),
+        read('nationalIdBack', first),
+      ]);
+      if (stillHere() && swapped.some(hasNumber)) {
+        void discardScan(inOrder[0].scan?.scanId);
+        finishReading('nationalId', startReading('nationalId', second, false), swapped[0]);
+        finishReading('nationalIdBack', startReading('nationalIdBack', first, false), swapped[1]);
+        return;
+      }
+      swapped.forEach(({ scan }) => void discardScan(scan?.scanId));
+    }
+    finishReading('nationalId', front, inOrder[0]);
+    finishReading('nationalIdBack', back, inOrder[1]);
+  }
+
   function handleUpload(kind: DocumentKind, file: File) {
-    void runScan(kind, file, false);
+    if (isPdf(file)) void openPdf(kind, file);
+    else void runScan(kind, file, false);
   }
 
   function handleRetry(kind: DocumentKind) {
     const file = slots[kind].file;
-    if (file) void runScan(kind, file, true);
+    if (!file) return;
+    if (isPdf(file)) void openPdf(kind, file);
+    else void runScan(kind, file, true);
   }
 
   function handleRemove(kind: DocumentKind) {
@@ -289,6 +385,7 @@ export function NewHire() {
   }
 
   async function handleCancel() {
+    leftRef.current = true;
     await Promise.allSettled(liveScanIds(slotsRef.current).map((id) => discardScan(id)));
     revokeAllPreviews();
     router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
@@ -325,6 +422,8 @@ export function NewHire() {
       fullName: values.fullName.trim(),
       nationalId: normalizeDigits(values.nationalId.trim()),
       birthDate: values.birthDate.trim(),
+      motherName: values.motherName.trim() || null,
+      idExpiryDate: values.idExpiryDate.trim() || null,
       departmentId: values.departmentId,
       jobTitle: values.jobTitle.trim(),
       startDate: values.startDate.trim(),
@@ -410,7 +509,7 @@ export function NewHire() {
       const inId = otherBirthDateInId(values.nationalId, values.birthDate);
       if (inId) notes.push({ kind: 'warning', text: idBirthDate(inId) });
     }
-    if (field === 'fullName' || field === 'nationalId' || field === 'birthDate') {
+    if (isIdentityField(field)) {
       const kinds = readFrom(form, field, scans);
       if (kinds.length) notes.push({ kind: 'read', text: readFromDocs(kinds) });
       const other = readOtherwise(form, field, scans);
@@ -456,7 +555,7 @@ export function NewHire() {
   function renderConflictBox(field: IdentityField) {
     const conflict = reconciled.conflicts[field];
     if (!conflict) return null;
-    const ltr = field !== 'fullName';
+    const ltr = field !== 'fullName' && field !== 'motherName';
 
     return (
       <div className="nhConflictBox" role="status" data-resolved={conflict.resolved || undefined}>
@@ -493,6 +592,8 @@ export function NewHire() {
     fullName: noted('fullName'),
     nationalId: noted('nationalId'),
     birthDate: noted('birthDate'),
+    motherName: noted('motherName'),
+    idExpiryDate: noted('idExpiryDate'),
     departmentId: noted('departmentId'),
     jobTitle: noted('jobTitle'),
     startDate: noted('startDate'),
@@ -664,6 +765,40 @@ export function NewHire() {
               />
               {notes.birthDate.lines}
               {renderConflictBox('birthDate')}
+            </div>
+
+            {/* One document each can read these, so they never conflict. */}
+            <div className="nhField">
+              <label htmlFor="nh-motherName">
+                <span>{fields.motherName}</span>
+              </label>
+              <input
+                id="nh-motherName"
+                name="motherName"
+                maxLength={hireNameMax}
+                placeholder={t('Fatma Mahmoud Ali', 'فاطمة محمود علي')}
+                aria-invalid={notes.motherName.invalid || undefined}
+                aria-describedby={notes.motherName.describedBy}
+                value={values.motherName}
+                onChange={(e) => updateField('motherName', e.target.value)}
+              />
+              {notes.motherName.lines}
+            </div>
+
+            <div className="nhField">
+              <label htmlFor="nh-idExpiryDate">
+                <span>{fields.idExpiryDate}</span>
+              </label>
+              <DatePicker
+                id="nh-idExpiryDate"
+                name="idExpiryDate"
+                placeholder="2030-06-14"
+                ariaInvalid={notes.idExpiryDate.invalid}
+                ariaDescribedBy={notes.idExpiryDate.describedBy}
+                value={values.idExpiryDate}
+                onChange={(next) => updateField('idExpiryDate', next)}
+              />
+              {notes.idExpiryDate.lines}
             </div>
           </div>
 
