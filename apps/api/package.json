@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
+    "dev": "tsc --watch --preserveWatchOutput & APP_ORIGIN=${APP_ORIGIN:-http://127.0.0.1:3000} node --env-file-if-exists=.env --watch dist/src/main.js",
     "typecheck": "tsc --noEmit --incremental false",
     "start": "node --env-file-if-exists=.env dist/src/main.js",
     "test": "node test/test-policy.cjs && jest --runInBand",
