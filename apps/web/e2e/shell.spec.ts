@@ -18,6 +18,19 @@ const words = {
     departments: 'Departments',
     preview: 'Pay preview',
     types: 'Additions & deductions',
+    /** HR's attendance, penalty and incentive pages, between Departments and Payroll. */
+    hrRecords: [
+      'Employee levels',
+      'Attendance',
+      'Penalties',
+      'Penalty rules',
+      'Incentives',
+      'Incentive rules',
+      'Attendance rules',
+    ],
+    runs: 'Monthly payroll',
+    /** Accounting, which the HR demo user also has. */
+    accounting: ['Payroll review', 'Tax & insurance'],
     previewHeading: 'Net pay preview',
     signOut: 'Sign out',
     missing: 'Page not found',
@@ -31,6 +44,17 @@ const words = {
     departments: 'الأقسام',
     preview: 'معاينة الراتب',
     types: 'الإضافات والخصومات',
+    hrRecords: [
+      'مستويات الموظفين',
+      'الحضور والانصراف',
+      'الجزاءات',
+      'لائحة الجزاءات',
+      'الحوافز',
+      'لائحة الحوافز',
+      'قواعد الحضور والخصم',
+    ],
+    runs: 'مسير الرواتب الشهري',
+    accounting: ['مراجعة الرواتب', 'الضرائب والتأمينات'],
     previewHeading: 'معاينة صافي الراتب',
     signOut: 'خروج',
     missing: 'الصفحة غير موجودة',
@@ -137,8 +161,11 @@ for (const lang of ['en', 'ar'] as const) {
     await expect(menu.getByRole('link')).toHaveText([
       w.employees,
       w.departments,
+      ...w.hrRecords,
       w.preview,
+      w.runs,
       w.types,
+      ...w.accounting,
     ]);
     await expect(menu.getByRole('link', { name: w.employees })).toHaveAttribute(
       'aria-current',
@@ -177,7 +204,11 @@ test('payroll-only drawer lists no HR links', async ({ page }) => {
   await openAs(page, PAYROLL_ONLY, '/en/payroll/preview');
   await openMenu(page, 'en');
   const menu = drawer(page, 'en');
-  await expect(menu.getByRole('link')).toHaveText(['Pay preview', 'Additions & deductions']);
+  await expect(menu.getByRole('link')).toHaveText([
+    'Pay preview',
+    'Monthly payroll',
+    'Additions & deductions',
+  ]);
   await expect(menu).not.toContainText('Human resources');
 });
 
@@ -291,6 +322,17 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
           status: 'started',
           createdBy: 'HR Demo',
           createdAt: null,
+          pay: {
+            basicSalary: null,
+            allowances: 0,
+            insuranceStatus: 'NOT_INSURED',
+            insuranceNumber: null,
+            insuredWage: null,
+            insuranceStartDate: null,
+            levelId: null,
+            fingerprintId: null,
+          },
+          level: null,
         };
     broken = false;
     return route.fulfill({ json: { success: true, statusCode: 200, data } });

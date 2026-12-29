@@ -101,6 +101,11 @@ export const areas: readonly Area[] = [
     label: { en: 'Payroll', ar: 'الرواتب' },
     pages: [
       {
+        path: '/payroll/preview',
+        icon: 'money',
+        label: { en: 'Pay preview', ar: 'معاينة الراتب' },
+      },
+      {
         path: '/payroll/runs',
         icon: 'calculator',
         label: { en: 'Monthly payroll', ar: 'مسير الرواتب الشهري' },
@@ -112,11 +117,6 @@ export const areas: readonly Area[] = [
             record: true,
           },
         ],
-      },
-      {
-        path: '/payroll/preview',
-        icon: 'money',
-        label: { en: 'Pay preview', ar: 'معاينة الراتب' },
       },
       {
         path: '/payroll/item-types',
