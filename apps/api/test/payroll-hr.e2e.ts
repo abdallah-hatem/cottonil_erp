@@ -5,6 +5,10 @@ import { hash } from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
+import { machineServer } from '../src/machine-server';
+import { AttendanceService } from '../src/modules/hr';
+import { cairoDay, isoDay } from '@cottonil/shared';
+import type { Server } from 'node:http';
 import { DatabaseService } from '../src/database/database.service';
 
 /*
@@ -18,10 +22,11 @@ const route = '/api/v1';
 const month = '2025-03';
 const levelMonth = '2025-04';
 const punchMonth = '2025-05';
-const months = [month, levelMonth, punchMonth];
 const tag = Array.from({ length: 10 }, () => String.fromCharCode(97 + randomInt(26))).join('');
 const password = randomUUID();
 let app: INestApplication, db: DatabaseService;
+/** The fingerprint machines' own port. */
+let machines: Server;
 let hr: ReturnType<typeof request.agent>, payroll: typeof hr, accounting: typeof hr;
 const users: string[] = [];
 const employees: string[] = [];
@@ -95,6 +100,7 @@ beforeAll(async () => {
     throw Error('Use pnpm test:e2e');
   app = setup(await NestFactory.create(AppModule, { logger: false }));
   await app.init();
+  machines = machineServer(app);
   db = app.get(DatabaseService);
   company = (
     await db.tenant.create({
@@ -465,15 +471,13 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
       fingerprintId: '00' + pin,
     })
     .expect(200);
-  const unknown = await request(app.getHttpServer()).get(`/iclock/cdata?SN=${serial}`).expect(404);
+  const unknown = await request(machines).get(`/iclock/cdata?SN=${serial}`).expect(404);
   expect(unknown.text).toBe('UNKNOWN DEVICE');
   await hr
     .post(route + '/hr/attendance-devices')
     .send({ serialNumber: serial, name: 'Gate 1' })
     .expect(201);
-  const options = await request(app.getHttpServer())
-    .get(`/iclock/cdata?SN=${serial}&options=all`)
-    .expect(200);
+  const options = await request(machines).get(`/iclock/cdata?SN=${serial}&options=all`).expect(200);
   expect(options.text).toContain(`GET OPTION FROM: ${serial}`);
   // May 2025: the 4th is a Sunday. 20 minutes late; 45 minutes late and 30 early; on time.
   const lines = [
@@ -482,7 +486,7 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
     `${pin}\t2025-05-05 08:45:00\t0\t1\t0\t0`,
     `${pin}\t2025-05-05 15:30:00\t1\t1\t0\t0`,
   ].join('\n');
-  const pushed = await request(app.getHttpServer())
+  const pushed = await request(machines)
     .post(`/iclock/cdata?SN=${serial}&table=ATTLOG&Stamp=1`)
     .set('Content-Type', 'text/plain')
     .send(lines)
@@ -575,6 +579,148 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
     overtimeDays: 0.25,
     overtimeAmount: 5000,
   });
+});
+
+test('the machines’ port serves /iclock alone, and the API’s port refuses it', async () => {
+  const path = `/iclock/cdata?SN=ZK${tag.toUpperCase()}`;
+  await request(machines).get(path).expect(200);
+  for (const hidden of [path, path.replace('/iclock', '/ICLOCK'), '/iclock/getrequest?SN=1'])
+    expect((await request(app.getHttpServer()).get(hidden).expect(404)).body.error).toBe(
+      'NOT_FOUND',
+    );
+  await request(app.getHttpServer()).post(path).send('x').expect(404);
+  for (const other of [route + '/auth/session', '/', '/iclock', '/iclockx/cdata'])
+    expect((await request(machines).get(other).expect(404)).text).toBe('NOT FOUND');
+  await request(machines)
+    .post(route + '/auth/login')
+    .send({})
+    .expect(404);
+});
+
+test('a month is approved only once over, with attendance for everyone and no missing punch', async () => {
+  const closing = '2025-07';
+  const [mona] = employees as [string];
+  const current = isoDay(cairoDay()).slice(0, 7);
+  await payroll.post(`${route}/payroll/runs/${current}/calculate`).expect(200);
+  const refused = async (m: string, code: string) => {
+    const res = await payroll.post(`${route}/payroll/runs/${m}/approve`).expect(409);
+    expect(res.body.error).toBe(code);
+    // Refused: still a draft, and HR's month still open.
+    expect((await payroll.get(`${route}/payroll/runs/${m}`).expect(200)).body.data.status).toBe(
+      'DRAFT',
+    );
+    expect(await db.monthLock.count({ where: { tenantId: company, month: m } })).toBe(0);
+  };
+  await refused(current, 'MONTH_NOT_OVER');
+
+  await payroll.post(`${route}/payroll/runs/${closing}/calculate`).expect(200);
+  await refused(closing, 'ATTENDANCE_MISSING');
+  await hr.post(`${route}/hr/attendance/${closing}/fill`).send({ workDays: 27 }).expect(200);
+  const record = { ...attendance, absentDates: [], paidLeaveDates: [], lateEntries: [] };
+  await hr
+    .put(`${route}/hr/attendance/${mona}/${closing}`)
+    .send({ ...record, missingPunchDays: [7] })
+    .expect(200);
+  await refused(closing, 'MISSING_PUNCHES');
+  await hr.put(`${route}/hr/attendance/${mona}/${closing}`).send(record).expect(200);
+  await payroll.post(`${route}/payroll/runs/${closing}/approve`).expect(200);
+});
+
+test('two approvals at once: one wins, and the month stays locked', async () => {
+  const busy = '2025-06';
+  const [mona] = employees as [string];
+  await hr.post(`${route}/hr/attendance/${busy}/fill`).send({ workDays: 26 }).expect(200);
+  await payroll.post(`${route}/payroll/runs/${busy}/calculate`).expect(200);
+  // Slow enough that both are inside the approval together.
+  const service = app.get(AttendanceService);
+  const read = service.forMonth.bind(service);
+  const slow = jest.spyOn(service, 'forMonth').mockImplementation(async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return read(...args);
+  });
+  try {
+    const approve = () => payroll.post(`${route}/payroll/runs/${busy}/approve`);
+    const answers = await Promise.all([approve(), approve()]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+    expect(answers.find((a) => a.status === 409)!.body.error).toBe('RUN_NOT_DRAFT');
+  } finally {
+    slow.mockRestore();
+  }
+  const run = await payroll.get(`${route}/payroll/runs/${busy}`).expect(200);
+  expect(run.body.data.status).toBe('APPROVED');
+  const locked = await hr
+    .put(`${route}/hr/attendance/${mona}/${busy}`)
+    .send(attendance)
+    .expect(409);
+  expect(locked.body.error).toBe('MONTH_LOCKED');
+});
+
+test('someone who left is paid to the last working day, then is off attendance and payroll', async () => {
+  const nour = await employee('Nour Leaver');
+  await hr
+    .put(`${route}/hr/employees/${nour}/pay`)
+    .send({
+      basicSalary: 600000,
+      allowances: 0,
+      insuranceStatus: 'NOT_INSURED',
+      insuranceNumber: null,
+      insuredWage: null,
+      insuranceStartDate: null,
+    })
+    .expect(200);
+  const end = (endDate: unknown, agent = hr) =>
+    agent.put(`${route}/hr/employees/${nour}/end-date`).send({ endDate });
+  expect((await end('2024-12-31').expect(400)).body.error).toBe('END_BEFORE_START');
+  await end('2025-02-30').expect(400);
+  await end('2025-08-10', payroll).expect(403);
+  // The database refuses it past the API too.
+  await expect(
+    db.employee.update({ where: { id: nour }, data: { endDate: new Date('2024-12-31') } }),
+  ).rejects.toThrow();
+  expect((await end('2025-08-10').expect(200)).body.data).toEqual({
+    endDate: '2025-08-10',
+    status: 'left',
+  });
+  const profile = await hr.get(`${route}/hr/employees/${nour}`).expect(200);
+  expect(profile.body.data).toMatchObject({ endDate: '2025-08-10', status: 'left' });
+
+  const line = async (m: string) =>
+    (await payroll.post(`${route}/payroll/runs/${m}/calculate`).expect(200)).body.data.lines.find(
+      (l: { employee: { id: string } }) => l.employee.id === nour,
+    );
+  const onSheet = async (m: string) =>
+    (
+      await hr
+        .get(`${route}/hr/attendance?month=${m}&q=${encodeURIComponent('Nour Leaver ' + tag)}`)
+        .expect(200)
+    ).body.data.length;
+  // August: 21 days after the 10th at 6,000 ÷ 30.
+  expect(await line('2025-08')).toMatchObject({ daysAfterEnd: 21, afterEndAmount: 420000 });
+  expect(await onSheet('2025-08')).toBe(1);
+  expect(await line('2025-09')).toBeUndefined();
+  expect(await onSheet('2025-09')).toBe(0);
+  await hr.post(`${route}/hr/attendance/2025-09/fill`).send({ workDays: 26 }).expect(200);
+  expect(await db.attendanceMonth.count({ where: { employeeId: nour, month: '2025-09' } })).toBe(0);
+
+  // The directory finds them as gone, not as started.
+  const search = async (status: string) =>
+    (
+      await hr
+        .post(route + '/hr/employees/search')
+        .send({
+          q: 'Nour Leaver ' + tag,
+          match: 'all',
+          rules: [{ field: 'status', condition: 'equals', values: [status] }],
+          page: 1,
+          limit: 12,
+        })
+        .expect(200)
+    ).body.data.map((e: { status: string }) => e.status);
+  expect(await search('left')).toEqual(['left']);
+  expect(await search('started')).toEqual([]);
+  // They stay after all.
+  await end(null).expect(200);
+  expect(await line('2025-09')).toMatchObject({ daysAfterEnd: 0 });
 });
 
 test('another company sees none of it, and its own month stays open', async () => {

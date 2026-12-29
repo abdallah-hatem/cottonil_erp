@@ -316,6 +316,7 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
           department: { id: randomUUID(), nameEn: 'Sewing', nameAr: 'الخياطة' },
           jobTitle: 'Operator',
           startDate: '2025-01-01',
+          endDate: null,
           birthDate: '1996-02-03',
           nationalId: '00000000001234',
           age: 30,

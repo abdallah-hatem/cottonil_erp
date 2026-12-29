@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   DAY_MINUTES,
   LATENESS_BANDS_MAX,
+  DOUBLE_TAP_MAX,
   OVERTIME_BANDS_MAX,
   payRulesIssues,
   type LatenessBand,
@@ -333,6 +334,21 @@ export function PayRulesFields({
             />
           </Field>
         </div>
+        <Field
+          label={t('Double tap, minutes', 'تكرار البصمة، بالدقائق')}
+          htmlFor="r-double-tap"
+          hint={t(
+            'Punches this many minutes apart or less count as one.',
+            'تُحتسب البصمات التي لا يزيد الفارق بينها عن ذلك بصمة واحدة.',
+          )}
+        >
+          <NumberInput
+            id="r-double-tap"
+            value={rules.doubleTapMinutes}
+            max={DOUBLE_TAP_MAX}
+            onChange={(n) => set({ doubleTapMinutes: n as number })}
+          />
+        </Field>
         <fieldset className="prWeekdays">
           <legend>{t('Working days', 'أيام العمل')}</legend>
           {[6, 0, 1, 2, 3, 4, 5].map((d) => (
@@ -428,6 +444,7 @@ export function payRulesReady(rules: PayRules): boolean {
   const required = [
     rules.dayDivisor,
     rules.absenceDayRate,
+    rules.doubleTapMinutes,
     rules.lateness.graceMinutes,
     ...rules.lateness.bands.flatMap((b) => [b.from, b.days]),
     ...rules.earlyLeave.bands.flatMap((b) => [b.from, b.days]),

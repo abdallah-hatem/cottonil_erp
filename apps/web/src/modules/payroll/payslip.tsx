@@ -50,6 +50,7 @@ export function Payslip({ month, employeeId }: { month: string; employeeId: stri
   // What attendance and penalties took off the month's salary before the gross.
   const attendanceDeductions =
     l.beforeStartAmount +
+    l.afterEndAmount +
     l.absenceAmount +
     l.unpaidLeaveAmount +
     l.latenessAmount +
@@ -61,6 +62,14 @@ export function Payslip({ month, employeeId }: { month: string; employeeId: stri
           [
             `${t('Before the start date', 'قبل تاريخ الالتحاق')} · ${daysText(l.daysBeforeStart, ar)}`,
             l.beforeStartAmount,
+          ] as [string, number],
+        ]
+      : []),
+    ...(l.afterEndAmount
+      ? [
+          [
+            `${t('After the last working day', 'بعد آخر يوم عمل')} · ${daysText(l.daysAfterEnd, ar)}`,
+            l.afterEndAmount,
           ] as [string, number],
         ]
       : []),

@@ -25,6 +25,9 @@ import {
   type PayRules,
   type Penalty,
   type TaxRules,
+  cleanPayRules,
+  distinctPunches,
+  normalizePayRules,
 } from '@cottonil/shared';
 import { buildRun, lastDayOf, runTotals, type RosterEmployee } from './run';
 
@@ -239,6 +242,7 @@ describe('fingerprint punches', () => {
       shift: DEFAULT_PAY_RULES.shift,
       firstDay: 1,
       lastDay: 5,
+      doubleTapMinutes: 5,
       punches: new Map([
         [1, [8 * 60 + 20, 18 * 60]], // 20 minutes late, an hour past the end
         [2, [8 * 60 + 10]], // one punch: missing punch, 10 minutes late
@@ -270,6 +274,7 @@ describe('fingerprint punches', () => {
         shift: DEFAULT_PAY_RULES.shift,
         firstDay: 16,
         lastDay: 30,
+        doubleTapMinutes: 5,
         punches: new Map(),
         leaveDates: [],
       }),
@@ -277,6 +282,57 @@ describe('fingerprint punches', () => {
       workDays: 13,
       absentDates: [16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 28, 29, 30],
     });
+  });
+  it('schedules someone who leaves mid-month up to that day', () => {
+    expect(
+      attendanceFromPunches({
+        year: 2026,
+        month: 11,
+        shift: DEFAULT_PAY_RULES.shift,
+        firstDay: 1,
+        endDay: 4,
+        lastDay: 30,
+        doubleTapMinutes: 5,
+        punches: new Map(),
+        leaveDates: [],
+      }),
+    ).toMatchObject({ workDays: 4, absentDates: [1, 2, 3, 4] });
+  });
+  it('counts a double tap as one punch: a missing punch, not a day of early leave', () => {
+    const at = (h: number, m: number) => h * 60 + m;
+    const month = (doubleTapMinutes: number) =>
+      attendanceFromPunches({
+        year: 2026,
+        month: 11,
+        shift: DEFAULT_PAY_RULES.shift,
+        firstDay: 1,
+        lastDay: 5,
+        doubleTapMinutes,
+        punches: new Map([
+          [1, [at(8, 0), at(8, 0)]], // the same minute
+          [2, [at(8, 5), at(8, 0)]], // just inside the window, in any order
+          [3, [at(8, 0), at(8, 6)]], // just outside it
+          [4, [at(8, 0), at(8, 4), at(8, 8)]], // each tap close to the one before
+          [5, [at(8, 0), at(8, 1), at(16, 58), at(17, 2)]], // in and out, both doubled
+        ]),
+        leaveDates: [],
+      });
+    expect(month(5)).toMatchObject({
+      missingPunchDays: [1, 2, 4],
+      earlyEntries: [{ day: 3, minutes: 534 }],
+      overtimeEntries: [{ day: 5, minutes: 2 }],
+      absentDates: [],
+    });
+    // The window is a rule: at 0 only the same minute is one punch.
+    expect(month(0).missingPunchDays).toEqual([1]);
+    expect(distinctPunches([], 5)).toBe(0);
+  });
+  it('keeps the double-tap window among the rules, with a default for rules saved before it', () => {
+    const { doubleTapMinutes: _d, ...before } = pay;
+    expect(normalizePayRules(before).doubleTapMinutes).toBe(5);
+    expect(cleanPayRules({ ...pay, doubleTapMinutes: 10 }).doubleTapMinutes).toBe(10);
+    for (const doubleTapMinutes of [-1, 2.5, 61])
+      expect(payRulesIssues({ ...pay, doubleTapMinutes })).toEqual(['doubleTapMinutes']);
   });
 });
 
@@ -312,6 +368,8 @@ describe('perfect attendance, by half month', () => {
     expect(perfectHalves({ ...full, missingPunchDays: [7] }, pay)).toEqual([false, true]);
     // Not scheduled in the first half.
     expect(perfectHalves(full, pay, 20)).toEqual([false, true]);
+    // Left before the second half.
+    expect(perfectHalves(full, pay, 1, 15)).toEqual([true, false]);
     expect(perfectHalves(null, pay)).toEqual([false, false]);
   });
 });
@@ -426,6 +484,7 @@ describe('a run', () => {
     fullName: `Employee ${id}`,
     jobTitle: 'Operator',
     startDate: '2025-01-01',
+    endDate: null,
     levelId: null,
     fingerprintId: null,
     department: { id: 'd', nameEn: 'Sewing', nameAr: 'الخياطة' },
@@ -567,6 +626,37 @@ describe('a run', () => {
     const [line] = run(new Map(), [joiner]);
     // 15 days before the 16th: half of the basic 9,000; the 3,000 of allowances are paid in full.
     expect(line).toMatchObject({ daysBeforeStart: 15, beforeStartAmount: 450_000, gross: 750_000 });
+  });
+  it('pays a mid-month leaver to the last working day, with the whole month’s insurance', () => {
+    const leaver = { ...employee('7', 900_000, true), endDate: '2026-11-20', allowances: 300_000 };
+    const [line] = run(new Map([['7', full]]), [leaver]);
+    // 10 days after the 20th at 300.00; insurance 11% of 9,000 in full.
+    expect(line).toMatchObject({
+      daysAfterEnd: 10,
+      afterEndAmount: 300_000,
+      employeeInsurance: 99_000,
+    });
+    expect(runTotals([line!]).deductions).toBe(300_000);
+    // Leaving on the month's last day, or later, takes nothing.
+    for (const endDate of ['2026-11-30', '2026-12-05'])
+      expect(run(new Map(), [{ ...leaver, endDate }])[0]!.afterEndAmount).toBe(0);
+    // Joined and left in one month: never more than the basic salary off.
+    const [brief] = run(new Map(), [{ ...leaver, startDate: '2026-11-30', endDate: '2026-11-30' }]);
+    expect(brief).toMatchObject({ daysBeforeStart: 29, daysAfterEnd: 0 });
+  });
+  it('takes insurance from the month its period begins in, that month in full', () => {
+    const insured = (insuranceStartDate: string) =>
+      run(new Map([['8', full]]), [{ ...employee('8', 900_000, true), insuranceStartDate }])[0]!;
+    for (const date of ['2025-01-01', '2026-11-01', '2026-11-30'])
+      expect(insured(date)).toMatchObject({
+        employeeInsurance: 99_000,
+        employerInsurance: 168_750,
+      });
+    expect(insured('2026-12-01')).toMatchObject({
+      insuredWage: 0,
+      employeeInsurance: 0,
+      employerInsurance: 0,
+    });
   });
   it('applies the employee level’s own attendance rules and incentive values', () => {
     const book = {

@@ -14,6 +14,16 @@ export function monthRange(month: Month): { gte: Date; lte: Date } {
   return { gte: new Date(Date.UTC(y, m - 1, 1)), lte: new Date(Date.UTC(y, m, 0)) };
 }
 
+/** Employees who work in a month: started by its last day, and not gone before its first. */
+export function employedIn(month: Month): Prisma.EmployeeWhereInput {
+  const { gte, lte } = monthRange(month);
+  // Under AND, so a search's own OR beside it is kept.
+  return {
+    startDate: { lte },
+    AND: [{ OR: [{ endDate: null }, { endDate: { gte } }] }],
+  };
+}
+
 export const decimal = (value: Prisma.Decimal | number | null | undefined): number | null =>
   value === null || value === undefined ? null : Number(value.toString());
 

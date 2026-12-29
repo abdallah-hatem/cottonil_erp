@@ -79,5 +79,6 @@ export class PayRulesDto implements PayRules {
   @IsObject() @ValidateNested() @Type(() => LatenessDto) lateness: LatenessDto;
   @IsObject() @ValidateNested() @Type(() => EarlyLeaveDto) earlyLeave: EarlyLeaveDto;
   @IsObject() @ValidateNested() @Type(() => ShiftDto) shift: ShiftDto;
+  @IsInt() doubleTapMinutes: number;
   @IsIn(repetitionWindows) repetitionWindow: RepetitionWindow;
 }

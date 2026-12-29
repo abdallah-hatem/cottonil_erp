@@ -62,8 +62,14 @@ const toLine = (row: LineRow): PayrollLine => ({
   allowances: Number(row.allowances),
   insuranceStatus: row.insuranceStatus,
   insuranceNumber: row.insuranceNumber,
-  // Lines stored before the start-date proration existed had none.
-  ...({ daysBeforeStart: 0, beforeStartAmount: 0, ...(row.amounts as object) } as LineAmounts),
+  // Lines stored before the start-date and last-day proration existed had none.
+  ...({
+    daysBeforeStart: 0,
+    beforeStartAmount: 0,
+    daysAfterEnd: 0,
+    afterEndAmount: 0,
+    ...(row.amounts as object),
+  } as LineAmounts),
   details: row.details as unknown as PayrollLine['details'],
 });
 
@@ -116,6 +122,14 @@ const toHeader = (row: HeaderRow): RunHeader => ({
     levels: (row.levelRules as unknown as PayrollRun['rules']['levels']) ?? [],
   },
 });
+
+/** What a run is stored with. */
+export interface Calculation {
+  lines: LineDraft[];
+  skipped: SkippedEmployee[];
+  totals: PayrollTotals;
+  rules: PayrollRun['rules'];
+}
 
 /** Payroll's runs, lines and one-off adjustments. */
 @Injectable()
@@ -195,98 +209,130 @@ export class PayrollRepository {
     return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
   }
 
+  /** Holds the company's run of `month` until the transaction ends: its writes go one at a time. */
+  private async holdRun(tx: Tx, tenantId: string, month: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${runKey(tenantId, month)},0))`;
+  }
+
+  /** Stores a calculation as a DRAFT: creates the run or replaces a draft's lines. */
+  async saveCalculation(actor: TenantActor, month: string, calc: Calculation): Promise<void> {
+    await this.db.$transaction(
+      async (tx) => {
+        await this.holdRun(tx, actor.tenantId, month);
+        await this.store(tx, actor, month, calc, false);
+      },
+      { timeout: 60_000 },
+    );
+  }
+
   /**
-   * Stores a calculation: creates the run or replaces a DRAFT's lines. `status` is what it must
-   * be now (DRAFT, or APPROVED when `approve` is set); 409 `RUN_NOT_DRAFT` otherwise.
+   * Approves a draft in one transaction: holds the run, locks HR's month (`lock`), works the month
+   * out (`calculate`) and stores it as APPROVED. The lock and the status commit together or not at
+   * all, so a refused or overlapping approval never touches another one's lock. `calculate` reads
+   * what is committed, on other connections: HR's writes to the month wait for `lock`, and the
+   * run's own (a calculation, a one-off line) for the held run. 404 for no run; 409
+   * `RUN_NOT_DRAFT` once approved.
    */
-  async saveCalculation(
+  async approve(
     actor: TenantActor,
     month: string,
-    calc: {
-      lines: LineDraft[];
-      skipped: SkippedEmployee[];
-      totals: PayrollTotals;
-      rules: PayrollRun['rules'];
-    },
-    approve: boolean,
-    alsoInTx?: (tx: Tx) => Promise<void>,
+    lock: (tx: Tx) => Promise<void>,
+    calculate: () => Promise<Calculation>,
   ): Promise<void> {
     const { tenantId } = actor;
     await this.db.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${runKey(tenantId, month)},0))`;
-        const existing = await tx.payrollRun.findUnique({
-          where: { tenantId_month: { tenantId, month } },
-          select: { id: true, status: true },
-        });
-        if (existing && existing.status !== 'DRAFT') throw new HttpException('RUN_NOT_DRAFT', 409);
-        const now = new Date();
-        const fields = {
-          calculatedAt: now,
-          calculatedBy: actor.userId,
-          payRules: json(calc.rules.pay),
-          levelRules: json(calc.rules.levels ?? []),
-          taxRules: json(calc.rules.tax),
-          skipped: json(calc.skipped),
-          totals: json(calc.totals),
-          ...(approve && { status: 'APPROVED' as const, approvedAt: now }),
-        };
-        const run = existing
-          ? await tx.payrollRun.update({
-              where: { id: existing.id, tenantId },
-              data: { ...fields, tenantId },
-              select: { id: true },
-            })
-          : await tx.payrollRun.create({
-              data: { ...fields, month, tenantId },
-              select: { id: true },
-            });
-        await tx.payrollLine.deleteMany({ where: { tenantId, runId: run.id } });
-        await tx.payrollLine.createMany({
-          data: calc.lines.map((l) => {
-            const {
-              employee,
-              basicSalary,
-              allowances,
-              insuranceStatus,
-              insuranceNumber,
-              details,
-              ...amounts
-            } = l;
-            return {
-              tenantId,
-              runId: run.id,
-              employeeId: employee.id,
-              code: employee.code,
-              fullName: employee.fullName,
-              departmentId: employee.department.id,
-              departmentNameEn: employee.department.nameEn,
-              departmentNameAr: employee.department.nameAr,
-              jobTitle: employee.jobTitle,
-              levelId: employee.level?.id ?? null,
-              levelNameEn: employee.level?.nameEn ?? null,
-              levelNameAr: employee.level?.nameAr ?? null,
-              basicSalary: BigInt(basicSalary),
-              allowances: BigInt(allowances),
-              insuranceStatus,
-              insuranceNumber,
-              gross: BigInt(amounts.gross),
-              employeeInsurance: BigInt(amounts.employeeInsurance),
-              employerInsurance: BigInt(amounts.employerInsurance),
-              incomeTax: BigInt(amounts.incomeTax),
-              martyrFund: BigInt(amounts.martyrFund),
-              otherDeductions: BigInt(amounts.otherDeductions),
-              net: BigInt(amounts.net),
-              amounts: json(amounts),
-              details: json(details),
-            };
-          }),
-        });
-        if (alsoInTx) await alsoInTx(tx);
-        await audit(tx, actor, approve ? 'payroll.run.approved' : 'payroll.run.calculated', run.id);
+        await this.holdRun(tx, tenantId, month);
+        const run = await this.header(tenantId, month, tx);
+        if (!run) throw new HttpException('NOT_FOUND', 404);
+        if (run.status !== 'DRAFT') throw new HttpException('RUN_NOT_DRAFT', 409);
+        await lock(tx);
+        await this.store(tx, actor, month, await calculate(), true);
       },
       { timeout: 60_000 },
     );
+  }
+
+  /**
+   * Writes a calculation to the held run, as a DRAFT or (`approve`) APPROVED. 409 `RUN_NOT_DRAFT`
+   * unless the run is new or a draft.
+   */
+  private async store(
+    tx: Tx,
+    actor: TenantActor,
+    month: string,
+    calc: Calculation,
+    approve: boolean,
+  ): Promise<void> {
+    const { tenantId } = actor;
+    const existing = await tx.payrollRun.findUnique({
+      where: { tenantId_month: { tenantId, month } },
+      select: { id: true, status: true },
+    });
+    if (existing && existing.status !== 'DRAFT') throw new HttpException('RUN_NOT_DRAFT', 409);
+    const now = new Date();
+    const fields = {
+      calculatedAt: now,
+      calculatedBy: actor.userId,
+      payRules: json(calc.rules.pay),
+      levelRules: json(calc.rules.levels ?? []),
+      taxRules: json(calc.rules.tax),
+      skipped: json(calc.skipped),
+      totals: json(calc.totals),
+      ...(approve && { status: 'APPROVED' as const, approvedAt: now }),
+    };
+    const run = existing
+      ? await tx.payrollRun.update({
+          where: { id: existing.id, tenantId },
+          data: { ...fields, tenantId },
+          select: { id: true },
+        })
+      : await tx.payrollRun.create({
+          data: { ...fields, month, tenantId },
+          select: { id: true },
+        });
+    await tx.payrollLine.deleteMany({ where: { tenantId, runId: run.id } });
+    await tx.payrollLine.createMany({
+      data: calc.lines.map((l) => {
+        const {
+          employee,
+          basicSalary,
+          allowances,
+          insuranceStatus,
+          insuranceNumber,
+          details,
+          ...amounts
+        } = l;
+        return {
+          tenantId,
+          runId: run.id,
+          employeeId: employee.id,
+          code: employee.code,
+          fullName: employee.fullName,
+          departmentId: employee.department.id,
+          departmentNameEn: employee.department.nameEn,
+          departmentNameAr: employee.department.nameAr,
+          jobTitle: employee.jobTitle,
+          levelId: employee.level?.id ?? null,
+          levelNameEn: employee.level?.nameEn ?? null,
+          levelNameAr: employee.level?.nameAr ?? null,
+          basicSalary: BigInt(basicSalary),
+          allowances: BigInt(allowances),
+          insuranceStatus,
+          insuranceNumber,
+          gross: BigInt(amounts.gross),
+          employeeInsurance: BigInt(amounts.employeeInsurance),
+          employerInsurance: BigInt(amounts.employerInsurance),
+          incomeTax: BigInt(amounts.incomeTax),
+          martyrFund: BigInt(amounts.martyrFund),
+          otherDeductions: BigInt(amounts.otherDeductions),
+          net: BigInt(amounts.net),
+          amounts: json(amounts),
+          details: json(details),
+        };
+      }),
+    });
+    await audit(tx, actor, approve ? 'payroll.run.approved' : 'payroll.run.calculated', run.id);
   }
 
   /**
@@ -302,7 +348,7 @@ export class PayrollRepository {
   ): Promise<void> {
     const { tenantId } = actor;
     await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${runKey(tenantId, month)},0))`;
+      await this.holdRun(tx, tenantId, month);
       const run = await this.header(tenantId, month, tx);
       if (!run) throw new HttpException('NOT_FOUND', 404);
       if (run.status !== from) throw new HttpException('RUN_STATUS', 409);
@@ -312,11 +358,6 @@ export class PayrollRepository {
     });
   }
 
-  /** Runs `work` in a transaction (a month lock taken before an approval's calculation). */
-  inTransaction(work: (tx: Tx) => Promise<void>) {
-    return this.db.$transaction(work);
-  }
-
   async addAdjustment(
     actor: TenantActor,
     month: string,
@@ -324,6 +365,7 @@ export class PayrollRepository {
   ): Promise<string> {
     const { tenantId } = actor;
     return this.db.$transaction(async (tx) => {
+      await this.holdRun(tx, tenantId, month);
       const run = await tx.payrollRun.findUnique({
         where: { tenantId_month: { tenantId, month } },
         select: { id: true, status: true },
@@ -352,6 +394,7 @@ export class PayrollRepository {
   async removeAdjustment(actor: TenantActor, month: string, id: string): Promise<void> {
     const { tenantId } = actor;
     await this.db.$transaction(async (tx) => {
+      await this.holdRun(tx, tenantId, month);
       const found = await tx.payrollAdjustment.findUnique({
         where: { id, tenantId },
         select: { run: { select: { month: true, status: true } } },

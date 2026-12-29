@@ -27,7 +27,9 @@ export function conditions(field: EmployeeField): readonly Condition[] {
   if (field === 'status' || field === 'departmentId') return ['equals', 'notEquals'];
   return text;
 }
-export type StartState = 'started' | 'upcoming';
+/** Not started yet, employed, or gone: past their last working day. */
+export type StartState = 'started' | 'upcoming' | 'left';
+export const startStates: readonly StartState[] = ['started', 'upcoming', 'left'];
 export interface EmployeeRule {
   field: EmployeeField;
   condition: Condition;
@@ -62,7 +64,7 @@ export function validRule({ field, condition, values }: EmployeeRule) {
       if (!v || v.length > 150 || v.includes('\0')) return false;
       if (field === 'age') return /^\d{1,3}$/.test(v);
       if (field === 'nationalId') return /^\d{1,14}$/.test(v);
-      if (field === 'status') return v === 'started' || v === 'upcoming';
+      if (field === 'status') return startStates.some((state) => state === v);
       if (field === 'departmentId') return uuid.test(v);
       // Only marks or zero-width characters: nothing to compare, and "contains" would match everyone.
       if (folded(field)) return searchKey(v) !== '';

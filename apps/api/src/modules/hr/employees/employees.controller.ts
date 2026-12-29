@@ -18,7 +18,7 @@ import { Actor, RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import { EmployeesService } from './employees.service';
-import { EmployeePayDto } from './pay.dto';
+import { EmployeePayDto, EndDateDto } from './pay.dto';
 import { LookupQuery } from '../payroll/lookup.dto';
 @RequirePermission('hr')
 @Controller('hr/employees')
@@ -53,6 +53,14 @@ export class EmployeesController {
     @Body() input: EmployeePayDto,
   ) {
     return this.employees.changePay(actor, id, input);
+  }
+  /** The last working day: payroll and attendance leave them out from the next month. */
+  @Put(':id/end-date') endDate(
+    @Actor() actor: Session,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: EndDateDto,
+  ) {
+    return this.employees.setEndDate(actor, id, input.endDate);
   }
   @Get(':id') profile(@Actor() actor: Session, @Param('id', ParseUUIDPipe) id: string) {
     return this.employees.profile(actor.tenantId, id);

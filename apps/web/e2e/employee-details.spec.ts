@@ -148,3 +148,33 @@ test('Arabic phone: details page reads right to left and fits 320 px', async ({ 
   await back.click();
   await expect(page).toHaveURL('/ar/hr/employees');
 });
+
+test('HR records the last working day, which cannot be before the hire date, and clears it', async ({
+  page,
+}, info) => {
+  await signIn(page, HR, '/en/hr/employees');
+  const person = await createEmployee(page.request, `Leaver Sample ${tag()}`);
+  await page.goto('/en/hr/employees/' + person.id);
+  const open = page.getByRole('button', { name: 'Last working day' });
+  const field = page.locator('#end-date');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await open.click();
+  await field.fill('2024-12-31');
+  await expect(page.getByText('cannot be before the hire date')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await field.fill('2026-01-15');
+  await page.screenshot({ path: info.outputPath('last-working-day.jpg') });
+  await save.click();
+  await expect(field).toBeHidden();
+  await expect(page.locator('.edHead .status')).toHaveText('Left');
+  await expect(value(page, 'Last working day')).toHaveText('15 Jan 2026');
+  await page.screenshot({ path: info.outputPath('left.jpg'), fullPage: true });
+
+  await page.reload();
+  await expect(value(page, 'Last working day')).toHaveText('15 Jan 2026');
+  await open.click();
+  await field.fill('');
+  await save.click();
+  await expect(page.locator('.edHead .status')).toHaveText('Started');
+  await expect(value(page, 'Last working day')).toHaveCount(0);
+});

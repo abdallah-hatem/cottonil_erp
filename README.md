@@ -41,14 +41,16 @@ The menu has three areas, each behind its own permission. Every pay rule below w
 
 **Attendance from the ZK fingerprint machines** (HR):
 
-- **Machines push punches** over ADMS (the machine's Cloud Server setting) to `/iclock/cdata` on the API's port, outside `/api/v1`. Only machines registered by serial number under Attendance → Fingerprint machines are accepted. The protocol carries no password, so keep that port on the factory network, and start the API with `HOST=0.0.0.0` so the machines can reach it.
+- **Machines push punches** over ADMS (the machine's Cloud Server setting) to `/iclock/cdata`, on a port of its own (see [Fingerprint machine port](#fingerprint-machine-port)). Only machines registered by serial number under Attendance → Fingerprint machines are accepted.
 - **USB fallback:** a machine without push is read by importing the attendance log it saves to a USB stick (`*_attlog.dat`). A punch already stored is skipped.
 - **Linking employees:** each employee's user number on the machines is their Fingerprint ID, on the Pay & insurance card.
-- **Build from fingerprints** reads each working day against the employee's level shift (company default 08:00–17:00, Saturday to Thursday). No punch: an absence, unless HR dated leave on that day. One punch: a missing punch for HR to check and mark fixed, with lateness counted from that punch. Two or more: late arrival (shift start to first punch), early leave (last punch to shift end) and overtime (shift end to last punch). Rest days are not counted. Absence and leave (paid or unpaid) are always dated, whole days, whether built or entered by hand. HR records leave and may correct any day.
+- **Build from fingerprints** reads each working day against the employee's level shift (company default 08:00–17:00, Saturday to Thursday). No punch: an absence, unless HR dated leave on that day. One punch: a missing punch for HR to check and mark fixed, with lateness counted from that punch. Two or more: late arrival (shift start to first punch), early leave (last punch to shift end) and overtime (shift end to last punch). Rest days are not counted. Punches a few minutes apart are a double tap and count as one: the window is a setting of the attendance rules (5 minutes until HR changes it). Absence and leave (paid or unpaid) are always dated, whole days, whether built or entered by hand. HR records leave and may correct any day.
 
 **How a month is worked out** (Payroll, `/payroll/runs`):
 
-- **A day's value** is basic salary ÷ 30, allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days and a mid-month joiner's days before the start date.
+- **A day's value** is basic salary ÷ 30, allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days, a mid-month joiner's days before the start date and a leaver's days after the last working day.
+- **Employees who leave:** HR records the last working day on the employee's Job card. They are paid to that day, with the month's insurance taken in full, and are off attendance and payroll from the next month.
+- **Insurance period:** insurance is taken from the month the insurance period starts in (usually its first day), that month in full, and not before.
 - **Lateness:** a daily grace, then from–to minute bands, each costing days; priced per day and added up.
 - **Early leave:** its own from–to minute bands, with no grace.
 - **Overtime:** whether the level is paid overtime, a minimum, and from–to hour bands, each paying days; per day, added up.
@@ -57,13 +59,24 @@ The menu has three areas, each behind its own permission. Every pay rule below w
 - **Gross** = salary + allowances − the attendance and penalty deductions (never below zero) + overtime + incentives + one-off additions.
 - **Tax comes last**, on gross − the employee's insurance − one-off deductions − the martyrs' fund, through the monthly scale after the monthly exemption. Social insurance (11% employee, 18.75% company, insured wage 2,700–16,700 EGP a month) and the martyrs' fund (0.05%) are defaults for the accountant to check on Tax & insurance.
 - **Net** = gross − insurance − fund − one-off deductions − tax, never below zero (flagged).
-- **Approval** is refused while penalties or incentives of the month are pending. Approving locks HR's records of that month and hands it to accounting.
+- **Approval** is refused until the month is over (Cairo), while its penalties or incentives are pending, and while anyone on the run has no attendance recorded or an unfixed missing punch. Approving locks HR's records of that month and hands it to accounting.
 
 **Accounting** (`accounting`): Payroll review (`/accounting/payroll`) reviews each approved month's insurance and tax by employee, then returns it to payroll with a reason (which unlocks it) or marks it paid. No journal entries are made. Tax & insurance (`/accounting/tax-rules`) holds the monthly scale and rates.
 
 **Demo data**: after `pnpm run setup` (or `pnpm seed`), run `pnpm --filter api run seed:demo`. It adds 500 synthetic employees across the departments and levels, with pay, social insurance (each insured one with a unique number, a few without a salary) and a Fingerprint ID. It registers two demo machines and generates punches for October and November 2026, with the attendance built from them. It records penalties and incentives only from the rules HR has added. Then open Monthly payroll and calculate either month. Rerunning it adds nothing.
 
 A run keeps the rules it was calculated with and a snapshot of every employee's line, so later edits never change an approved month. Each employee's payslip is at `/payroll/runs/YYYY-MM/:employeeId`.
+
+### Fingerprint machine port
+
+The ZK protocol has no password: anyone who can reach `/iclock` and knows a registered serial number can send punches. So the API never serves it on its own port, which stays on 127.0.0.1. A second port serves `/iclock` and nothing else, and is closed unless set in `apps/api/.env`:
+
+```sh
+ICLOCK_PORT=4202
+ICLOCK_HOST=192.168.1.10 # this server's address on the factory network; 127.0.0.1 when unset
+```
+
+**Block this port from the internet.** Use the factory network's address rather than `0.0.0.0`, allow the port in the server's firewall only from the machines' addresses, and never forward it on the router or publish it through a reverse proxy or tunnel. On each machine, set the Cloud Server address and port to these two values.
 
 ## Verification
 

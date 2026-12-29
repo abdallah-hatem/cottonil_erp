@@ -151,6 +151,11 @@ export interface PayRules {
    * the working weekdays (0 Sunday … 6 Saturday).
    */
   shift: { start: string; end: string; weekdays: number[] };
+  /**
+   * Fingerprint punches at most this many minutes apart are one punch (a double tap); 0 merges only
+   * punches in the same minute.
+   */
+  doubleTapMinutes: number;
   /** How far back an earlier penalty for the same violation counts as a repeat. */
   repetitionWindow: RepetitionWindow;
 }
@@ -190,6 +195,8 @@ export const DEFAULT_PAY_RULES: PayRules = {
   earlyLeave: { bands: [] },
   // Confirmed by the owner (2026-12-30): 08:00–17:00, Saturday to Thursday, Friday off.
   shift: { start: '08:00', end: '17:00', weekdays: [6, 0, 1, 2, 3, 4] },
+  // A starting value HR may change; making it a setting was the owner's choice (2026-12-29).
+  doubleTapMinutes: 5,
   repetitionWindow: 'CALENDAR_YEAR',
 };
 
@@ -213,6 +220,8 @@ export const DEFAULT_TAX_RULES: TaxRules = {
 
 export const TAX_BRACKETS_MAX = 10;
 export const LATENESS_BANDS_MAX = 10;
+/** The widest double-tap window: an hour. */
+export const DOUBLE_TAP_MAX = 60;
 /** Minutes in a day: the most one late day may carry. */
 export const DAY_MINUTES = 1440;
 
@@ -265,6 +274,7 @@ export function cleanPayRules(rules: PayRules): PayRules {
       end: rules.shift.end,
       weekdays: [...new Set(rules.shift.weekdays)].sort(),
     },
+    doubleTapMinutes: rules.doubleTapMinutes,
     repetitionWindow: rules.repetitionWindow,
   };
 }
@@ -364,6 +374,7 @@ export function payRulesIssues(rules: PayRules): string[] {
     !shift.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
   )
     issues.push('shift.weekdays');
+  if (!int(rules.doubleTapMinutes, 0, DOUBLE_TAP_MAX)) issues.push('doubleTapMinutes');
   if (!repetitionWindows.includes(rules.repetitionWindow)) issues.push('repetitionWindow');
   return issues;
 }
@@ -576,7 +587,7 @@ export function latenessDays(
 
 /** What one employee's fingerprint punches say about a month. */
 export interface PunchedMonth {
-  /** Scheduled working days from the employee's first day. */
+  /** Scheduled working days from the employee's first day to their last. */
   workDays: number;
   /** Working days up to the cut-off with no punch and no leave dated on them. */
   absentDates: number[];
@@ -588,8 +599,18 @@ export interface PunchedMonth {
 }
 
 /**
+ * How many times someone punched: `times` (minutes after midnight) with each run of punches at most
+ * `doubleTapMinutes` after the one before it counted once.
+ */
+export function distinctPunches(times: readonly number[], doubleTapMinutes: number): number {
+  const sorted = [...times].sort((a, b) => a - b);
+  return sorted.filter((time, i) => i === 0 || time - sorted[i - 1]! > doubleTapMinutes).length;
+}
+
+/**
  * A month from fingerprint punches, against the shift (confirmed by the owner, 2026-12-30). Each
- * working day (a shift weekday, from the employee's first day, up to `lastDay`):
+ * working day (a shift weekday, from the employee's first day, up to `lastDay`), with a double tap
+ * counted as one punch (`distinctPunches`):
  * - no punch → listed in `noPunchDays`; an absence unless HR dated leave on it (`leaveDates`);
  * - one punch → listed in `missingPunchDays` for HR, and late arrival counted from it if after
  *   the start;
@@ -604,13 +625,20 @@ export function attendanceFromPunches(input: {
   shift: PayRules['shift'];
   /** The first day the employee is scheduled (1 unless they started this month). */
   firstDay: number;
+  /** The last day the employee is scheduled, when they leave this month (none: the month's end). */
+  endDay?: number;
   /** The last day absences count for (yesterday in the current month, else the month's last day). */
   lastDay: number;
   punches: ReadonlyMap<number, readonly number[]>;
+  /** Punches at most this many minutes apart are one. */
+  doubleTapMinutes: number;
   /** The days HR dated leave on (paid or unpaid). */
   leaveDates: readonly number[];
 }): PunchedMonth {
-  const days = new Date(Date.UTC(input.year, input.month, 0)).getUTCDate();
+  const days = Math.min(
+    new Date(Date.UTC(input.year, input.month, 0)).getUTCDate(),
+    input.endDay ?? 31,
+  );
   const start = minutesOf(input.shift.start);
   const end = minutesOf(input.shift.end);
   let workDays = 0;
@@ -633,7 +661,7 @@ export function attendanceFromPunches(input: {
     const last = Math.max(...times);
     const late = Math.min(DAY_MINUTES, Math.max(0, first - start));
     if (late > 0) lateEntries.push({ day, minutes: late });
-    if (times.length === 1) {
+    if (distinctPunches(times, input.doubleTapMinutes) === 1) {
       missingPunchDays.push(day);
       continue;
     }
@@ -849,7 +877,7 @@ export const PERFECT_HALVES = [
 
 /**
  * Whether each half of the month (1st–15th, 16th–end) has perfect attendance (confirmed by the
- * owner, 2026-12-30): the employee was scheduled in it (`firstDay`), and in it there is no dated
+ * owner, 2026-12-30): the employee was scheduled in it (`firstDay` to `lastDay`), and in it there is no dated
  * absence, no dated leave (paid or unpaid), no missing punch HR has not fixed, no counted late
  * day and no counted early-leave day. Each breaks only its own half.
  */
@@ -857,11 +885,12 @@ export function perfectHalves(
   a: AttendanceFigures | null,
   rules: Pick<PayRules, 'lateness' | 'earlyLeave'>,
   firstDay = 1,
+  lastDay = 31,
 ): [boolean, boolean] {
   if (!a || a.workDays <= 0) return [false, false];
   return PERFECT_HALVES.map(({ from, to }) => {
     const inHalf = (day: number) => day >= from && day <= to;
-    if (firstDay > to) return false;
+    if (firstDay > to || lastDay < from) return false;
     return !(
       a.absentDates.some(inHalf) ||
       a.paidLeaveDates.some(inHalf) ||
@@ -988,11 +1017,13 @@ export interface LineInput {
   incentives: readonly { basis: IncentiveBasis; value: number; share?: 0.5 | 1 }[];
   /** One-off lines on the run: additions add to the gross; deductions come off before tax. */
   adjustments: readonly { kind: 'ADDITION' | 'DEDUCTION'; amount: Piastres }[];
-  /** The insured wage, or null when the employee is not insured. */
+  /** The insured wage, or null when the employee is not insured in this month. */
   insuredWage: Piastres | null;
   pendingRecords: number;
   /** Calendar days of the month before the employee started (0 when they started earlier). */
   daysBeforeStart?: number;
+  /** Calendar days of the month after the employee's last working day (0 when they stay). */
+  daysAfterEnd?: number;
 }
 
 export interface LineAmounts {
@@ -1001,6 +1032,9 @@ export interface LineAmounts {
   /** Days of the month before the start date, and the pay they take off. */
   daysBeforeStart: number;
   beforeStartAmount: Piastres;
+  /** Days of the month after the last working day, and the pay they take off. */
+  daysAfterEnd: number;
+  afterEndAmount: Piastres;
   workDays: number | null;
   presentDays: Days | null;
   absentDays: Days;
@@ -1047,8 +1081,8 @@ export interface LineAmounts {
  *
  * 1. Month salary = basic + fixed allowances; one day = BASIC salary ÷ divisor for every
  *    day-based amount (shown rounded; every amount multiplies first and rounds once).
- * 2. Earned salary = month salary − the days before a mid-month start − absence (absent days ×
- *    absence rate) − unpaid leave − lateness − penalty days, never below 0 (`DEDUCTIONS_CAPPED`).
+ * 2. Earned salary = month salary − the days before a mid-month start − the days after a
+ *    mid-month last working day − absence (absent days × absence rate) − unpaid leave − lateness − penalty days, never below 0 (`DEDUCTIONS_CAPPED`).
  * 3. Gross = earned salary + overtime (days from the hour bands) + incentives + one-off additions.
  * 4. Insurance on the insured wage held between the legal minimum and maximum (not pro-rated).
  * 5. Martyrs' fund = gross × its percent.
@@ -1099,9 +1133,14 @@ export function calculateLine(input: LineInput, pay: PayRules, tax: TaxRules): L
   // A month the employee joined part-way through: the days before the start date are not paid.
   const daysBeforeStart = Math.min(Math.max(0, input.daysBeforeStart ?? 0), divisor);
   const beforeStartAmount = daysPay(daysBeforeStart, basic, divisor);
+  // One they left part-way through: the days after the last working day are not paid either
+  // (confirmed by the owner, 2026-12-29). Together they never take more than the basic salary.
+  const daysAfterEnd = Math.min(Math.max(0, input.daysAfterEnd ?? 0), divisor - daysBeforeStart);
+  const afterEndAmount = daysPay(daysAfterEnd, basic, divisor);
 
   const earnedDeductions =
     beforeStartAmount +
+    afterEndAmount +
     absenceAmount +
     unpaidLeaveAmount +
     latenessAmount +
@@ -1141,6 +1180,8 @@ export function calculateLine(input: LineInput, pay: PayRules, tax: TaxRules): L
     dayValue,
     daysBeforeStart,
     beforeStartAmount,
+    daysAfterEnd,
+    afterEndAmount,
     workDays: a?.workDays ?? null,
     presentDays: a ? presentDays(a) : null,
     absentDays,

@@ -63,8 +63,9 @@ export class DevicesController {
 
 /**
  * ZK ADMS ("push" / cloud server) on `/iclock`, outside `/api/v1`: the paths and plain-text answers
- * the machines' firmware expects. Only machines HR registered (by serial number) are answered;
- * keep the port on the factory network, since the protocol carries no password.
+ * the machines' firmware expects. Served only on the machines' own port (`machineServer`), and only
+ * to machines HR registered (by serial number). The protocol carries no password: that port must be
+ * blocked from the internet.
  */
 @Public()
 @Controller('iclock')

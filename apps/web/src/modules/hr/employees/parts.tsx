@@ -55,8 +55,8 @@ export function initials(fullName: string) {
     .join(' ');
 }
 
-/** The start-state pill: started, or upcoming (start date after today in Cairo, §1). */
+/** The start-state pill: started, upcoming (starts after today in Cairo, §1) or left. */
 export function StartPill({ status }: { status: StartState }) {
   const { states } = useLabels();
-  return <div className={'status ' + (status === 'upcoming' ? 'away' : '')}>{states[status]}</div>;
+  return <div className={'status ' + (status === 'started' ? '' : 'away')}>{states[status]}</div>;
 }

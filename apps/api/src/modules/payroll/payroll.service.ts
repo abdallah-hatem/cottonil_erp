@@ -4,6 +4,7 @@ import {
   isoDay,
   type AccountingPayrollMonth,
   type Month,
+  type PayrollFlag,
   type PayrollMonth,
   type PayrollRun,
 } from '@cottonil/shared';
@@ -21,6 +22,16 @@ import type { TenantActor } from '../../core/audit';
 import { buildRun, runTotals, type RunAdjustment } from './domain/run';
 import { PayrollRepository, type RunHeader } from './payroll.repository';
 import type { AdjustmentDto } from './payroll.dto';
+
+/** The current month in Cairo. */
+const thisMonth = (): Month => isoDay(cairoDay()).slice(0, 7);
+
+/** Line flags that stop an approval, and the code each is refused with. */
+const APPROVAL_BLOCKERS: readonly (readonly [PayrollFlag, string])[] = [
+  ['PENDING_RECORDS', 'PENDING_RECORDS'],
+  ['NO_ATTENDANCE', 'ATTENDANCE_MISSING'],
+  ['MISSING_PUNCH', 'MISSING_PUNCHES'],
+];
 
 /**
  * The monthly payroll. A run is calculated from HR (who is employed, their pay and insurance,
@@ -45,7 +56,7 @@ export class PayrollService {
 
   /** 400 `MONTH_IN_FUTURE` for a month after this one (Cairo). */
   private refuseFuture(month: Month) {
-    if (month > isoDay(cairoDay()).slice(0, 7)) throw new HttpException('MONTH_IN_FUTURE', 400);
+    if (month > thisMonth()) throw new HttpException('MONTH_IN_FUTURE', 400);
   }
 
   /** Works the month out from today's HR records and rules. */
@@ -106,7 +117,7 @@ export class PayrollService {
     this.refuseFuture(month);
     const header = await this.runs.header(tenantId, month);
     if (header && header.status !== 'DRAFT') throw new HttpException('RUN_NOT_DRAFT', 409);
-    await this.runs.saveCalculation(actor, month, await this.compute(tenantId, month), false);
+    await this.runs.saveCalculation(actor, month, await this.compute(tenantId, month));
     return this.get(tenantId, month);
   }
 
@@ -136,26 +147,30 @@ export class PayrollService {
 
   /**
    * Approves a draft: locks HR's month first, so nothing changes under the final calculation,
-   * then recalculates and stores it as APPROVED. Refused (and the month left unlocked) with 409
-   * `PENDING_RECORDS` while penalties or incentives of the month await a decision, or
-   * `RUN_EMPTY` with no line.
+   * then recalculates and stores it as APPROVED, all in one transaction. Refused, with the month
+   * left as it was, with 409:
+   * - `MONTH_NOT_OVER` until the month has ended (Cairo);
+   * - `RUN_EMPTY` with no line;
+   * - `PENDING_RECORDS` while penalties or incentives of the month await a decision;
+   * - `ATTENDANCE_MISSING` while someone has no attendance recorded;
+   * - `MISSING_PUNCHES` while a day with a single punch is not fixed (the last two: owner,
+   *   2026-12-29).
    */
   async approve(actor: TenantActor, month: Month): Promise<PayrollRun> {
     const { tenantId } = actor;
-    const header = await this.runs.header(tenantId, month);
-    if (!header) throw new HttpException('NOT_FOUND', 404);
-    if (header.status !== 'DRAFT') throw new HttpException('RUN_NOT_DRAFT', 409);
-    await this.runs.inTransaction((tx) => this.locks.lock(tx, actor, month));
-    try {
-      const calc = await this.compute(tenantId, month);
-      if (!calc.lines.length) throw new HttpException('RUN_EMPTY', 409);
-      if (calc.lines.some((l) => l.flags.includes('PENDING_RECORDS')))
-        throw new HttpException('PENDING_RECORDS', 409);
-      await this.runs.saveCalculation(actor, month, calc, true);
-    } catch (err) {
-      await this.runs.inTransaction((tx) => this.locks.unlock(tx, tenantId, month));
-      throw err;
-    }
+    if (month >= thisMonth()) throw new HttpException('MONTH_NOT_OVER', 409);
+    await this.runs.approve(
+      actor,
+      month,
+      (tx) => this.locks.lock(tx, actor, month),
+      async () => {
+        const calc = await this.compute(tenantId, month);
+        if (!calc.lines.length) throw new HttpException('RUN_EMPTY', 409);
+        for (const [flag, code] of APPROVAL_BLOCKERS)
+          if (calc.lines.some((l) => l.flags.includes(flag))) throw new HttpException(code, 409);
+        return calc;
+      },
+    );
     return this.get(tenantId, month);
   }
 

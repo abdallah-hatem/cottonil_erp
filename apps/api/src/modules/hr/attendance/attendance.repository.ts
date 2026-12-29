@@ -16,7 +16,7 @@ import { DatabaseService } from '../../../database/database.service';
 import { textSearch } from '../employees/employee-search';
 import { listItemRef } from '../lists/list-names.pure';
 import { MonthLockRepository } from '../month-lock/month-lock.repository';
-import { decimal, monthRange } from '../month-lock/records.pure';
+import { employedIn } from '../month-lock/records.pure';
 
 const figures = {
   workDays: true,
@@ -74,7 +74,7 @@ export class AttendanceRepository {
     private readonly locks: MonthLockRepository,
   ) {}
 
-  /** One page of the employees who started by the month's end, with their record of the month. */
+  /** One page of the employees who work in the month, with their record of the month. */
   async page(
     tenantId: string,
     query: {
@@ -86,7 +86,7 @@ export class AttendanceRepository {
   ): Promise<Paginated<AttendanceRow>> {
     const { month, page, limit } = query;
     const where: Prisma.EmployeeWhereInput = {
-      startDate: { lte: monthRange(month).lte },
+      ...employedIn(month),
       ...(textSearch(query.q) ?? {}),
       tenantId,
     };
@@ -169,8 +169,8 @@ export class AttendanceRepository {
       await this.locks.refuseLocked(tx, tenantId, month);
       const missing = await tx.employee.findMany({
         where: {
+          ...employedIn(month),
           tenantId,
-          startDate: { lte: monthRange(month).lte },
           attendance: { none: { tenantId, month } },
         },
         select: { id: true },
@@ -277,11 +277,11 @@ export class AttendanceRepository {
     return new Map(rows.map((r) => [r.employeeId, [...r.paidLeaveDates, ...r.unpaidLeaveDates]]));
   }
 
-  /** Employees who started by the month's end, with their machine number, level and start date. */
+  /** Employees who work in the month, with their machine number, level, first and last day. */
   enrolled(tenantId: string, month: Month) {
     return this.db.employee.findMany({
-      where: { tenantId, startDate: { lte: monthRange(month).lte } },
-      select: { id: true, fingerprintId: true, levelId: true, startDate: true },
+      where: { ...employedIn(month), tenantId },
+      select: { id: true, fingerprintId: true, levelId: true, startDate: true, endDate: true },
     });
   }
 

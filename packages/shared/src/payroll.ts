@@ -52,6 +52,10 @@ export interface EmployeePay {
   insuranceNumber: string | null;
   /** The monthly wage registered with the insurance authority. */
   insuredWage: Piastres | null;
+  /**
+   * The beginning of the insurance period, usually the first of a month. Payroll takes insurance
+   * for the whole month it falls in and every later one, and none before (`insuredIn`).
+   */
   insuranceStartDate: IsoDate | null;
   /** The employee's level, whose rules apply to them; null → the company's default rules. */
   levelId: Uuid | null;
@@ -68,6 +72,18 @@ export function employeePayProblem(pay: EmployeePay): EmployeePayProblem | null 
   if (pay.insuranceStatus === 'INSURED')
     return fields.every((f) => f !== null && f !== '') ? null : 'INSURANCE_NUMBER_REQUIRED';
   return fields.every((f) => f === null) ? null : 'INSURANCE_FIELDS_NOT_ALLOWED';
+}
+
+/** Whether insurance is taken for `month`: insured, and the insurance period has begun by then. */
+export function insuredIn(
+  pay: Pick<EmployeePay, 'insuranceStatus' | 'insuranceStartDate'>,
+  month: Month,
+): boolean {
+  return (
+    pay.insuranceStatus === 'INSURED' &&
+    pay.insuranceStartDate !== null &&
+    pay.insuranceStartDate.slice(0, 7) <= month
+  );
 }
 
 // ── HR: employee levels ─────────────────────────────────────────────────────
@@ -237,6 +253,9 @@ export interface PayrollLine {
   /** Days of the month before the start date (a mid-month joiner), and the pay they take off. */
   daysBeforeStart: number;
   beforeStartAmount: Piastres;
+  /** Days of the month after the last working day (a mid-month leaver), and the pay they take off. */
+  daysAfterEnd: number;
+  afterEndAmount: Piastres;
   workDays: number | null;
   presentDays: Days | null;
   absentDays: Days;

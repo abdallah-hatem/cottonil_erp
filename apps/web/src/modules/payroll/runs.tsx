@@ -111,6 +111,21 @@ function problemText(code: string, t: (en: string, ar: string) => string) {
         'Penalties or incentives of this month await a decision. Approve or cancel them in HR first.',
         'توجد جزاءات أو حوافز لهذا الشهر بانتظار القرار. اعتمدها أو ألغها من الموارد البشرية أولًا.',
       );
+    case 'ATTENDANCE_MISSING':
+      return t(
+        'Some employees have no attendance recorded. HR must record it before the month is approved.',
+        'يوجد موظفون بلا حضور مسجل. يجب أن تسجله الموارد البشرية قبل اعتماد الشهر.',
+      );
+    case 'MISSING_PUNCHES':
+      return t(
+        'Some days have a single punch. HR must check and fix them before the month is approved.',
+        'توجد أيام ببصمة واحدة. يجب أن تراجعها الموارد البشرية وتصححها قبل اعتماد الشهر.',
+      );
+    case 'MONTH_NOT_OVER':
+      return t(
+        'This month is not over yet. Approve it once it ends.',
+        'لم ينته هذا الشهر بعد. اعتمده بعد نهايته.',
+      );
     case 'RUN_EMPTY':
       return t('No employee has a salary yet.', 'لا يوجد موظف له أجر بعد.');
     case 'RUN_NOT_DRAFT':
@@ -419,6 +434,7 @@ function LineRow({ line: l, href }: { line: PayrollLine; href: string }) {
   const words = usePayrollWords();
   const deductions =
     l.beforeStartAmount +
+    l.afterEndAmount +
     l.absenceAmount +
     l.unpaidLeaveAmount +
     l.latenessAmount +

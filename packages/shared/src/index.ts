@@ -241,6 +241,8 @@ export interface EmployeeCard extends EmployeeSummary {
   status: StartState;
 }
 export interface EmployeeProfile extends Employee {
+  /** Their last working day; null while they stay. Payroll leaves them out from the next month. */
+  endDate: IsoDate | null;
   /** Pay and social insurance (HR only). */
   pay: EmployeePay;
   /** The level whose rules apply; null → the company's default rules. */

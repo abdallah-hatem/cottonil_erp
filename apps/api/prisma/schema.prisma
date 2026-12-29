@@ -138,6 +138,9 @@ model Employee {
   department   Department @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
   jobTitle     String
   startDate    DateTime   @db.Date
+  /// Their last working day; null while they stay. Never before the start date (CHECK
+  /// "Employee_end_date_check"). Attendance and payroll leave them out from the next month.
+  endDate      DateTime?  @db.Date
   createdBy    String     @db.Uuid
   creator      User       @relation(fields: [createdBy], references: [id])
   requestKey   String     @db.Uuid

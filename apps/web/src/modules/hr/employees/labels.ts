@@ -30,6 +30,7 @@ export function useLabels() {
   const states: Record<StartState, string> = {
     started: t('Started', 'باشر العمل'),
     upcoming: t('Upcoming', 'لم يبدأ بعد'),
+    left: t('Left', 'ترك العمل'),
   };
   // Western digits in both languages, as money and the payroll screens show them.
   const locale = ar ? 'ar-EG-u-nu-latn' : 'en-GB';

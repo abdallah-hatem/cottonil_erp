@@ -7,6 +7,7 @@ import {
   penaltyPayDays,
   perfectHalves,
   incentiveShare,
+  insuredIn,
   type AttendanceFigures,
   type EmployeePay,
   type Incentive,
@@ -28,6 +29,8 @@ export interface RosterEmployee extends EmployeePay {
   fullName: string;
   /** `YYYY-MM-DD`. */
   startDate: string;
+  /** Their last working day, `YYYY-MM-DD`; null while they stay. */
+  endDate: string | null;
   /** The level whose rules apply; null → the company default. */
   levelId: string | null;
   jobTitle: string;
@@ -97,7 +100,9 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
     // Perfect attendance is judged per half month (1st–15th, 16th–end); each perfect half earns
     // half the incentive (owner, 2026-12-30).
     const firstDay = e.startDate.startsWith(src.month) ? Number(e.startDate.slice(8, 10)) : 1;
-    const halves = perfectHalves(attendance, pay, firstDay);
+    const monthEnd = Number(lastDayOf(src.month).slice(8, 10));
+    const lastDay = e.endDate?.startsWith(src.month) ? Number(e.endDate.slice(8, 10)) : monthEnd;
+    const halves = perfectHalves(attendance, pay, firstDay, lastDay);
     const earned = src.automatic.flatMap((t) =>
       halves.flatMap((perfect, half) =>
         perfect
@@ -126,12 +131,13 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
           ...earned.map(({ basis, value, share }) => ({ basis, value, share })),
         ],
         adjustments: adj,
-        insuredWage: e.insuranceStatus === 'INSURED' ? e.insuredWage : null,
+        // None before the insurance period begins; the month it begins in is taken whole.
+        insuredWage: insuredIn(e, src.month) ? e.insuredWage : null,
         pendingRecords: pending,
         // Started inside the month: the days before the start date are not paid.
-        daysBeforeStart: e.startDate.startsWith(src.month)
-          ? Number(e.startDate.slice(8, 10)) - 1
-          : 0,
+        daysBeforeStart: firstDay - 1,
+        // Left inside it: nor are the days after the last working day.
+        daysAfterEnd: monthEnd - lastDay,
       },
       pay,
       src.tax,
@@ -199,6 +205,7 @@ export function runTotals(lines: readonly LineAmounts[]): PayrollTotals {
     deductions: sum(
       (l) =>
         l.beforeStartAmount +
+        l.afterEndAmount +
         l.absenceAmount +
         l.unpaidLeaveAmount +
         l.latenessAmount +

@@ -6,6 +6,7 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor'
 import { ResponseUtil } from './common/utils/response.util';
 import { trustedProxy } from './core/auth';
 import { ErrorsFilter, RefuseNulPipe } from './core/http';
+import { fromMachinePort } from './machine-server';
 
 export function setup(app: INestApplication) {
   const proxy = trustedProxy(process.env.TRUST_PROXY);
@@ -35,9 +36,12 @@ export function setup(app: INestApplication) {
   // The machines send their records as plain text. Each parser is wrapped, as above: Nest skips
   // its own JSON parser for every route when it finds one mounted bare.
   const parseMachine = text({ type: () => true, limit: '2mb' });
-  app.use('/iclock', (req: Request, res: Response, next: NextFunction) =>
-    parseMachine(req, res, next),
-  );
+  app.use('/iclock', (req: Request, res: Response, next: NextFunction) => {
+    // Only on the machines' own port (`machineServer`), never on the API's.
+    if (!fromMachinePort(req))
+      return res.status(404).json(ResponseUtil.error('NOT_FOUND', 404, 'NOT_FOUND'));
+    parseMachine(req, res, next);
+  });
   // An exported fingerprint log is read whole by the browser and sent as JSON.
   const parseImport = json({ limit: '6mb' });
   app.use(

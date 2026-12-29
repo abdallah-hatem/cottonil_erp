@@ -11,10 +11,12 @@ import { assertSelectable, listItemRef } from '../lists/list-names.pure';
 import type {
   Employee,
   EmployeePay,
+  Month,
   Paginated,
   EmployeeSummary,
   PayrollEmployeeOption,
 } from '@cottonil/shared';
+import { employedIn } from '../month-lock/records.pure';
 import type { EmployeePayDto } from './pay.dto';
 const summary = {
   id: true,
@@ -90,12 +92,14 @@ function splitPay<R extends PayRow>(row: R) {
   });
   return { pay, rest };
 }
-/** Who payroll pays for a month: started by its last day. */
+/** Who payroll pays for a month: started by its last day, and not gone before its first. */
 export interface RosterEmployee extends EmployeePay {
   id: string;
   code: string;
   fullName: string;
   startDate: string;
+  /** Their last working day, or null while they stay. */
+  endDate: string | null;
   jobTitle: string;
   department: { id: string; nameEn: string; nameAr: string };
 }
@@ -246,7 +250,7 @@ export class EmployeesRepository {
         this.db.employee.count({ where }),
         this.db.employee.findMany({
           where,
-          select: { ...summary, code: true, nationalId: true },
+          select: { ...summary, endDate: true, code: true, nationalId: true },
           take: limit,
           skip: (page - 1) * limit,
           orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
@@ -260,11 +264,11 @@ export class EmployeesRepository {
       limit,
       hasNextPage: page * limit < total,
       hasPreviousPage: page > 1,
-      data: rows.map(({ nationalId, ...row }) => ({
+      data: rows.map(({ nationalId, endDate, ...row }) => ({
         ...row,
         idSuffix: nationalId.slice(-4),
         startDate: iso(row.startDate),
-        status: startState(row.startDate, today),
+        status: startState(row.startDate, today, endDate),
       })),
     };
   }
@@ -331,16 +335,46 @@ export class EmployeesRepository {
     }
   }
 
-  /** Everyone who started by `lastDay`, with pay and insurance, ordered by code. */
-  async roster(tenantId: string, lastDay: Date): Promise<RosterEmployee[]> {
+  /**
+   * Sets or clears an employee's last working day, audited. 400 `END_BEFORE_START` for a day before
+   * the start date (a CHECK in the database too).
+   */
+  async setEndDate(actor: TenantActor, id: string, endDate: string | null) {
+    const { tenantId } = actor;
+    return this.db.$transaction(async (tx) => {
+      const before = await tx.employee.findUnique({
+        where: { id, tenantId },
+        select: { startDate: true, endDate: true },
+      });
+      if (!before) throw new HttpException('NOT_FOUND', 404);
+      const end = endDate === null ? null : new Date(endDate);
+      if (end && end < before.startDate) throw new HttpException('END_BEFORE_START', 400);
+      await tx.employee.update({
+        where: { id, tenantId },
+        data: { endDate: end },
+        select: { id: true },
+      });
+      const old = before.endDate && iso(before.endDate);
+      await auditEdit(tx, actor, 'hr.employee.end_date_updated', id, { endDate: old }, { endDate });
+      return { endDate, status: startState(before.startDate, cairoDay(), end) };
+    });
+  }
+
+  /** Everyone who works in `month`, with pay and insurance, ordered by code. */
+  async roster(tenantId: string, month: Month): Promise<RosterEmployee[]> {
     const rows = await this.db.employee.findMany({
-      where: { tenantId, startDate: { lte: lastDay } },
-      select: { ...option, jobTitle: true, startDate: true, ...paySelect },
+      where: { ...employedIn(month), tenantId },
+      select: { ...option, jobTitle: true, startDate: true, endDate: true, ...paySelect },
       orderBy: [{ codeNumber: 'asc' }, { code: 'asc' }],
     });
     return rows.map((row) => {
       const { pay, rest } = splitPay(row);
-      return { ...rest, startDate: iso(rest.startDate), ...pay };
+      return {
+        ...rest,
+        startDate: iso(rest.startDate),
+        endDate: rest.endDate && iso(rest.endDate),
+        ...pay,
+      };
     });
   }
 
@@ -359,6 +393,7 @@ export class EmployeesRepository {
         where: { id, tenantId },
         select: {
           ...details,
+          endDate: true,
           ...paySelect,
           level: listItemRef,
           creator: { select: { displayName: true } },
@@ -372,12 +407,13 @@ export class EmployeesRepository {
     const today = cairoDay();
     return {
       ...dated(row),
+      endDate: row.endDate && iso(row.endDate),
       pay,
       level,
       createdBy: creator.displayName,
       createdAt: createdAt?.toISOString() ?? null,
       age: ageOn(row.birthDate, today),
-      status: startState(row.startDate, today),
+      status: startState(row.startDate, today, row.endDate),
     };
   }
 }

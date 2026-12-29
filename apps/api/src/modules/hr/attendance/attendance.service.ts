@@ -66,8 +66,8 @@ export class AttendanceService {
   }
 
   /**
-   * Builds the month from the punches: for every employee with a fingerprint ID who started by
-   * the month's end, the work days and absences (a working day with no punch and no dated leave)
+   * Builds the month from the punches: for every employee with a fingerprint ID who works in
+   * the month, from their first day to their last, the work days and absences (a working day with no punch and no dated leave)
    * up to yesterday in the current month, and each day's late arrival and early leave. 400
    * `MONTH_IN_FUTURE` for a month not started; 409 `MONTH_LOCKED` once payroll approved it.
    */
@@ -100,18 +100,20 @@ export class AttendanceService {
     }
     const built = withPin.map((e) => {
       const start = isoDay(e.startDate);
-      const month = attendanceFromPunches({
+      const end = e.endDate && isoDay(e.endDate);
+      const rules = levelPayRules(book, e.levelId);
+      const built = attendanceFromPunches({
         year: y,
         month: m,
-        shift: levelPayRules(book, e.levelId).shift,
-        firstDay: start.startsWith(`${y}-${String(m).padStart(2, '0')}`)
-          ? Number(start.slice(8, 10))
-          : 1,
+        shift: rules.shift,
+        doubleTapMinutes: rules.doubleTapMinutes,
+        firstDay: start.startsWith(month) ? Number(start.slice(8, 10)) : 1,
+        endDay: end?.startsWith(month) ? Number(end.slice(8, 10)) : last,
         lastDay,
         punches: byPin.get(e.fingerprintId!) ?? new Map(),
         leaveDates: leave.get(e.id) ?? [],
       });
-      return { employeeId: e.id, ...month };
+      return { employeeId: e.id, ...built };
     });
     await this.attendance.saveBuilt(actor, month, built);
     return {

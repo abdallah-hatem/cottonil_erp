@@ -7,8 +7,10 @@ import { yearsBefore as cutoff } from '@cottonil/shared';
 import { literal } from '../../../common/utils/names.pure';
 export { literal };
 export { ageOn, cairoDay } from '@cottonil/shared';
-export function startState(start: Date, today: Date): StartState {
-  return start > today ? 'upcoming' : 'started';
+/** `end` is the last working day: they have left from the day after it. */
+export function startState(start: Date, today: Date, end: Date | null = null): StartState {
+  if (start > today) return 'upcoming';
+  return end && end < today ? 'left' : 'started';
 }
 type Where = Prisma.EmployeeWhereInput;
 /**
@@ -48,8 +50,11 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
     };
   if (condition === 'notEquals')
     return { NOT: clause({ field, condition: 'equals', values }, today) };
-  if (field === 'status')
-    return { startDate: first === 'started' ? { lte: today } : { gt: today } };
+  if (field === 'status') {
+    if (first === 'upcoming') return { startDate: { gt: today } };
+    if (first === 'left') return { startDate: { lte: today }, endDate: { lt: today } };
+    return { startDate: { lte: today }, OR: [{ endDate: null }, { endDate: { gte: today } }] };
+  }
   if (field === 'age') {
     const upper = cutoff(today, Number(first));
     if (condition === 'less') return { birthDate: { gt: upper } };

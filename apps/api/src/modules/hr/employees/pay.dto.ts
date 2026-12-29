@@ -10,6 +10,14 @@ import {
 
 const nullable = ValidateIf((_, v) => v !== null);
 
+/** `PUT /hr/employees/:id/end-date`: the last working day, or null when they stay. */
+export class EndDateDto {
+  @nullable
+  @Matches(/^[1-9]\d{3}-\d\d-\d\d$/)
+  @IsDateString({ strict: true })
+  endDate: string | null;
+}
+
 /**
  * `PUT /hr/employees/:id/pay`: the whole pay and insurance record. Insured → insurance number,
  * insured wage and start date are required; not insured → all three must be null (400

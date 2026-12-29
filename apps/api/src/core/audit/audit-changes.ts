@@ -15,6 +15,8 @@ export interface AuditedFields {
   allowances: number;
   insuranceStatus: string;
   insuredWage: number | null;
+  /** An employee's last working day. */
+  endDate: string | null;
   /** An incentive rule's worth and a violation's note. */
   basis: string;
   value: number;
@@ -35,6 +37,7 @@ const audited: readonly (keyof AuditedFields)[] = [
   'allowances',
   'insuranceStatus',
   'insuredWage',
+  'endDate',
   'basis',
   'value',
   'trigger',

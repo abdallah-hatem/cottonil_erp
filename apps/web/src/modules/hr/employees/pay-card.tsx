@@ -22,7 +22,7 @@ import { errorCode, useData } from '@/shared/use-data';
 /**
  * The employee's pay and social insurance (HR): the basic salary and fixed allowances payroll
  * pays, and the insurance status. An insured employee must have an insurance number, the insured
- * wage registered with the authority and the date insurance started.
+ * wage registered with the authority and the date the insurance period began.
  */
 export function PayCard({
   employeeId,
@@ -82,7 +82,7 @@ export function PayCard({
           ],
           [t('Insured wage', 'الأجر التأميني'), <Money key="w" value={pay.insuredWage} />],
           [
-            t('Insured since', 'تاريخ الاشتراك'),
+            t('Insurance period starts', 'بداية مدة التأمين'),
             pay.insuranceStartDate && shortDate(pay.insuranceStartDate, ar),
           ],
         ] as [string, React.ReactNode][])
@@ -335,7 +335,14 @@ function PayDialog({
               onChange={(n) => set({ insuredWage: n })}
             />
           </Field>
-          <Field label={t('Insured since', 'تاريخ الاشتراك')} htmlFor="pay-since">
+          <Field
+            label={t('Insurance period starts', 'بداية مدة التأمين')}
+            htmlFor="pay-since"
+            hint={t(
+              'Usually the first of a month. Insurance is taken from that whole month on.',
+              'عادةً أول يوم في الشهر. تُخصم التأمينات عن هذا الشهر كاملًا وما بعده.',
+            )}
+          >
             <DatePicker
               id="pay-since"
               value={value.insuranceStartDate ?? ''}

@@ -345,10 +345,11 @@ async function fingerprints({ tenantId, hrId }: { tenantId: string; hrId: string
     db.employeeLevel.findMany({ where: { tenantId }, select: { id: true, payRules: true } }),
   ]);
   const defaults = normalizePayRules(settings?.rules ?? DEFAULT_PAY_RULES);
-  const shiftOf = (levelId: string | null) => {
+  const rulesOf = (levelId: string | null) => {
     const own = levels.find((l) => l.id === levelId)?.payRules;
-    return (own ? normalizePayRules(own) : defaults).shift;
+    return own ? normalizePayRules(own) : defaults;
   };
+  const shiftOf = (levelId: string | null) => rulesOf(levelId).shift;
   const lateBy = [5, 10, 12, 20, 25, 35, 45, 55, 70, 90, 130, 180];
 
   for (const month of MONTHS) {
@@ -423,6 +424,7 @@ async function fingerprints({ tenantId, hrId }: { tenantId: string; hrId: string
         firstDay,
         lastDay: days,
         punches: byDay,
+        doubleTapMinutes: rulesOf(e.levelId).doubleTapMinutes,
         leaveDates,
       });
       months.push({
