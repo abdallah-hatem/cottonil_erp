@@ -8,6 +8,7 @@ import {
   perfectHalves,
   incentiveShare,
   insuredIn,
+  workingDays,
   type AttendanceFigures,
   type EmployeePay,
   type Incentive,
@@ -134,10 +135,10 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
         // None before the insurance period begins; the month it begins in is taken whole.
         insuredWage: insuredIn(e, src.month) ? e.insuredWage : null,
         pendingRecords: pending,
-        // Started inside the month: the days before the start date are not paid.
-        daysBeforeStart: firstDay - 1,
-        // Left inside it: nor are the days after the last working day.
-        daysAfterEnd: monthEnd - lastDay,
+        // Started inside the month: the working days before the start date are not paid.
+        daysBeforeStart: workingDays(src.month, 1, firstDay - 1, pay.shift.weekdays),
+        // Left inside it: nor are the working days after the last one worked.
+        daysAfterEnd: workingDays(src.month, lastDay + 1, monthEnd, pay.shift.weekdays),
       },
       pay,
       src.tax,

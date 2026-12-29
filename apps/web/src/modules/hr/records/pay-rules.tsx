@@ -142,7 +142,7 @@ export function PayRulesFields({
         <Field
           label={t('Monthly salary is divided by', 'يُقسم الأجر الشهري على')}
           htmlFor="r-divisor"
-          hint={t('Egyptian practice: 30 days.', 'المعمول به في مصر: 30 يومًا.')}
+          hint={t('Working days in a month: 26 by default.', 'أيام العمل في الشهر: 26 افتراضيًا.')}
         >
           <NumberInput
             id="r-divisor"

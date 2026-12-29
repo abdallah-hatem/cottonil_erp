@@ -48,7 +48,7 @@ The menu has three areas, each behind its own permission. Every pay rule below w
 
 **How a month is worked out** (Payroll, `/payroll/runs`):
 
-- **A day's value** is basic salary ÷ 30, allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days, a mid-month joiner's days before the start date and a leaver's days after the last working day.
+- **A day's value** is basic salary ÷ 26 (the month's working days, which HR may change on Attendance rules), allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days, a mid-month joiner's working days before the start date and a leaver's after the last working day (the shift's rest days are not counted).
 - **Employees who leave:** HR records the last working day on the employee's Job card. They are paid to that day, with the month's insurance taken in full, and are off attendance and payroll from the next month.
 - **Insurance period:** insurance is taken from the month the insurance period starts in (usually its first day), that month in full, and not before.
 - **Lateness:** a daily grace, then from–to minute bands, each costing days; priced per day and added up.

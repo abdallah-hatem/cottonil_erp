@@ -309,20 +309,20 @@ test('attendance, escalating penalties and incentives feed a run with tax and in
   const line = run.body.data.lines.find(
     (l: { employee: { id: string } }) => l.employee.id === mona,
   );
-  // A day is basic ÷ 30 = 266.67: 10,000 − absence 266.67 − penalty 266.67 + bonus 500.00 +
+  // A day is basic ÷ 26 = 307.69: 10,000 − absence 307.69 − penalty 307.69 + bonus 500.00 +
   // perfect attendance for the 16th–end only (the absence and leave are on the 10th and 11th):
-  // half of a day, 133.34. No lateness or overtime bands and no tax scale are set yet.
+  // half of a day, 153.85. No lateness or overtime bands and no tax scale are set yet.
   expect(line).toMatchObject({
     presentDays: 24,
     latenessAmount: 0,
     overtimeAmount: 0,
-    incentiveAmount: 63334,
-    gross: 1010000,
+    incentiveAmount: 65385,
+    gross: 1003847,
     employeeInsurance: 66000,
     employerInsurance: 112500,
-    martyrFund: 505,
-    // Tax comes last: gross − insurance 660.00 − the advance 200.00 − the fund 5.05.
-    taxable: 923495,
+    martyrFund: 502,
+    // Tax comes last: gross − insurance 660.00 − the advance 200.00 − the fund 5.02.
+    taxable: 917345,
     incomeTax: 0,
     otherDeductions: 20000,
     insuranceNumber,
@@ -331,8 +331,8 @@ test('attendance, escalating penalties and incentives feed a run with tax and in
   const karimLine = run.body.data.lines.find(
     (l: { employee: { id: string } }) => l.employee.id === karim,
   );
-  // Both halves perfect: half of 5,000 ÷ 30 each (83.34, rounded per half).
-  expect(karimLine).toMatchObject({ incentiveAmount: 16668, employeeInsurance: 0, flags: [] });
+  // Both halves perfect: half of 5,000 ÷ 26 each (96.16, rounded per half).
+  expect(karimLine).toMatchObject({ incentiveAmount: 19232, employeeInsurance: 0, flags: [] });
 });
 
 test('approval locks the month; accounting returns it or marks it paid', async () => {
@@ -437,11 +437,12 @@ test('an employee’s level brings its own attendance rules, penalty scale and i
   const line = run.body.data.lines.find(
     (l: { employee: { id: string } }) => l.employee.id === sara,
   );
-  // 6,000 a month: 1 absent day × 2 = 400.00; 3 penalty days = 600.00; the level's 750.00 bonus, plus perfect attendance for the 16th–end (100.00).
+  // 6,000 ÷ 26 a day: 1 absent day × 2 = 461.54; 3 penalty days = 692.31; the level's 750.00
+  // bonus, plus perfect attendance for the 16th–end (115.39).
   expect(line).toMatchObject({
-    absenceAmount: 40000,
-    penaltyAmount: 60000,
-    incentiveAmount: 85000,
+    absenceAmount: 46154,
+    penaltyAmount: 69231,
+    incentiveAmount: 86539,
   });
   expect(line.employee.level).toMatchObject({ id: levelId });
   expect(run.body.data.rules.levels.map((l: { id: string }) => l.id)).toContain(levelId);
@@ -452,7 +453,7 @@ test('an employee’s level brings its own attendance rules, penalty scale and i
   const back = again.body.data.lines.find(
     (l: { employee: { id: string } }) => l.employee.id === sara,
   );
-  expect(back.absenceAmount).toBe(20000);
+  expect(back.absenceAmount).toBe(23077);
 });
 
 test('a ZK machine pushes punches; HR builds late days and absences from them', async () => {
@@ -569,15 +570,15 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
   const line = run.body.data.lines.find(
     (l: { employee: { id: string } }) => l.employee.id === omar,
   );
-  // A day is 6,000 ÷ 30 = 200.00. Late: 20 min → ¼, 45 → ½. Early: 55 min → ¼, 90 → ½.
+  // A day is 6,000 ÷ 26 = 230.77. Late: 20 min → ¼, 45 → ½. Early: 55 min → ¼, 90 → ½.
   // Overtime: 1.5 hours on the 6th → ¼.
   expect(line).toMatchObject({
     latenessDays: 0.75,
-    latenessAmount: 15000,
+    latenessAmount: 17308,
     earlyLeaveDays: 0.75,
-    earlyLeaveAmount: 15000,
+    earlyLeaveAmount: 17308,
     overtimeDays: 0.25,
-    overtimeAmount: 5000,
+    overtimeAmount: 5769,
   });
 });
 
@@ -694,8 +695,8 @@ test('someone who left is paid to the last working day, then is off attendance a
         .get(`${route}/hr/attendance?month=${m}&q=${encodeURIComponent('Nour Leaver ' + tag)}`)
         .expect(200)
     ).body.data.length;
-  // August: 21 days after the 10th at 6,000 ÷ 30.
-  expect(await line('2025-08')).toMatchObject({ daysAfterEnd: 21, afterEndAmount: 420000 });
+  // August: 21 days after the 10th, three of them Fridays: 18 at 6,000 ÷ 26.
+  expect(await line('2025-08')).toMatchObject({ daysAfterEnd: 18, afterEndAmount: 415385 });
   expect(await onSheet('2025-08')).toBe(1);
   expect(await line('2025-09')).toBeUndefined();
   expect(await onSheet('2025-09')).toBe(0);

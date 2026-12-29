@@ -20,6 +20,7 @@ import {
   taxRulesIssues,
   violationLevelsProblem,
   withDatedCounts,
+  workingDays,
   type AttendanceFigures,
   type Incentive,
   type PayRules,
@@ -60,7 +61,14 @@ const overtime = {
     { from: 2, to: null, days: 1 },
   ],
 };
-const pay: PayRules = { ...DEFAULT_PAY_RULES, lateness, earlyLeave, overtime };
+// A day is salary ÷ 30 here, for round amounts; the default is 26.
+const pay: PayRules = {
+  ...DEFAULT_PAY_RULES,
+  dayDivisor: 30,
+  lateness,
+  earlyLeave,
+  overtime,
+};
 /** A monthly scale: 1,000 exempt, then 3,000 at 0%, 5,000 at 10%, the rest at 20%. */
 const tax: TaxRules = {
   ...DEFAULT_TAX_RULES,
@@ -97,7 +105,7 @@ describe('defaults the owner confirmed', () => {
       end: '17:00',
       weekdays: [6, 0, 1, 2, 3, 4],
     });
-    expect(DEFAULT_PAY_RULES.dayDivisor).toBe(30);
+    expect(DEFAULT_PAY_RULES.dayDivisor).toBe(26);
     expect(DEFAULT_TAX_RULES.brackets).toEqual([]);
     expect(monthlyIncomeTax(1_000_000, DEFAULT_TAX_RULES)).toBe(0);
     expect(payRulesIssues(DEFAULT_PAY_RULES)).toEqual([]);
@@ -624,25 +632,32 @@ describe('a run', () => {
       allowances: 300_000,
     };
     const [line] = run(new Map(), [joiner]);
-    // 15 days before the 16th: half of the basic 9,000; the 3,000 of allowances are paid in full.
-    expect(line).toMatchObject({ daysBeforeStart: 15, beforeStartAmount: 450_000, gross: 750_000 });
+    // 15 days before the 16th, two of them Fridays: 13 at 300.00; the 3,000 of allowances are paid
+    // in full.
+    expect(line).toMatchObject({ daysBeforeStart: 13, beforeStartAmount: 390_000, gross: 810_000 });
   });
   it('pays a mid-month leaver to the last working day, with the whole month’s insurance', () => {
     const leaver = { ...employee('7', 900_000, true), endDate: '2026-11-20', allowances: 300_000 };
     const [line] = run(new Map([['7', full]]), [leaver]);
-    // 10 days after the 20th at 300.00; insurance 11% of 9,000 in full.
+    // 10 days after the 20th, one of them a Friday: 9 at 300.00; insurance 11% of 9,000 in full.
     expect(line).toMatchObject({
-      daysAfterEnd: 10,
-      afterEndAmount: 300_000,
+      daysAfterEnd: 9,
+      afterEndAmount: 270_000,
       employeeInsurance: 99_000,
     });
-    expect(runTotals([line!]).deductions).toBe(300_000);
+    expect(runTotals([line!]).deductions).toBe(270_000);
     // Leaving on the month's last day, or later, takes nothing.
     for (const endDate of ['2026-11-30', '2026-12-05'])
       expect(run(new Map(), [{ ...leaver, endDate }])[0]!.afterEndAmount).toBe(0);
     // Joined and left in one month: never more than the basic salary off.
     const [brief] = run(new Map(), [{ ...leaver, startDate: '2026-11-30', endDate: '2026-11-30' }]);
-    expect(brief).toMatchObject({ daysBeforeStart: 29, daysAfterEnd: 0 });
+    expect(brief).toMatchObject({ daysBeforeStart: 25, daysAfterEnd: 0 });
+  });
+  it('counts working days by the shift’s weekdays', () => {
+    // November 2026: Fridays on 6, 13, 20 and 27; Saturdays on 7, 14, 21 and 28.
+    expect(workingDays('2026-11', 1, 30, [6, 0, 1, 2, 3, 4])).toBe(26);
+    expect(workingDays('2026-11', 1, 15, [0, 1, 2, 3, 4])).toBe(11);
+    expect(workingDays('2026-11', 31, 30, [0, 1, 2, 3, 4, 5, 6])).toBe(0);
   });
   it('takes insurance from the month its period begins in, that month in full', () => {
     const insured = (insuranceStartDate: string) =>

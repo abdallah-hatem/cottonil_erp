@@ -133,7 +133,7 @@ export interface LateEntry {
 
 /** Payroll's attendance rules (Payroll → Payroll rules). */
 export interface PayRules {
-  /** Monthly salary ÷ this = one day's pay (Egyptian practice: 30). */
+  /** Monthly salary ÷ this = one day's pay (26 by default). */
   dayDivisor: number;
   /** Days of pay taken for each day of unexcused absence (1 = the day itself). */
   absenceDayRate: Days;
@@ -186,7 +186,8 @@ export interface TaxRules {
 }
 
 export const DEFAULT_PAY_RULES: PayRules = {
-  dayDivisor: 30,
+  // The month's working days (confirmed by the owner, 2026-12-29; it was 30 before).
+  dayDivisor: 26,
   absenceDayRate: 1,
   // No overtime bands until HR enters the company's: nothing is paid until then.
   overtime: { eligible: true, minMinutes: 0, bands: [] },
@@ -701,6 +702,23 @@ export function earlyLeaveDays(
   return { days: quartersToDays(quarters), counted };
 }
 
+/**
+ * The working days of a month (`YYYY-MM`) from one day to another, both included: those on the
+ * shift's weekdays (0 Sunday … 6 Saturday). None when `from` is after `to`.
+ */
+export function workingDays(
+  month: string,
+  from: number,
+  to: number,
+  weekdays: readonly number[],
+): number {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  let count = 0;
+  for (let day = from; day <= to; day += 1)
+    if (weekdays.includes(new Date(Date.UTC(year, number - 1, day)).getUTCDay())) count += 1;
+  return count;
+}
+
 /** `days × month salary ÷ divisor`, multiplied first and rounded once, half up. */
 export function daysPay(days: Days, monthSalary: Piastres, divisor: number): Piastres {
   assertPiastres('monthSalary', monthSalary);
@@ -1020,19 +1038,19 @@ export interface LineInput {
   /** The insured wage, or null when the employee is not insured in this month. */
   insuredWage: Piastres | null;
   pendingRecords: number;
-  /** Calendar days of the month before the employee started (0 when they started earlier). */
+  /** Working days of the month before the employee started (0 when they started earlier). */
   daysBeforeStart?: number;
-  /** Calendar days of the month after the employee's last working day (0 when they stay). */
+  /** Working days of the month after the employee's last working day (0 when they stay). */
   daysAfterEnd?: number;
 }
 
 export interface LineAmounts {
   monthSalary: Piastres;
   dayValue: Piastres;
-  /** Days of the month before the start date, and the pay they take off. */
+  /** Working days of the month before the start date, and the pay they take off. */
   daysBeforeStart: number;
   beforeStartAmount: Piastres;
-  /** Days of the month after the last working day, and the pay they take off. */
+  /** Working days of the month after the last working day, and the pay they take off. */
   daysAfterEnd: number;
   afterEndAmount: Piastres;
   workDays: number | null;
@@ -1130,10 +1148,10 @@ export function calculateLine(input: LineInput, pay: PayRules, tax: TaxRules): L
   const penaltyDays = sumDays(input.penalties.map((p) => p.days));
   const penaltyAmount = daysPay(penaltyDays, basic, divisor);
 
-  // A month the employee joined part-way through: the days before the start date are not paid.
+  // A month the employee joined part-way through: the working days before the start date are not paid.
   const daysBeforeStart = Math.min(Math.max(0, input.daysBeforeStart ?? 0), divisor);
   const beforeStartAmount = daysPay(daysBeforeStart, basic, divisor);
-  // One they left part-way through: the days after the last working day are not paid either
+  // One they left part-way through: the working days after the last working day are not paid either
   // (confirmed by the owner, 2026-12-29). Together they never take more than the basic salary.
   const daysAfterEnd = Math.min(Math.max(0, input.daysAfterEnd ?? 0), divisor - daysBeforeStart);
   const afterEndAmount = daysPay(daysAfterEnd, basic, divisor);
