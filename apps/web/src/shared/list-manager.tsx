@@ -1,8 +1,7 @@
 'use client';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { DropdownMenu } from 'radix-ui';
-import type { ListItem } from '@cottonil/shared';
+import type { ListItemRef } from '@cottonil/shared';
 import { api, ApiError } from '@/lib/api';
 import { changeAddress, pageFrom, pageValue } from './address';
 import { Icon } from './icon';
@@ -10,6 +9,7 @@ import { LoadFailure } from './load-failure';
 import { localName, useText } from './locale';
 import { NamesDialog, type Names, type NamesDialogFields, type NamesResult } from './names-dialog';
 import { Pagination, pageSizes, type PageSize } from './pagination';
+import { RowMenu, type RowMenuItem } from './row-menu';
 import { SearchBox } from './search-box';
 import { useAddressSearch } from './use-address-search';
 import { usePagedList } from './use-paged-list';
@@ -58,6 +58,9 @@ export interface ListForm<T, V extends Names> {
   body?: (value: V, isNew: boolean) => object;
 }
 
+/** What every list here has: two names, and whether it is shown when the list can hide items. */
+export type ListRow = ListItemRef & { isActive?: boolean };
+
 /**
  * One managed list (§4) — departments, pay addition / deduction types: a page of the list in its
  * order (English name, Arabic name, shown or hidden, plus the list's own columns), Add, and per
@@ -65,13 +68,18 @@ export interface ListForm<T, V extends Names> {
  * `page` and `size` in the address); the browser only shows that page. `path` is the list's API route, `code` its error-code
  * prefix (`DEPARTMENT`).
  */
-export function ListManager<T extends ListItem = ListItem, V extends Names = Names>({
+export function ListManager<T extends ListRow = ListRow, V extends Names = Names>({
   path,
   code,
   copy,
   actions,
   columns,
   form,
+  hides = true,
+  byName = false,
+  menu,
+  notice,
+  onSaved,
 }: {
   path: string;
   code: string;
@@ -81,6 +89,16 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
   /** Columns before the names and after them (before the status). */
   columns?: { leading?: ListColumn<T>[]; trailing?: ListColumn<T>[] };
   form?: ListForm<T, V>;
+  /** False for a list whose items are never hidden (the companies, §5): no status, no Hide. */
+  hides?: boolean;
+  /** The list is ordered by name (the companies), so a new item can be on any page. */
+  byName?: boolean;
+  /** The list's own row actions, after Edit. */
+  menu?: (item: T) => RowMenuItem[];
+  /** What was just done, under the heading. */
+  notice?: ReactNode;
+  /** After an item was added or changed. */
+  onSaved?: (item: T) => void;
 }) {
   const { ar, t } = useText();
   const params = useSearchParams();
@@ -90,7 +108,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
   const { q, text, setText, clear } = useAddressSearch();
   const list = usePagedList<T>({
     path: `${path}?${new URLSearchParams({
-      includeHidden: 'true',
+      ...(hides ? { includeHidden: 'true' } : {}),
       page: String(page),
       limit: String(size),
       ...(q ? { q } : {}),
@@ -115,7 +133,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
     'lmName lmEn',
     'lmName lmAr',
     ...trailing.map((column) => 'lmExtra' + (column.money ? ' lmMoney' : '')),
-    'lmStatus',
+    ...(hides ? ['lmStatus'] : []),
     'lmActions',
   ];
 
@@ -140,16 +158,26 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
     const body = form?.body ? form.body(value, isNew) : value;
     try {
       if (editing === 'new') {
-        await api<T>(path, body, undefined, { method: 'POST' });
+        const { data } = await api<T>(path, body, undefined, { method: 'POST' });
+        if (byName) {
+          // On one page it is in sight; on more, a search for it shows it.
+          if (q || total === null || total >= size) setText(data.nameEn);
+          list.reload();
+          onSaved?.(data);
+          return 'saved';
+        }
         // A new item goes last: show the last page of the whole list, where it landed. A search
         // hides how long that list is, so ask for a page past its end (usePagedList goes back).
         const last = q || total === null ? 999_999 : Math.ceil((total + 1) / size);
         if (last !== page) clear(pageValue(last));
         else list.reload();
+        onSaved?.(data);
       } else if (editing) {
-        list.replace(
-          (await api<T>(`${path}/${editing.id}`, body, undefined, { method: 'PATCH' })).data,
-        );
+        const { data } = await api<T>(`${path}/${editing.id}`, body, undefined, {
+          method: 'PATCH',
+        });
+        list.replace(data);
+        onSaved?.(data);
       }
       return 'saved';
     } catch (err) {
@@ -181,6 +209,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
           {t('Could not change the item. Please retry.', 'تعذر تعديل العنصر. حاول مرة أخرى.')}
         </p>
       ) : null}
+      {notice}
       <section className="box lmPanel" aria-busy={loading}>
         <div className="lmTools">
           <SearchBox
@@ -235,9 +264,11 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                       {column.header}
                     </th>
                   ))}
-                  <th scope="col" className="lmStatusCol">
-                    {t('Status', 'الحالة')}
-                  </th>
+                  {hides ? (
+                    <th scope="col" className="lmStatusCol">
+                      {t('Status', 'الحالة')}
+                    </th>
+                  ) : null}
                   <th scope="col" className="lmActionsCol">
                     <span className="srOnly">{t('Actions', 'الإجراءات')}</span>
                   </th>
@@ -246,7 +277,7 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
               <tbody>
                 {rows?.length
                   ? rows.map((item) => (
-                      <tr key={item.id} data-hidden={!item.isActive || undefined}>
+                      <tr key={item.id} data-hidden={(hides && !item.isActive) || undefined}>
                         {leading.map((column) => (
                           <td key={column.key} className="lmExtra" data-column={column.key}>
                             {column.cell(item)}
@@ -267,11 +298,13 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                             {column.cell(item)}
                           </td>
                         ))}
-                        <td className="lmStatus">
-                          <span className={'status' + (item.isActive ? '' : ' off')}>
-                            {item.isActive ? t('Shown', 'ظاهر') : t('Hidden', 'مخفي')}
-                          </span>
-                        </td>
+                        {hides ? (
+                          <td className="lmStatus">
+                            <span className={'status' + (item.isActive ? '' : ' off')}>
+                              {item.isActive ? t('Shown', 'ظاهر') : t('Hidden', 'مخفي')}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="lmActionsCol lmActions">
                           <RowMenu
                             label={t(
@@ -286,17 +319,18 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
                                 label: t('Edit', 'تعديل'),
                                 onSelect: () => setEditing(item),
                               },
-                              item.isActive
-                                ? {
-                                    icon: 'hide',
-                                    label: t('Hide', 'إخفاء'),
-                                    onSelect: () => void toggle(item),
-                                  }
-                                : {
-                                    icon: 'show',
-                                    label: t('Show', 'إظهار'),
-                                    onSelect: () => void toggle(item),
-                                  },
+                              ...(menu?.(item) ?? []),
+                              ...(hides
+                                ? [
+                                    {
+                                      icon: item.isActive ? 'hide' : 'show',
+                                      label: item.isActive
+                                        ? t('Hide', 'إخفاء')
+                                        : t('Show', 'إظهار'),
+                                      onSelect: () => void toggle(item),
+                                    } as const,
+                                  ]
+                                : []),
                             ]}
                           />
                         </td>
@@ -348,49 +382,5 @@ export function ListManager<T extends ListItem = ListItem, V extends Names = Nam
         />
       ) : null}
     </>
-  );
-}
-
-/** One ⋯ menu per row, never loose buttons. */
-function RowMenu({
-  label,
-  busy,
-  disabled,
-  items,
-}: {
-  label: string;
-  busy: boolean;
-  disabled: boolean;
-  items: { icon: 'edit' | 'hide' | 'show'; label: string; onSelect: () => void }[];
-}) {
-  const { ar } = useText();
-  return (
-    <DropdownMenu.Root dir={ar ? 'rtl' : 'ltr'}>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          className="lmMore"
-          aria-label={label}
-          aria-busy={busy || undefined}
-          disabled={disabled || busy}
-        >
-          <Icon name={busy ? 'retry' : 'more'} className={busy ? 'lmSpin' : undefined} />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu box lmMenu" align="end" sideOffset={4}>
-          {items.map((item) => (
-            <DropdownMenu.Item
-              key={item.icon}
-              className="option flex lmItem"
-              onSelect={item.onSelect}
-            >
-              <Icon name={item.icon} />
-              <span className="grow">{item.label}</span>
-            </DropdownMenu.Item>
-          ))}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
   );
 }

@@ -339,13 +339,21 @@ test.describe('directory search', () => {
       if (m.type() === 'error' && /hydrat|#418/i.test(m.text())) errors.push(m.text());
     });
     await open();
-    await page.evaluate(
-      (created) => sessionStorage.setItem('cottonil-created-employee', JSON.stringify(created)),
-      { id: ahmed.id, code: ahmed.code, fullName: ahmed.fullName },
-    );
-    await page.reload();
-    await loaded(page);
+    const me = (await (await page.request.get('/api/v1/auth/me')).json()).data;
+    const hired = async (owner: string) => {
+      const value = { id: ahmed.id, code: ahmed.code, fullName: ahmed.fullName };
+      await page.evaluate(
+        (entry) => sessionStorage.setItem('cottonil-tab:created-employee', JSON.stringify(entry)),
+        { owner, value },
+      );
+      await page.reload();
+      await loaded(page);
+    };
     const banner = page.locator('main .bannerOk[role="status"]');
+    // Hired while they worked in another company: never named in this one.
+    await hired(`${me.userId}:another-company`);
+    await expect(banner).toHaveCount(0);
+    await hired(`${me.userId}:${me.tenantId}`);
     await expect(banner).toContainText(ahmed.code);
     expect(errors).toEqual([]);
     await banner.getByRole('link', { name: 'Open record' }).click();

@@ -95,7 +95,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       throw new HttpException('INVALID_CREDENTIALS', 401);
     }
     const { tokens, row } = issue();
-    await this.sessions.create({ tenantId: user.tenant.id, userId: user.id }, row);
+    const actor = { tenantId: user.tenant.id, userId: user.id };
+    if (!(await this.sessions.create(actor, row, user.passwordHash))) {
+      throw new HttpException('INVALID_CREDENTIALS', 401);
+    }
     return { tokens, actor: userSession(user) };
   }
 
@@ -126,14 +129,15 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     sessionId: string,
     { currentPassword, newPassword }: ChangePasswordDto,
   ): Promise<Session> {
-    const current = await this.sessions.passwordHash(actor.userId);
+    const { passwordHash: current, tenantId } = await this.sessions.own(actor.userId);
     // Not 401: the session is fine, and the web app would try to renew it.
     if (!fitsBcrypt(currentPassword) || !(await compare(currentPassword, current))) {
       throw new HttpException('CURRENT_PASSWORD_WRONG', 400);
     }
     if (newPassword === currentPassword) throw new HttpException('PASSWORD_SAME', 400);
+    // In their own company's history, wherever a super admin is working.
     const changed = await this.sessions.changePassword(
-      actor,
+      { tenantId, userId: actor.userId },
       sessionId,
       current,
       await hashPassword(newPassword),

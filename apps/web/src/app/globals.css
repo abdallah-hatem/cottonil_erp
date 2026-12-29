@@ -3979,3 +3979,315 @@ html:not(.dark) .signin .brand {
   flex-wrap: wrap;
   justify-content: center;
 }
+
+/* ==========================================================================
+   Companies (§5) · the company in the top bar, choosing a password, companies and users
+   ========================================================================== */
+.company {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.company > svg {
+  color: var(--primary-ink);
+}
+
+.company > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.coPick {
+  flex: 0 1 240px;
+}
+
+.top .crumb {
+  min-width: 0;
+}
+
+.coMoved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-weight: 600;
+}
+
+[dir='rtl'] .coMoved {
+  padding: 6px 14px 6px 6px;
+}
+
+.coMoved p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.coMoved button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: inherit;
+}
+
+.coMoved button:hover {
+  background: none;
+}
+
+.cpBox {
+  padding: 26px;
+}
+
+.cpBox > p {
+  margin: 0;
+}
+
+.cpBox form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.cpBox input,
+.cpBox button {
+  min-height: 44px;
+}
+
+.cpBox form p {
+  margin: 0;
+}
+
+.cpWho {
+  margin-top: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.adDone {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-control);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.adUnit {
+  display: none;
+}
+
+.adHere {
+  margin-inline-start: 10px !important;
+}
+
+.adTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.adTools .sbBox {
+  flex: 1 1 260px;
+}
+
+.adFilter {
+  flex: 0 1 280px;
+  min-width: 0;
+  gap: 4px;
+}
+
+.adFilter .choice {
+  min-height: 44px;
+}
+
+.adClear {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.adTable td {
+  overflow-wrap: anywhere;
+}
+
+.adTable .adWho small {
+  font-weight: 500;
+}
+
+[dir='rtl'] .adTable .adWho small {
+  text-align: right;
+}
+
+.adYou {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.adTable .status,
+.adTable .adAccess {
+  white-space: nowrap;
+}
+
+.adText {
+  margin: 0;
+}
+
+.adPassword {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.adPassword p {
+  flex: 1;
+}
+
+.adFixed {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+
+.adFixed > div {
+  display: flex;
+  gap: 10px;
+}
+
+.adFixed dt {
+  flex: none;
+  width: 110px;
+  color: var(--muted);
+}
+
+.adFixed dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+}
+
+.adGrants {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.adGrants legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.adGrant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.adGrant label {
+  flex: 1;
+  padding-block: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.adGrant .chkBox:disabled + label {
+  cursor: not-allowed;
+}
+
+.ndActions .ndDanger {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+
+.ndActions .ndDanger:hover:not(:disabled) {
+  background: var(--danger-border);
+}
+
+/* Narrow: a user is a card. Who, then their company and what they may do, with the ⋯ in its corner. */
+@container lm-list (max-width: 680px) {
+  .adUnit {
+    display: inline;
+  }
+  .adTable tbody tr,
+  [dir='rtl'] .adTable tbody tr {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'who actions'
+      'company company'
+      'access access'
+      'status status';
+    align-items: start;
+    gap: 4px 8px;
+  }
+  .adTable td.adWho {
+    grid-area: who;
+  }
+  .adTable td.adCompany {
+    grid-area: company;
+    font-weight: 600;
+  }
+  .adTable td.adAccess {
+    grid-area: access;
+    white-space: normal;
+    color: var(--muted);
+  }
+  .adTable td.lmStatus {
+    grid-area: status;
+  }
+  .adTable td.lmActions {
+    grid-area: actions;
+    position: static;
+  }
+}
+
+/* Phones: the top row is full, so the company has a line of its own under it. */
+@media (max-width: 620px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top .mobile {
+    flex: 1 1 0;
+  }
+  .top > .grow {
+    display: none;
+  }
+  .top .crumb {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .top .company {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+  .adFilter {
+    flex-basis: 100%;
+  }
+}

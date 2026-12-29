@@ -18,6 +18,10 @@ export const Public = () => SetMetadata(accessKey, 'public');
 export const Authenticated = () => SetMetadata(accessKey, 'authenticated');
 export const RequirePermission = (key: Permission) => SetMetadata(accessKey, key);
 
+const anyCompanyKey = Symbol('any-company');
+/** A route that answers whichever company the page shows: the one that changes it. */
+export const FromAnyCompany = () => SetMetadata(anyCompanyKey, true);
+
 export interface AuthRequest extends Request {
   actor: Session;
   sessionId: string;
@@ -43,8 +47,9 @@ export function routeAccess(reflector: Reflector, context: ExecutionContext) {
  * password, and anything from a page that shows another company than the session's (a super admin
  * switched in another tab), which would otherwise be done in the wrong one (§5).
  */
-function refuseStale(request: AuthRequest, actor: Session) {
+function refuseStale(request: AuthRequest, actor: Session, anyCompany: boolean) {
   if (actor.mustChangePassword) throw new HttpException('PASSWORD_CHANGE_REQUIRED', 403);
+  if (anyCompany) return;
   const shown = request.headers[companyHeader.toLowerCase()];
   if (shown !== undefined && shown !== actor.tenantId) {
     throw new HttpException('COMPANY_CHANGED', 409);
@@ -78,7 +83,10 @@ export class SessionGuard implements CanActivate {
       throw new HttpException('FORBIDDEN', 403);
     }
     // `authenticated` marks the session's own routes: who am I, change my password.
-    if (access !== 'authenticated') refuseStale(request, actor);
+    if (access !== 'authenticated') {
+      const anyCompany = this.reflector.get<boolean>(anyCompanyKey, context.getHandler()) === true;
+      refuseStale(request, actor, anyCompany);
+    }
     request.actor = actor;
     request.sessionId = sessionId;
     return true;

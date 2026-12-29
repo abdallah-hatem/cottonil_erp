@@ -141,6 +141,12 @@ export class UsersRepository {
         }),
       );
       if (!after.isActive) await tx.session.deleteMany({ where: { userId: id } });
+      // Out of the company they were working in for good, even if they are made one again.
+      if (before.superAdmin && !after.superAdmin)
+        await tx.session.updateMany({
+          where: { userId: id },
+          data: { tenantId: after.company.id },
+        });
       const actor = { tenantId: after.company.id, userId: actorId };
       await auditEdit(tx, actor, 'admin.user.updated', id, access(before), access(after));
       return after;

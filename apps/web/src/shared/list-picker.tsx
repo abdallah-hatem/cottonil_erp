@@ -24,6 +24,7 @@ export function ListPicker<
   ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
+  inDialog?: boolean;
   /** The whole list, already loaded: filtered in the browser, no request per open or keystroke. */
   items?: readonly T[];
 }) {

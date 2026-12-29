@@ -6,6 +6,7 @@ import {
   RequirePermission,
   Public,
   Authenticated,
+  FromAnyCompany,
   type AuthRequest,
 } from './session.guard';
 import type { AuthService } from './auth.service';
@@ -25,6 +26,10 @@ class Example {
 
   @RequirePermission('admin')
   admin() {}
+
+  @RequirePermission('hr')
+  @FromAnyCompany()
+  move() {}
 }
 
 const actor = { tenantId: 'tenant', userId: 'demo', displayName: 'Demo', permissions: ['hr'] };
@@ -90,6 +95,12 @@ describe('SessionGuard', () => {
     await expect(fixture(hr, Example, from('')).activate()).rejects.toMatchObject({ status: 409 });
     await expect(fixture(hr, Example, from('tenant')).activate()).resolves.toBe(true);
     await expect(fixture(me, Example, from('other')).activate()).resolves.toBe(true);
+    const { move } = Example.prototype;
+    await expect(fixture(move, Example, from('other')).activate()).resolves.toBe(true);
+    const session = { permissions: ['payroll'] };
+    await expect(fixture(move, Example, { session }).activate()).rejects.toMatchObject({
+      status: 403,
+    });
   });
 
   it('allows only the session itself until a temporary password is changed', async () => {

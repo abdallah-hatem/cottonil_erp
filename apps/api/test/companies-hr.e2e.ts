@@ -6,6 +6,7 @@ import request from 'supertest';
 import type { Session, UserAccount } from '@cottonil/shared';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
+import { AuthRepository } from '../src/core/auth/auth.repository';
 import { DatabaseService } from '../src/database/database.service';
 import { TENANT } from './tenant';
 
@@ -135,8 +136,22 @@ describe('working in another company', () => {
     expect(await errorOf(hire(agent, homeDepartment), 400)).toBe('DEPARTMENT_NOT_FOUND');
 
     // They may change things there, and that company's history names them.
+    const listed = async () =>
+      ((await agent.get(departments).expect(200)).body.data as { id: string }[]).map((d) => d.id);
+    expect(await listed()).not.toContain(homeDepartment);
     const there = await department(agent);
+    expect(await listed()).toContain(there);
     const hired = (await hire(agent, there).expect(201)).body.data.id as string;
+    const found = async () =>
+      (
+        (
+          await agent
+            .get(`${people}?q=${encodeURIComponent(`Company Hire ${tag}`)}&limit=100`)
+            .expect(200)
+        ).body.data as { id: string }[]
+      ).map((employee) => employee.id);
+    expect(await found()).toContain(hired);
+    expect(await found()).not.toContain(home);
     const profile = (await agent.get(`${people}/${hired}`).expect(200)).body.data;
     expect(profile.createdBy).toBe(`Person ${tag}`);
     await agent
@@ -192,10 +207,12 @@ describe('working in another company', () => {
     await save(other.id).expect(201);
     const [saved] = await db.department.findMany({ where: { nameEn } });
     expect(saved.tenantId).toBe(other.id);
+    // Choosing a company works from any page, or a tab left behind could never catch up.
+    await enter(agent, TENANT).set('X-Company', TENANT).expect(200);
     // The session's own routes answer whatever the page shows, so it can find out.
     await agent
       .get(route + '/auth/me')
-      .set('X-Company', TENANT)
+      .set('X-Company', other.id)
       .expect(200);
   });
 
@@ -235,6 +252,40 @@ describe('working in another company', () => {
     expect(await me(agent)).toMatchObject({ tenantId: TENANT, permissions: ['payroll'] });
     await agent.get(people).expect(403);
     expect(await errorOf(enter(agent, other.id), 403)).toBe('FORBIDDEN');
+    // Signing out is theirs too: nothing more is written in the company they left.
+    await agent.post(route + '/auth/logout').expect(200);
+    const signOuts = await db.audit.findMany({
+      where: { userId: id, action: 'auth.session.revoked' },
+      select: { tenantId: true },
+    });
+    expect(signOuts).toEqual([{ tenantId: TENANT }]);
+  });
+
+  test('made a super admin again, they start from their own company', async () => {
+    const { agent, id } = await person({ isSuperAdmin: true });
+    await enter(agent, other.id).expect(200);
+    for (const superAdmin of [false, true])
+      await admin.agent.patch(`${accounts}/${id}`).send({ superAdmin }).expect(200);
+    expect(await me(agent)).toMatchObject({
+      tenantId: TENANT,
+      permissions: ['hr', 'payroll', 'admin'],
+    });
+  });
+
+  test('changing one’s own password is recorded in one’s own company', async () => {
+    const { agent, id } = await person({ isSuperAdmin: true });
+    await enter(agent, other.id).expect(200);
+    const body = { currentPassword: password, newPassword: temporary };
+    const changed = await agent
+      .post(route + '/auth/password')
+      .send(body)
+      .expect(200);
+    expect(changed.body.data.tenantId).toBe(other.id);
+    const entries = await db.audit.findMany({
+      where: { userId: id, action: 'auth.password.changed' },
+      select: { tenantId: true },
+    });
+    expect(entries).toEqual([{ tenantId: TENANT }]);
   });
 });
 
@@ -430,6 +481,73 @@ describe('users', () => {
     await agent.get(route + '/auth/me').expect(401);
     await signedIn(email, password, 401);
     expect((await me(await signedIn(email, temporary))).mustChangePassword).toBe(true);
+  });
+
+  test('no answer about a user or a session holds a password or its hash', async () => {
+    const body = newUser(TENANT);
+    const made = await admin.agent.post(accounts).send(body).expect(201);
+    const one = `${accounts}/${made.body.data.id}`;
+    const agent = request.agent(app.getHttpServer());
+    const sent = [
+      made,
+      await agent.post(route + '/auth/login').send({ email: body.email, password: temporary }),
+      await agent.get(route + '/auth/me'),
+      await agent
+        .post(route + '/auth/password')
+        .send({ currentPassword: temporary, newPassword: password }),
+      await agent.post(route + '/auth/refresh').send({}),
+      await admin.agent.patch(one).send({ displayName: 'Renamed ' + tag }),
+      await admin.agent.post(one + '/password').send({ password: temporary }),
+    ];
+    for (const { status, text } of sent) {
+      expect([200, 201]).toContain(status);
+      expect(text).not.toMatch(/passwordHash|\$2[aby]\$/);
+      expect(text).not.toContain(temporary);
+      expect(text).not.toContain(password);
+    }
+  });
+
+  // A sign-in checks the password, then opens the session. Whatever ends the user's sessions in
+  // between has to stop that one too.
+  test.each([
+    ['a changed password', { passwordHash: 'another' }],
+    ['a deactivation', { isActive: false }],
+  ])('%s stops a sign-in that is already under way', async (_, change) => {
+    const { id } = await person();
+    const { passwordHash: checked } = await db.user.findUniqueOrThrow({ where: { id } });
+    const row = {
+      accessHash: randomUUID(),
+      refreshHash: randomUUID(),
+      accessExpiresAt: new Date(Date.now() + 60_000),
+      refreshExpiresAt: new Date(Date.now() + 60_000),
+    };
+    let signingIn!: Promise<boolean>;
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: change });
+      await tx.session.deleteMany({ where: { userId: id } });
+      signingIn = app.get(AuthRepository).create({ tenantId: TENANT, userId: id }, row, checked);
+      // Time to reach the user's row, which this transaction holds.
+      await new Promise((done) => setTimeout(done, 300));
+    });
+    expect(await signingIn).toBe(false);
+    expect(await db.session.count({ where: { userId: id } })).toBe(0);
+  });
+
+  test('a demotion stops a switch that is already under way', async () => {
+    const { id } = await person({ isSuperAdmin: true });
+    const session = await db.session.findFirstOrThrow({ where: { userId: id } });
+    let entering!: Promise<unknown>;
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { isSuperAdmin: false } });
+      entering = app
+        .get(AuthRepository)
+        .enterCompany(id, session.id, other.id)
+        .catch((error: unknown) => error);
+      await new Promise((done) => setTimeout(done, 300));
+    });
+    expect(await entering).toMatchObject({ status: 403 });
+    const after = await db.session.findUniqueOrThrow({ where: { id: session.id } });
+    expect(after.tenantId).toBe(TENANT);
   });
 
   test('nobody ends their own access', async () => {

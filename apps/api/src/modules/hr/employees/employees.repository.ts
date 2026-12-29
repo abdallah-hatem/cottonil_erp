@@ -111,7 +111,7 @@ export class EmployeesRepository {
     tenantId: string,
     { q, page, limit, sort, order }: EmployeeQuery,
   ): Promise<Paginated<EmployeeSummary>> {
-    const where: Prisma.EmployeeWhereInput = { tenantId, ...textSearch(q) };
+    const where: Prisma.EmployeeWhereInput = { ...textSearch(q), tenantId };
     const [total, rows] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),
@@ -140,7 +140,7 @@ export class EmployeesRepository {
     tenantId: string,
     { q, page, limit }: { q?: string; page: number; limit: number },
   ): Promise<Paginated<PayrollEmployeeOption>> {
-    const where: Prisma.EmployeeWhereInput = { tenantId, ...textSearch(q) };
+    const where: Prisma.EmployeeWhereInput = { ...textSearch(q), tenantId };
     const [total, data] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),

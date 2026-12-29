@@ -2,7 +2,14 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import type { Session } from '@cottonil/shared';
 import { AuthService, ACCESS_MS, REFRESH_MS } from './auth.service';
-import { Actor, Authenticated, Public, RequirePermission, SessionId } from './session.guard';
+import {
+  Actor,
+  Authenticated,
+  FromAnyCompany,
+  Public,
+  RequirePermission,
+  SessionId,
+} from './session.guard';
 import { LoginDto } from './login.dto';
 import { ChangePasswordDto, EnterCompanyDto } from './session.dto';
 import { LimitPerAccount, LimitPerSession } from './rate-limit';
@@ -57,6 +64,7 @@ export class AuthController {
 
   /** The company to work in from here on (§5). */
   @RequirePermission('admin')
+  @FromAnyCompany()
   @Post('company')
   @HttpCode(200)
   enterCompany(
