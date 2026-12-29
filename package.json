@@ -4,6 +4,7 @@
   "packageManager": "pnpm@10.18.3",
   "scripts": {
     "build": "turbo run build",
+    "dev": "pnpm -r --parallel run dev",
     "typecheck": "turbo run typecheck",
     "generate": "pnpm --filter api exec prisma generate",
     "migrate": "pnpm --filter api exec prisma migrate deploy",
