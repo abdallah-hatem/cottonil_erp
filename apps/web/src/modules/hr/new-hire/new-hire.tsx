@@ -43,6 +43,8 @@ import { Checkbox } from '@/shared/checkbox';
 import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
+import { useTab } from '@/shared/tab-store';
+import { CREATED, type Created } from '../employees/created-banner';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
 import { isPdf, pdfDocuments, UnusablePdf } from './pdf-documents';
 import { useNewHireLabels, type FieldProblem, type ScanErrorKind } from './labels';
@@ -170,6 +172,7 @@ export function NewHire() {
   const slotsRef = useRef(slots);
   const formRef = useRef(form);
   const leftRef = useRef(false);
+  const tab = useTab();
 
   function commitForm(next: HireForm) {
     formRef.current = next;
@@ -435,14 +438,10 @@ export function NewHire() {
         headers: { 'Idempotency-Key': key },
       });
       revokeAllPreviews();
-      try {
-        window.sessionStorage.setItem(
-          'cottonil-created-employee',
-          JSON.stringify({ id: res.data.id, code: res.data.code, fullName: res.data.fullName }),
-        );
-      } catch {
-        // Ignore storage errors
-      }
+      const { id, code, fullName } = res.data;
+      tab.write(CREATED, { id, code, fullName } satisfies Created);
+      // HR went elsewhere while it was saving, perhaps to another company: they stay there.
+      if (leftRef.current) return;
       router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
     } catch (err) {
       // On phones the message is on the form tab, wherever HR went while it was saving.

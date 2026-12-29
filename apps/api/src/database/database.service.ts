@@ -2,8 +2,8 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 
 /**
- * The generated columns the database fills (migrations 202612170001_search_fold and
- * 202612240002_directory_filters): searched and ordered on, never read into rows, so a query without
+ * The generated columns the database fills (migrations 202612170001_search_fold,
+ * 202612240002_directory_filters and 202612290002_super_admin): searched and ordered on, never read into rows, so a query without
  * an explicit `select` never returns them.
  */
 export const SEARCH_OMIT = {
@@ -14,6 +14,8 @@ export const SEARCH_OMIT = {
     foldJobTitle: true,
     codeNumber: true,
   },
+  user: { foldName: true },
+  tenant: { foldEn: true, foldAr: true, compactEn: true, compactAr: true },
 } as const;
 
 @Injectable()

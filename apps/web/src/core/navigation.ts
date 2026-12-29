@@ -27,7 +27,7 @@ interface Area {
   pages: [Page, ...Page[]];
 }
 
-/** In the order "the first area the operator may use" reads them (§1): HR, then payroll. */
+/** In the order "the first area the operator may use" reads them (§1): HR, payroll, the group. */
 export const areas: readonly Area[] = [
   {
     grant: 'hr',
@@ -71,6 +71,24 @@ export const areas: readonly Area[] = [
       },
     ],
   },
+  // Super admins only (§5): the companies and everyone's accounts, whichever company they work in.
+  {
+    grant: 'admin',
+    icon: 'companies',
+    label: { en: 'Group', ar: 'المجموعة' },
+    pages: [
+      {
+        path: '/admin/companies',
+        icon: 'companies',
+        label: { en: 'Companies', ar: 'الشركات' },
+      },
+      {
+        path: '/admin/users',
+        icon: 'accounts',
+        label: { en: 'Users', ar: 'المستخدمون' },
+      },
+    ],
+  },
 ];
 
 /** Whether an address is an Arabic page. The address decides the language: `/ar/…`. */
@@ -90,7 +108,7 @@ export function homeFor(
   return area ? (arabic ? '/ar' : '/en') + area.pages[0].path : null;
 }
 
-/** What an address shows. Without a `page` it is a way in: `/en`, `/en/hr`, `/en/payroll`. */
+/** What an address shows. Without a `page` it is a way in: `/en`, `/en/hr`, `/en/payroll`, `/en/admin`. */
 export function locate(pathname: string) {
   const path = '/' + pathname.split('/').slice(2).filter(Boolean).join('/');
   for (const area of areas)

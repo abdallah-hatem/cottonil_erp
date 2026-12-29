@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { searchKey, type Permission } from '@cottonil/shared';
+import { searchKey, type Grant } from '@cottonil/shared';
 import { hash } from 'bcryptjs';
 import { audit } from '../src/core/audit';
 const db = new PrismaClient();
@@ -16,21 +16,33 @@ async function seed() {
     throw Error('Local demo password required');
   await db.tenant.upsert({
     where: { id: tenantId },
-    create: { id: tenantId, name: 'Cottonil', slug: 'cottonil' },
+    create: { id: tenantId, nameEn: 'Cottonil', nameAr: 'قطونيل' },
     update: {},
   });
   const passwordHash = await hash(password, 12);
-  const accounts: { email: string; displayName: string; permissions: Permission[] }[] = [
+  const accounts: {
+    email: string;
+    displayName: string;
+    permissions: Grant[];
+    isSuperAdmin?: boolean;
+  }[] = [
     { email: 'hr@cottonil.example', displayName: 'HR Demo', permissions: ['hr', 'payroll'] },
     { email: 'payroll@cottonil.example', displayName: 'Payroll Demo', permissions: ['payroll'] },
     { email: 'hronly@cottonil.example', displayName: 'HR Only Demo', permissions: ['hr'] },
     { email: 'nogrant@cottonil.example', displayName: 'No Access Demo', permissions: [] },
+    // Every company with one sign-in (§5).
+    {
+      email: 'admin@cottonil.example',
+      displayName: 'Super Admin Demo',
+      permissions: [],
+      isSuperAdmin: true,
+    },
   ];
-  for (const { email, displayName, permissions } of accounts)
+  for (const { email, displayName, permissions, isSuperAdmin } of accounts)
     await db.$transaction(async (tx) => {
       if (await tx.user.findUnique({ where: { email } })) return;
       const user = await tx.user.create({
-        data: { tenantId, email, passwordHash, displayName, permissions },
+        data: { tenantId, email, passwordHash, displayName, permissions, isSuperAdmin },
       });
       await audit(tx, { tenantId, userId: user.id }, 'demo.user.created', user.id);
     });
@@ -106,5 +118,18 @@ async function seed() {
         id,
       );
     });
+  // A second company (§5), so switching has somewhere to go. Left as it is once it exists.
+  await db.$transaction(async (tx) => {
+    const foldEn = searchKey('Cottonil Two');
+    if (await tx.tenant.findUnique({ where: { foldEn }, select: { id: true } })) return;
+    const admin = await tx.user.findUniqueOrThrow({ where: { email: 'admin@cottonil.example' } });
+    const two = await tx.tenant.create({ data: { nameEn: 'Cottonil Two', nameAr: 'قطونيل تو' } });
+    const actor = { tenantId: two.id, userId: admin.id };
+    await audit(tx, actor, 'admin.company.created', two.id);
+    const knitting = await tx.department.create({
+      data: { tenantId: two.id, nameEn: 'Knitting', nameAr: 'التريكو', sortOrder: 1 },
+    });
+    await audit(tx, actor, 'hr.department.created', knitting.id);
+  });
 }
 seed().finally(() => db.$disconnect());

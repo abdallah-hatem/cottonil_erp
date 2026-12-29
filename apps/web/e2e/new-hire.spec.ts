@@ -420,6 +420,7 @@ test('Scenario 12: signed-out sees sign-in and payroll-only operator is denied H
   await page.goto('/en/hr/employees/new');
   await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
 
+  const company = { id: randomUUID(), nameEn: 'Cottonil', nameAr: 'قطونيل' };
   await page.route('**/api/v1/auth/me', async (route) => {
     await route.fulfill({
       status: 200,
@@ -427,7 +428,14 @@ test('Scenario 12: signed-out sees sign-in and payroll-only operator is denied H
       body: JSON.stringify({
         success: true,
         statusCode: 200,
-        data: { userId: randomUUID(), displayName: 'Payroll Only', permissions: ['payroll'] },
+        data: {
+          tenantId: company.id,
+          company,
+          userId: randomUUID(),
+          displayName: 'Payroll Only',
+          permissions: ['payroll'],
+          mustChangePassword: false,
+        },
       }),
     });
   });

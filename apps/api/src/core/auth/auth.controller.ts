@@ -2,8 +2,16 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import type { Session } from '@cottonil/shared';
 import { AuthService, ACCESS_MS, REFRESH_MS } from './auth.service';
-import { Actor, Authenticated, Public } from './session.guard';
+import {
+  Actor,
+  Authenticated,
+  FromAnyCompany,
+  Public,
+  RequirePermission,
+  SessionId,
+} from './session.guard';
 import { LoginDto } from './login.dto';
+import { ChangePasswordDto, EnterCompanyDto } from './session.dto';
 import { LimitPerAccount, LimitPerSession } from './rate-limit';
 
 function sessionCookies(res: Response, tokens?: { access: string; refresh: string }) {
@@ -52,6 +60,31 @@ export class AuthController {
   @Get('me')
   me(@Actor() actor: Session) {
     return actor;
+  }
+
+  /** The company to work in from here on (§5). */
+  @RequirePermission('admin')
+  @FromAnyCompany()
+  @Post('company')
+  @HttpCode(200)
+  enterCompany(
+    @Actor() actor: Session,
+    @SessionId() sessionId: string,
+    @Body() { companyId }: EnterCompanyDto,
+  ) {
+    return this.auth.enterCompany(actor, sessionId, companyId);
+  }
+
+  @Authenticated()
+  @LimitPerAccount()
+  @Post('password')
+  @HttpCode(200)
+  changePassword(
+    @Actor() actor: Session,
+    @SessionId() sessionId: string,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.auth.changePassword(actor, sessionId, dto);
   }
 
   // Access may have expired. The cookies themselves identify the session to end.

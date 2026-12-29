@@ -5,6 +5,10 @@ export interface AuditedFields {
   sortOrder: number;
   isActive: boolean;
   defaultAmount: number | null;
+  /** What a user may do (§5): each grant and the super admin flag. */
+  hr: boolean;
+  payroll: boolean;
+  superAdmin: boolean;
 }
 const audited: readonly (keyof AuditedFields)[] = [
   'nameEn',
@@ -12,6 +16,9 @@ const audited: readonly (keyof AuditedFields)[] = [
   'sortOrder',
   'isActive',
   'defaultAmount',
+  'hr',
+  'payroll',
+  'superAdmin',
 ];
 
 /** One changed field with its old and new value (the school ERP's audit shape). */
@@ -25,7 +32,7 @@ type Identity =
 export type AuditedRecord = Partial<AuditedFields> & { [K in Identity]?: never };
 
 /**
- * What changed between two states of a list item (§1). Only the fields above are ever read, so
+ * What changed between two states of a list item, a company or a user's access (§1, §5). Only the fields above are ever read, so
  * anything else on the records stays out of the trail even if a caller casts its way past the type.
  */
 export function auditChanges(before: AuditedRecord, after: AuditedRecord): AuditChange[] {

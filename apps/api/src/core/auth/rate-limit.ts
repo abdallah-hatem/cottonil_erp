@@ -24,7 +24,10 @@ export const rateLimitCounters: ThrottlerOptions[] = [
 ];
 
 export const accountLimitKey = Symbol('account-limit');
-/** Also counts the route's requests by the account (`email` in the body) they are about. */
+/**
+ * Counts the route's requests by the account they are about: the `email` in the body, and on a
+ * signed-in route the caller, who gets the same few tries.
+ */
 export const LimitPerAccount = () => SetMetadata(accountLimitKey, true);
 
 export const sessionLimitKey = Symbol('session-limit');

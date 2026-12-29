@@ -98,7 +98,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
   /** The tenant's whole list in order (a form's choices), narrowed by `where` (a pay item type's kind). */
   async all(tenantId: string, includeHidden: boolean, where: Where = {}): Promise<T[]> {
     const rows = await this.list().findMany({
-      where: { ...where, tenantId, ...(includeHidden ? {} : { isActive: true }) },
+      where: { ...where, ...(includeHidden ? {} : { isActive: true }), tenantId },
       orderBy: order,
       select: this.select,
     });
@@ -114,12 +114,12 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     q?: string;
     where?: Where;
   }): Promise<Paginated<T>> {
-    const { includeHidden, page, limit } = query;
+    const { tenantId, includeHidden, page, limit } = query;
     const where: Where = {
       ...query.where,
-      tenantId: query.tenantId,
       ...(includeHidden ? {} : { isActive: true }),
       ...eitherName(query.q),
+      tenantId,
     };
     const [total, data] = await this.db.$transaction(
       async (tx) =>
@@ -181,7 +181,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
       const updated = this.toItem(
         await this.list(tx).update({
           where: { id, tenantId },
-          data: this.toData({ ...input } as Row),
+          data: { ...this.toData({ ...input } as Row), tenantId },
           select: this.select,
         }),
       );
@@ -235,7 +235,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
       if (key === undefined) continue;
       const fold = language === 'en' ? { foldEn: key } : { foldAr: key };
       const clash = await this.list(tx).findFirst({
-        where: { ...scope, tenantId, ...fold, ...(id ? { id: { not: id } } : {}) },
+        where: { ...scope, ...fold, ...(id ? { id: { not: id } } : {}), tenantId },
         select: { id: true },
       });
       if (clash) throw nameTaken(this.config.code, language);

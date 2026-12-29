@@ -65,6 +65,8 @@ export interface SearchPickerProps<T extends { id: string }> {
    */
   items?: readonly T[];
   matches?: (item: T, q: string) => boolean;
+  /** Inside a dialog, whose scroll lock would otherwise stop the list from scrolling. */
+  inDialog?: boolean;
 }
 
 export function SearchPicker<T extends { id: string }>({
@@ -83,6 +85,7 @@ export function SearchPicker<T extends { id: string }>({
   disabled = false,
   items,
   matches,
+  inDialog = false,
 }: SearchPickerProps<T>) {
   const { ar, t } = useText();
   const listId = useId();
@@ -188,7 +191,7 @@ export function SearchPicker<T extends { id: string }>({
       : null;
 
   return (
-    <Popover.Root open={open} onOpenChange={change}>
+    <Popover.Root modal={inDialog} open={open} onOpenChange={change}>
       <Popover.Trigger asChild>
         <button
           id={id}

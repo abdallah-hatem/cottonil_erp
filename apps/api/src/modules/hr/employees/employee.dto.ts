@@ -16,8 +16,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { hireNameMax, maxScansPerHire, type Hire } from '@cottonil/shared';
-export const trim = () =>
-  Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
+import { trim } from '../../../common/utils/dto.util';
+export { trim };
 export class EmployeeDto implements Hire {
   // ID front, ID back and birth certificate: 0–3 scans (§2).
   @IsArray()

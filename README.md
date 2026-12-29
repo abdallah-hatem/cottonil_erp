@@ -43,7 +43,15 @@ To reserve tests for GitHub Actions across all clones and worktrees on one machi
 
 ## Tenants
 
-The app is multi-tenant. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant `cottonil` (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. The session (`/auth/me`) carries `tenantId`. Every repository query filters on it. National IDs and list names are unique within a tenant. Composite foreign keys `(tenantId, id)` stop a row from pointing at another tenant's user or department. Employee codes come from one shared sequence and stay globally unique. New repository code must take the caller's `tenantId` and filter by it.
+The app is multi-tenant: a tenant is a company of the group. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant Cottonil (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. National IDs and list names are unique within a tenant. A composite foreign key stops an employee from pointing at another tenant's department. Employee codes come from one shared sequence and stay globally unique.
+
+A super admin (`User.isSuperAdmin`) works in any company, one at a time, with every permission, and keeps the companies and users under `/admin`. `Session.tenantId` is the company being worked in, so records point at their user by id alone. The web app sends the company on screen as `X-Company`; when the session has moved to another one, the API answers 409 `COMPANY_CHANGED` and does nothing. Users made on screen start with a temporary password and can use only `/auth/*` until they change it. An installation's first super admin is made from an existing user, after `pnpm build`:
+
+```bash
+pnpm --filter api super-admin person@example.com
+```
+
+New repository code must take the caller's `tenantId` and filter by it. `apps/api/src/tenant-rules.spec.ts` fails CI when a query does not. One that crosses companies on purpose is listed there with its reason.
 
 ## API module boundaries
 

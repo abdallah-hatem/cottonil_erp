@@ -74,9 +74,8 @@ beforeAll(async () => {
   app = setup(await NestFactory.create(AppModule, { logger: false }));
   await app.init();
   db = app.get(DatabaseService);
-  tenantB = (
-    await db.tenant.create({ data: { name: 'Other ' + tag, slug: 'other-' + tag.toLowerCase() } })
-  ).id;
+  tenantB = (await db.tenant.create({ data: { nameEn: 'Other ' + tag, nameAr: 'أخرى ' + tag } }))
+    .id;
   a = (await operator(TENANT)).agent;
   b = (await operator(tenantB)).agent;
   deptA = await department(a);
