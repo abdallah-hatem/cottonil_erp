@@ -620,7 +620,7 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
     await expectNoFigures(page);
   };
   const expectNoLeak = async () => {
-    const kept = await page.evaluate(() =>
+    const everything = await page.evaluate(() =>
       JSON.stringify([
         { ...localStorage },
         { ...sessionStorage },
@@ -629,6 +629,8 @@ test('P7 nothing survives a reload, leaving or switching language; no pay value 
         history.state,
       ]),
     );
+    // Stored values name their user and company; the first company's id holds the digits 8000.
+    const kept = everything.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, 'id');
     for (const value of ['8000', '8,000', '800000', '837450', '8,374', 'Overtime', 'Uniform']) {
       expect(kept).not.toContain(value);
     }
