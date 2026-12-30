@@ -21,11 +21,11 @@ import { errorCode, useData } from '@/shared/use-data';
 const SIZE = 50;
 
 /**
- * HR → Attendance: one row per employee for the chosen month — scheduled working days, days at
+ * HR → Attendance → Month sheet: one row per employee for the chosen month — scheduled working days, days at
  * work, absence, paid and unpaid leave, lateness and overtime. Payroll reads these figures. Once
  * payroll approves the month the sheet is read-only until accounting returns it.
  */
-export function Attendance() {
+export function AttendanceMonthSheet() {
   const { t, ar } = useText();
   const [month, setMonth] = useState(thisMonth());
   const [text, setText] = useState('');
@@ -92,7 +92,11 @@ export function Attendance() {
     <>
       <div className="flex head prHead">
         <div className="grow">
-          <h1>{t('Attendance', 'الحضور والانصراف')}</h1>
+          <Link className="prBack" href={`${lang}/hr/attendance`}>
+            <Icon name={ar ? 'caretRight' : 'caretLeft'} />
+            {t('Daily attendance', 'الحضور اليومي')}
+          </Link>
+          <h1>{t('Month sheet', 'كشف الشهر')}</h1>
           <p>
             {t(
               'Working days, absences, late arrival, early leave and overtime come from the ZK fingerprint machines, read against each level’s shift. Record leave, check missing punches and correct any day. Payroll calculates pay from these figures.',
@@ -111,10 +115,6 @@ export function Attendance() {
             ariaLabel={t('Month', 'الشهر')}
           />
         </div>
-        <Link className="nhBackLink" href={`${lang}/hr/attendance/devices`}>
-          <Icon name="idCard" />
-          {t('Fingerprint machines', 'أجهزة البصمة')}
-        </Link>
         <button
           type="button"
           className="primary actionLink"
@@ -175,7 +175,7 @@ export function Attendance() {
         ) : (
           <div className="lmScroll scrollbar-clean">
             <table className={'lmTable prTable' + (list.loading && rows ? ' lmDim' : '')}>
-              <caption className="srOnly">{t('Attendance', 'الحضور والانصراف')}</caption>
+              <caption className="srOnly">{t('Month sheet', 'كشف الشهر')}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('Employee', 'الموظف')}</th>

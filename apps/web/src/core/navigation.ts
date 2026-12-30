@@ -65,6 +65,7 @@ export const areas: readonly Area[] = [
         icon: 'clock',
         label: { en: 'Attendance', ar: 'الحضور والانصراف' },
         under: [
+          { match: /^\/month$/, label: { en: 'Month sheet', ar: 'كشف الشهر' } },
           { match: /^\/devices$/, label: { en: 'Fingerprint machines', ar: 'أجهزة البصمة' } },
         ],
       },
@@ -100,11 +101,6 @@ export const areas: readonly Area[] = [
     icon: 'money',
     label: { en: 'Payroll', ar: 'الرواتب' },
     pages: [
-      {
-        path: '/payroll/preview',
-        icon: 'money',
-        label: { en: 'Pay preview', ar: 'معاينة الراتب' },
-      },
       {
         path: '/payroll/runs',
         icon: 'calculator',

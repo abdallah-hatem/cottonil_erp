@@ -3,13 +3,22 @@ import {
   attendanceFromPunches,
   attendanceIssues,
   cairoDay,
+  firstInLastOut,
   isoDay,
+  earlyDeparture,
+  lateArrival,
   levelPayRules,
   withDatedCounts,
+  type DailyAttendanceRow,
+  type EmployeeRule,
   type Month,
+  type NoPunchReason,
+  type Paginated,
 } from '@cottonil/shared';
 import type { TenantActor } from '../../../core/audit';
-import type { AttendanceDto, AttendanceQuery } from './attendance.dto';
+import type { AttendanceDto, AttendanceQuery, DailyAttendanceDto } from './attendance.dto';
+import { checkedSearch } from '../employees/employee-search';
+import { matchesDay, splitRules } from './day-rules.pure';
 import { AttendanceRepository } from './attendance.repository';
 import { DevicesRepository } from '../devices/devices.repository';
 import { LevelsService } from '../levels/levels.service';
@@ -19,8 +28,14 @@ const daysIn = (month: Month) => {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 
+/** Minutes after midnight as `HH:MM`. */
+const clock = (minutes: number | null) =>
+  minutes === null
+    ? null
+    : `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
 /**
- * HR's monthly attendance: the days payroll reads for each employee's month. Work days, absences
+ * HR's daily view of the punches, and monthly attendance: the days payroll reads for each employee's month. Work days, absences
  * and late days are built from the ZK fingerprint punches against the shift of each employee's
  * level, overtime days with them; HR records leave and may correct any figure.
  */
@@ -34,6 +49,99 @@ export class AttendanceService {
 
   list(tenantId: string, query: AttendanceQuery) {
     return this.attendance.page(tenantId, query);
+  }
+
+  /**
+   * Who came in on a day, read live from the punches (no build needed): earliest arrival first,
+   * then those without a punch by code.
+   */
+  async daily(
+    tenantId: string,
+    { date, page, limit, ...input }: DailyAttendanceDto,
+  ): Promise<Paginated<DailyAttendanceRow>> {
+    const { q, match, rules } = checkedSearch(input);
+    const { day: dayRules, employee: employeeRules } = splitRules(rules);
+    const onDay = (wanted: EmployeeRule[]) =>
+      this.attendance.onDay(tenantId, date, { q, match, rules: wanted, page, limit });
+    // With "any", someone the employee filters leave out may still match one on the day.
+    const either = match === 'any' && dayRules.length > 0;
+    const [employees, matched, book] = await Promise.all([
+      onDay(either ? [] : employeeRules),
+      either && employeeRules.length ? onDay(employeeRules) : [],
+      this.levels.book(tenantId),
+    ]);
+    const already = new Set(matched.map((e) => e.id));
+    const from = new Date(date + 'T00:00:00Z');
+    const punches = await this.devices.punches(
+      tenantId,
+      employees.flatMap((e) => e.fingerprintId ?? []),
+      from,
+      new Date(from.getTime() + 86_400_000),
+    );
+    const byPin = new Map<string, number[]>();
+    for (const { pin, at } of punches) {
+      const times = byPin.get(pin) ?? [];
+      times.push(at.getUTCHours() * 60 + at.getUTCMinutes());
+      byPin.set(pin, times);
+    }
+    const day = from.getUTCDate();
+    const all = employees.map((e) => {
+      const { shift, doubleTapMinutes } = levelPayRules(book, e.levelId);
+      const times = (e.fingerprintId && byPin.get(e.fingerprintId)) || [];
+      const { firstIn, lastOut } = firstInLastOut(times, doubleTapMinutes);
+      const reason: NoPunchReason | null =
+        firstIn !== null
+          ? null
+          : e.paidLeaveDates.includes(day)
+            ? 'PAID_LEAVE'
+            : e.unpaidLeaveDates.includes(day)
+              ? 'UNPAID_LEAVE'
+              : !shift.weekdays.includes(from.getUTCDay())
+                ? 'REST_DAY'
+                : e.fingerprintId === null
+                  ? 'NOT_ENROLLED'
+                  : 'NO_PUNCH';
+      // As the month sheet counts them: only on the shift's own days.
+      const scheduled = shift.weekdays.includes(from.getUTCDay());
+      const facts = {
+        absent: reason === 'NO_PUNCH',
+        lateMinutes: scheduled && firstIn !== null ? lateArrival(firstIn, shift) : 0,
+        earlyMinutes: scheduled && lastOut !== null ? earlyDeparture(lastOut, shift) : 0,
+        missingPunchOut: scheduled && firstIn !== null && lastOut === null,
+        onLeave: e.paidLeaveDates.includes(day) || e.unpaidLeaveDates.includes(day),
+        noFingerprintId: e.fingerprintId === null,
+      };
+      const { id, code, fullName, department, fingerprintId } = e;
+      return {
+        arrival: firstIn ?? Infinity,
+        facts,
+        row: {
+          employee: { id, code, fullName, department },
+          fingerprintId,
+          firstIn: clock(firstIn),
+          lastOut: clock(lastOut),
+          lateMinutes: facts.lateMinutes,
+          earlyMinutes: facts.earlyMinutes,
+          reason,
+        },
+      };
+    });
+    const rows = all.filter(({ row, facts }) =>
+      either
+        ? already.has(row.employee.id) || dayRules.some((r) => matchesDay(r, facts))
+        : dayRules.every((r) => matchesDay(r, facts)),
+    );
+    // Stable: equal arrivals, and everyone without a punch, stay in code order.
+    rows.sort((a, b) => (a.arrival === b.arrival ? 0 : a.arrival - b.arrival));
+    const total = rows.length;
+    return {
+      total,
+      page,
+      limit,
+      hasNextPage: page * limit < total,
+      hasPreviousPage: page > 1,
+      data: rows.slice((page - 1) * limit, page * limit).map(({ row }) => row),
+    };
   }
 
   async save(actor: TenantActor, employeeId: string, month: Month, dto: AttendanceDto) {

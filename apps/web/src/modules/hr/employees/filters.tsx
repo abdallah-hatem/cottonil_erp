@@ -4,15 +4,16 @@ import {
   blankRule,
   cleanRule,
   conditions,
-  directoryFields,
   maxRules,
   typedQuery,
   validRule,
   type Condition,
-  type DirectoryFilters,
-  type EmployeeField,
-  type EmployeeRule,
+  type FilterField,
+  type FilterRule,
   type ListItem,
+  type SearchFilters,
+  isDayFlag,
+  isDayMinutes,
 } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { Choice } from '@/shared/select';
@@ -20,40 +21,55 @@ import { DatePicker } from '@/shared/date-picker';
 import { ListPicker } from '@/shared/list-picker';
 import { SearchBox } from '@/shared/search-box';
 import { useLabels } from './labels';
-import { departmentsPath, useDepartments } from './use-departments';
+import { departmentsPath, levelsPath, useWholeList } from './use-lists';
 
-function rule(field: EmployeeField, condition: Condition = conditions(field)[0]): EmployeeRule {
+function rule<F extends FilterField>(
+  field: F,
+  condition: Condition = conditions(field)[0],
+): FilterRule<F> {
   return {
     field,
     condition,
-    values: field === 'status' ? ['started'] : condition === 'between' ? ['', ''] : [''],
+    values:
+      field === 'status'
+        ? ['started']
+        : isDayFlag(field)
+          ? ['yes']
+          : condition === 'between'
+            ? ['', '']
+            : [''],
   };
 }
+/** A new filter: a name is looked for by any part of it. */
+const firstRule = <F extends FilterField>(field: F) =>
+  field === 'fullName' ? rule(field, 'contains') : rule(field);
 /** What the form shows for an applied search: its filters, or a first one on the name. */
-function draftOf({ q, match, rules }: DirectoryFilters): DirectoryFilters {
+function draftOf<F extends FilterField>(
+  { q, match, rules }: SearchFilters<F>,
+  first: F,
+): SearchFilters<F> {
   const shown = rules.map((r) =>
     r.condition === 'oneOf' ? { ...r, values: [r.values.join(', ')] } : r,
   );
-  return { q, match, rules: shown.length ? shown : [rule('fullName', 'contains')] };
+  return { q, match, rules: shown.length ? shown : [firstRule(first)] };
 }
 /** The boxes of a refused filter that are wrong: those that fail alone, or every one of them. */
-function wrongValues({ field, condition, values }: EmployeeRule) {
+function wrongValues({ field, condition, values }: FilterRule) {
   if (condition === 'oneOf') return [0];
   const all = values.map((_, i) => i);
-  const alone = all.filter((i) => !validRule({ field, condition: 'equals', values: [values[i]] }));
+  const alone = all.filter(
+    (i) => !validRule({ field, condition: conditions(field)[0], values: [values[i]] }),
+  );
   return alone.length ? alone : all;
 }
 
-/** Picks the filter's department from the list (§1), hidden ones included and marked. */
-function DepartmentValue({
-  id,
-  list,
-  onChange,
-}: {
+interface ValueProps {
   id: string;
   list: readonly ListItem[] | null | undefined;
   onChange: (id: string) => void;
-}) {
+}
+/** Picks the filter's department from the list (§1), hidden ones included and marked. */
+function DepartmentValue({ id, list, onChange }: ValueProps) {
   const { t, ar, fields } = useLabels();
   // Known without the list too: when it could not load, the picker searches the server instead.
   const [picked, setPicked] = useState<ListItem | null>(null);
@@ -90,20 +106,61 @@ function DepartmentValue({
   );
 }
 
-function Filter({
+/** Picks the filter's level, as `DepartmentValue` picks a department. */
+function LevelValue({ id, list, onChange }: ValueProps) {
+  const { t, ar, fields } = useLabels();
+  const [picked, setPicked] = useState<ListItem | null>(null);
+  const value = list?.find((d) => d.id === id) ?? (picked?.id === id ? picked : null);
+  return (
+    <ListPicker<ListItem>
+      path={levelsPath}
+      items={list ?? undefined}
+      value={value}
+      onChange={(next) => {
+        setPicked(next);
+        onChange(next.id);
+      }}
+      ariaLabel={fields.levelId}
+      placeholder={
+        !id
+          ? t('Choose a level', 'اختر المستوى')
+          : list === undefined
+            ? t('Loading…', 'جار التحميل…')
+            : t('Unknown level', 'مستوى غير معروف')
+      }
+      searchPlaceholder={t('Name, like Supervisor', 'الاسم، مثل مشرف')}
+      copy={{
+        failed: t('Could not load the levels.', 'تعذر تحميل المستويات.'),
+        noMatch: t('No levels found', 'لم يتم العثور على مستويات'),
+        emptyTitle: t('No levels yet', 'لا توجد مستويات بعد'),
+        emptyBody: (
+          <Link href={'/' + (ar ? 'ar' : 'en') + '/hr/levels'}>
+            {t('Open Employee levels', 'فتح مستويات الموظفين')}
+          </Link>
+        ),
+      }}
+    />
+  );
+}
+
+function Filter<F extends FilterField>({
   item,
+  columns,
   wrong,
   error,
   departments,
+  levels,
   update,
   remove,
 }: {
-  item: EmployeeRule;
+  item: FilterRule<F>;
+  columns: readonly F[];
   /** The boxes to correct, and what to say under them. */
   wrong: number[];
   error: string | null;
   departments: readonly ListItem[] | null | undefined;
-  update: (r: EmployeeRule) => void;
+  levels: readonly ListItem[] | null | undefined;
+  update: (r: FilterRule<F>) => void;
   remove: () => void;
 }) {
   const { fields, ops, states, t } = useLabels();
@@ -135,7 +192,11 @@ function Filter({
       <input
         type="text"
         aria-label={range ? (index ? t('To', 'إلى') : t('From', 'من')) : title}
-        inputMode={!multiple && (field === 'age' || field === 'nationalId') ? 'numeric' : undefined}
+        inputMode={
+          !multiple && (field === 'age' || field === 'nationalId' || isDayMinutes(field))
+            ? 'numeric'
+            : undefined
+        }
         aria-invalid={wrong.includes(index) || undefined}
         maxLength={multiple ? 7550 : 150}
         autoComplete="off"
@@ -160,7 +221,7 @@ function Filter({
         <div className="field">
           <Icon
             name={
-              date
+              date || isDayFlag(field) || isDayMinutes(field)
                 ? 'calendar'
                 : field === 'nationalId'
                   ? 'idCard'
@@ -172,7 +233,7 @@ function Filter({
           <Choice
             label={column}
             value={field}
-            options={directoryFields.map((f) => [f, fields[f]] as const)}
+            options={columns.map((f) => [f, fields[f]] as const)}
             onChange={(f) => update(rule(f))}
           />
         </div>
@@ -195,6 +256,22 @@ function Filter({
               id={values[0]}
               list={departments}
               onChange={(id) => update({ ...item, values: [id] })}
+            />
+          ) : field === 'levelId' ? (
+            <LevelValue
+              id={values[0]}
+              list={levels}
+              onChange={(id) => update({ ...item, values: [id] })}
+            />
+          ) : isDayFlag(field) ? (
+            <Choice
+              label={title}
+              value={values[0]}
+              options={[
+                ['yes', t('Yes', 'نعم')],
+                ['no', t('No', 'لا')],
+              ]}
+              onChange={(v) => update({ ...item, values: [v] })}
             />
           ) : field === 'status' ? (
             <Choice
@@ -235,17 +312,23 @@ function Filter({
  * Search. `applied` is the search on screen; when it changes from elsewhere (Back, a cleared
  * search) the form shows it again, and until then paging leaves what is being typed alone.
  */
-export function Filters({
+export function Filters<F extends FilterField>({
+  columns,
+  first,
   applied,
   apply,
 }: {
-  applied: DirectoryFilters;
-  apply: (next: DirectoryFilters) => void;
+  /** What a filter may be on, as the Column list shows them. */
+  columns: readonly F[];
+  /** The column a new filter starts on. */
+  first: F;
+  applied: SearchFilters<F>;
+  apply: (next: SearchFilters<F>) => void;
 }) {
   const { t } = useLabels();
   const form = useRef<HTMLFormElement>(null);
   const appliedKey = JSON.stringify(applied);
-  const [draft, setDraft] = useState(() => draftOf(applied));
+  const [draft, setDraft] = useState(() => draftOf(applied, first));
   const [seen, setSeen] = useState(appliedKey);
   const [sent, setSent] = useState(appliedKey);
   const [dirty, setDirty] = useState(false);
@@ -254,14 +337,21 @@ export function Filters({
     setSeen(appliedKey);
     setSent(appliedKey);
     if (appliedKey !== sent) {
-      setDraft(draftOf(applied));
+      setDraft(draftOf(applied, first));
       setDirty(false);
       setWrong(null);
     }
   }
   const { q, match, rules } = draft;
-  const departments = useDepartments(rules.some((r) => r.field === 'departmentId'));
-  function edit(next: Partial<DirectoryFilters>) {
+  const departments = useWholeList(
+    departmentsPath,
+    rules.some((r) => r.field === 'departmentId'),
+  );
+  const levels = useWholeList(
+    levelsPath,
+    rules.some((r) => r.field === 'levelId'),
+  );
+  function edit(next: Partial<SearchFilters<F>>) {
     setDraft({ ...draft, ...next });
     setDirty(true);
     if (next.rules) setWrong(null);
@@ -329,7 +419,9 @@ export function Filters({
                 (i + 1)
               : null
           }
+          columns={columns}
           departments={departments}
+          levels={levels}
           update={(r) => edit({ rules: rules.map((old, j) => (i === j ? r : old)) })}
           remove={() => edit({ rules: rules.filter((_, j) => i !== j) })}
         />
@@ -339,7 +431,7 @@ export function Filters({
           type="button"
           className="add"
           disabled={rules.length >= maxRules}
-          onClick={() => edit({ rules: [...rules, rule('fullName', 'contains')] })}
+          onClick={() => edit({ rules: [...rules, firstRule(first)] })}
         >
           <Icon name="plus" />
           {t('Add filter', 'إضافة شرط')}

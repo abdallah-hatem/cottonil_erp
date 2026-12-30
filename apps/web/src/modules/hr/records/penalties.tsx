@@ -138,7 +138,6 @@ function NewPenalty({
       <Field label={t('Employee', 'الموظف')} htmlFor="pn-employee">
         <EmployeePicker
           id="pn-employee"
-          path="hr/employees/options"
           value={employee}
           onChange={setEmployee}
           placeholder={t('Choose an employee', 'اختر موظفًا')}

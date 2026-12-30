@@ -8,7 +8,7 @@ import {
 } from '@cottonil/shared';
 import { CreateListItemDto, ListItemsQuery, UpdateListItemDto, present } from './list-item.dto';
 
-/** A default amount: integer piastres from 0 to the preview's line limit, or `null` for none. */
+/** A default amount: integer piastres from 0 to a line's limit, or `null` for none. */
 const amountOrNull = ValidateIf((_, value) => value !== undefined && value !== null);
 
 /** `POST /hr/payroll/item-types` (§4): the names, the kind, and an optional default amount. */
@@ -26,7 +26,7 @@ export class UpdatePayItemTypeDto extends UpdateListItemDto implements PayItemTy
   @present @IsIn(payItemKinds) kind?: PayItemKind;
 }
 
-/** `GET`: as any list, optionally only one kind (the preview's pickers). */
+/** `GET`: as any list, optionally only one kind (one-off lines). */
 export class PayItemTypesQuery extends ListItemsQuery {
   @present @IsIn(payItemKinds) kind?: PayItemKind;
 }

@@ -11,7 +11,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { IsBoolean, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsDateString, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 import type { Request, Response } from 'express';
 import type { Session } from '@cottonil/shared';
 import { Actor, Public, RequirePermission } from '../../../core/auth';
@@ -28,6 +28,11 @@ class DeviceDto {
 class DeviceUpdateDto {
   @present @trim() @IsString() @Matches(/\S/) @MaxLength(100) name?: string;
   @present @IsBoolean() isActive?: boolean;
+}
+/** The days to ask a machine for, both included. */
+class FetchDto {
+  @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) from: string;
+  @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) to: string;
 }
 /** The exported log's text, read by the browser (up to the body limit). */
 class ImportDto {
@@ -54,6 +59,15 @@ export class DevicesController {
     @Body() input: DeviceUpdateDto,
   ) {
     return this.devices.update(actor, id, input);
+  }
+
+  /** Asks the machine to send the punches of past days again, when it next connects. */
+  @Post(':id/fetch') @HttpCode(200) fetch(
+    @Actor() actor: Session,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: FetchDto,
+  ) {
+    return this.devices.fetch(actor, id, input);
   }
 
   @Post('import') @HttpCode(200) import(@Actor() actor: Session, @Body() input: ImportDto) {
@@ -95,14 +109,22 @@ export class AdmsController {
     AdmsController.text(res, 200, `OK: ${count}`);
   }
 
-  /** The machine polls for commands: there are none. */
+  /** The machine polls for commands: the punches of past days HR asked for, or none. */
   @Get('getrequest') async poll(@Query('SN') sn: string | undefined, @Res() res: Response) {
-    if (!(await this.devices.known(sn))) return AdmsController.text(res, 404, 'UNKNOWN DEVICE');
-    AdmsController.text(res, 200, 'OK');
+    const next = await this.devices.next(sn);
+    if (next === null) return AdmsController.text(res, 404, 'UNKNOWN DEVICE');
+    AdmsController.text(res, 200, next);
   }
 
-  @Post('devicecmd') async command(@Query('SN') sn: string | undefined, @Res() res: Response) {
-    if (!(await this.devices.known(sn))) return AdmsController.text(res, 404, 'UNKNOWN DEVICE');
+  /** The machine's answer to a command it took. */
+  @Post('devicecmd') async command(
+    @Query('SN') sn: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const body = typeof req.body === 'string' ? req.body : '';
+    if (!(await this.devices.answered(sn, body)))
+      return AdmsController.text(res, 404, 'UNKNOWN DEVICE');
     AdmsController.text(res, 200, 'OK');
   }
 }

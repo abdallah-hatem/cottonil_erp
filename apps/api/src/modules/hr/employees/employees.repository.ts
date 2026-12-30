@@ -118,14 +118,6 @@ export class EmployeesRepository {
     private db: DatabaseService,
     private departments: DepartmentsRepository,
   ) {}
-  /** The employee's start date, or null when the tenant has no such employee. */
-  async startDate(tenantId: string, id: string) {
-    const row = await this.db.employee.findUnique({
-      where: { id, tenantId },
-      select: { startDate: true },
-    });
-    return row && iso(row.startDate);
-  }
   async create(actor: TenantActor, requestKey: string, input: EmployeeDto): Promise<Employee> {
     const { tenantId, userId: createdBy } = actor;
     const { fullName, nationalId, birthDate, departmentId, jobTitle, startDate, scanIds } = input;
@@ -250,7 +242,7 @@ export class EmployeesRepository {
         this.db.employee.count({ where }),
         this.db.employee.findMany({
           where,
-          select: { ...summary, endDate: true, code: true, nationalId: true },
+          select: { ...summary, endDate: true, code: true, nationalId: true, fingerprintId: true },
           take: limit,
           skip: (page - 1) * limit,
           orderBy: [{ fullName: 'asc' }, { id: 'asc' }],

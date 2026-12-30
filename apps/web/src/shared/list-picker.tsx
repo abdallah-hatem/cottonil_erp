@@ -5,7 +5,7 @@ import { localName, useText } from './locale';
 import { SearchPicker, type SearchPickerCopy } from './search-picker';
 
 /**
- * Picks one shown item of a managed list (§4) — a new hire's department, a preview line's type. The server searches the
+ * Picks one shown item of a managed list (§4) — a new hire's department, a company. The server searches the
  * list by either name (`GET <path>?q=&limit=20`, shown items only); each row reads in the current
  * language, and an item that is hidden (a filter offers those too, §1) says so. `emptyBody` says
  * where the list is kept (e.g. a link to the Departments screen).

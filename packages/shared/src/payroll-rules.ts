@@ -609,6 +609,31 @@ export function distinctPunches(times: readonly number[], doubleTapMinutes: numb
 }
 
 /**
+ * One day's first punch in and last punch out, in minutes after midnight. A single punch (a double
+ * tap counts as one, `distinctPunches`) is an arrival with no way out yet.
+ */
+export function firstInLastOut(
+  times: readonly number[],
+  doubleTapMinutes: number,
+): { firstIn: number | null; lastOut: number | null } {
+  if (!times.length) return { firstIn: null, lastOut: null };
+  return {
+    firstIn: Math.min(...times),
+    lastOut: distinctPunches(times, doubleTapMinutes) > 1 ? Math.max(...times) : null,
+  };
+}
+
+/** Minutes from the shift's start to the first punch, whatever the grace; 0 on time or early. */
+export function lateArrival(firstIn: number, shift: PayRules['shift']): number {
+  return Math.min(DAY_MINUTES, Math.max(0, firstIn - minutesOf(shift.start)));
+}
+
+/** Minutes from the last punch out to the shift's end; 0 at the end or after it. */
+export function earlyDeparture(lastOut: number, shift: PayRules['shift']): number {
+  return Math.min(DAY_MINUTES, Math.max(0, minutesOf(shift.end) - lastOut));
+}
+
+/**
  * A month from fingerprint punches, against the shift (confirmed by the owner, 2026-12-30). Each
  * working day (a shift weekday, from the employee's first day, up to `lastDay`), with a double tap
  * counted as one punch (`distinctPunches`):
@@ -640,7 +665,6 @@ export function attendanceFromPunches(input: {
     new Date(Date.UTC(input.year, input.month, 0)).getUTCDate(),
     input.endDay ?? 31,
   );
-  const start = minutesOf(input.shift.start);
   const end = minutesOf(input.shift.end);
   let workDays = 0;
   const noPunchDays: number[] = [];
@@ -660,13 +684,13 @@ export function attendanceFromPunches(input: {
     }
     const first = Math.min(...times);
     const last = Math.max(...times);
-    const late = Math.min(DAY_MINUTES, Math.max(0, first - start));
+    const late = lateArrival(first, input.shift);
     if (late > 0) lateEntries.push({ day, minutes: late });
     if (distinctPunches(times, input.doubleTapMinutes) === 1) {
       missingPunchDays.push(day);
       continue;
     }
-    const early = Math.min(DAY_MINUTES, Math.max(0, end - last));
+    const early = earlyDeparture(last, input.shift);
     if (early > 0) earlyEntries.push({ day, minutes: early });
     if (last > end) overtimeEntries.push({ day, minutes: Math.min(DAY_MINUTES, last - end) });
   }

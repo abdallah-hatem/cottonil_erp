@@ -232,7 +232,7 @@ enum PayItemKind {
 }
 
 /// A pay addition or deduction type payroll maintains (§4). Never deleted: `isActive: false` hides
-/// it from new preview lines. The kind never changes after it is created.
+/// it from new one-off lines. The kind never changes after it is created.
 model PayItemType {
   id            String      @id @default(uuid()) @db.Uuid
   tenantId      String      @db.Uuid
@@ -240,7 +240,7 @@ model PayItemType {
   kind          PayItemKind
   nameEn        String
   nameAr        String
-  /// Piastres, 0 to the preview's line limit (Number.MAX_SAFE_INTEGER), or null for no default.
+  /// Piastres, 0 to a line's limit (Number.MAX_SAFE_INTEGER), or null for no default.
   defaultAmount BigInt?
   sortOrder     Int
   isActive      Boolean     @default(true)
@@ -527,6 +527,14 @@ model AttendanceDevice {
   isActive     Boolean   @default(true)
   lastSeenAt   DateTime?
   createdAt    DateTime  @default(now())
+  /// HR's latest request for the punches of past days (a new one replaces it): its number, which
+  /// the machine answers with, the days, when the machine took it, and its answer (below 0: refused).
+  fetchNo      Int       @default(0)
+  fetchFrom    DateTime? @db.Date
+  fetchTo      DateTime? @db.Date
+  fetchSentAt  DateTime?
+  fetchDoneAt  DateTime?
+  fetchResult  Int?
 
   @@index([tenantId])
 }

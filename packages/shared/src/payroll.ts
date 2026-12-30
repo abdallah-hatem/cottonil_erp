@@ -35,7 +35,7 @@ export type InsuranceStatus = 'INSURED' | 'NOT_INSURED';
 export const insuranceStatuses: readonly InsuranceStatus[] = ['INSURED', 'NOT_INSURED'];
 /** Egyptian social insurance numbers are digits; this bounds what HR may type. */
 export const INSURANCE_NUMBER_RE = /^\d{6,15}$/;
-/** The largest monthly salary or allowance, EGP 1,000,000.00 (the preview's base limit). */
+/** The largest monthly salary or allowance, EGP 1,000,000.00. */
 export const SALARY_MAX: Piastres = 100_000_000;
 
 /**
@@ -122,6 +122,26 @@ export interface AttendanceRow {
   fingerprintId: string | null;
   /** True once payroll approved the month: the record can no longer change. */
   locked: boolean;
+}
+
+/** Why a day has no punch; `NO_PUNCH` when nothing explains it. */
+export type NoPunchReason =
+  'PAID_LEAVE' | 'UNPAID_LEAVE' | 'REST_DAY' | 'NOT_ENROLLED' | 'NO_PUNCH';
+
+/** `POST /hr/attendance/daily`: one employee's day, straight from the fingerprint punches. */
+export interface DailyAttendanceRow {
+  employee: { id: Uuid; code: string; fullName: string; department: NamesRef };
+  fingerprintId: string | null;
+  /** The machine's local time, `HH:MM` (24 hours); null without a punch. */
+  firstIn: string | null;
+  /** Null while there is a single punch. */
+  lastOut: string | null;
+  /** Minutes after the shift's start, as the month sheet counts them; 0 on time or on a rest day. */
+  lateMinutes: number;
+  /** Minutes from the last punch out to the shift's end, counted the same way. */
+  earlyMinutes: number;
+  /** Null once the employee punched. */
+  reason: NoPunchReason | null;
 }
 
 // ── HR: penalties and incentives ────────────────────────────────────────────

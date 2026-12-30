@@ -121,7 +121,6 @@ function NewIncentive({
       <Field label={t('Employee', 'الموظف')} htmlFor="in-employee">
         <EmployeePicker
           id="in-employee"
-          path="hr/employees/options"
           value={employee}
           onChange={setEmployee}
           placeholder={t('Choose an employee', 'اختر موظفًا')}

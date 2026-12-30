@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsDateString,
   IsInt,
   IsObject,
   IsString,
@@ -19,6 +20,7 @@ import {
   type OvertimeEntry,
 } from '@cottonil/shared';
 import { trim } from '../employees/employee.dto';
+import { AttendanceSearchDto } from '../employees/search.dto';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -28,6 +30,11 @@ export class AttendanceQuery {
   @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page = 1;
   @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 50;
   @ValidateIf((_, v) => v !== undefined) @trim() @IsString() @MaxLength(100) q?: string;
+}
+
+/** `POST /hr/attendance/daily`: one page of a day, with the directory's search and the day's columns. */
+export class DailyAttendanceDto extends AttendanceSearchDto {
+  @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) date: string;
 }
 
 class OvertimeEntryDto implements OvertimeEntry {

@@ -1,6 +1,7 @@
+import { HttpException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { searchKey, searchTerms } from '@cottonil/shared';
-import type { EmployeeRule, EmployeeSearch, StartState } from '@cottonil/shared';
+import { normalizeValue, searchKey, searchTerms, validRule } from '@cottonil/shared';
+import type { EmployeeRule, EmployeeSearch, FilterRule, StartState } from '@cottonil/shared';
 
 // The Cairo day and the age rule live in `packages/shared`: the new-hire screen uses them too (§2).
 import { yearsBefore as cutoff } from '@cottonil/shared';
@@ -48,6 +49,9 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
     return {
       OR: values.map((value) => clause({ field, condition: 'equals', values: [value] }, today)),
     };
+  // An employee without a level is not on this one: NOT alone would miss them (SQL's NULL).
+  if (condition === 'notEquals' && field === 'levelId')
+    return { OR: [{ levelId: null }, { levelId: { not: first } }] };
   if (condition === 'notEquals')
     return { NOT: clause({ field, condition: 'equals', values }, today) };
   if (field === 'status') {
@@ -75,6 +79,7 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
   }
   // The department itself, chosen from the list; or its either name as text (§4).
   if (field === 'departmentId') return { departmentId: first };
+  if (field === 'levelId') return { levelId: first };
   if (field === 'department') {
     const fold = foldedText(condition, first);
     return { department: { OR: [{ foldEn: fold }, { foldAr: fold }] } };
@@ -84,6 +89,15 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
   // PostgreSQL insensitive string filters use ILIKE, including equality.
   if (field === 'nationalId' && condition === 'equals') return { nationalId: first };
   return { [field]: { [condition]: literal(first), mode: 'insensitive' } };
+}
+/** The search with its filters' values normalized; 400 `INVALID_INPUT` for a filter that makes no sense. */
+export function checkedSearch<S extends { rules: FilterRule[] }>(input: S): S {
+  const rules = input.rules.map((r) => ({
+    ...r,
+    values: r.values.map((value) => normalizeValue(r.field, value)),
+  }));
+  if (!rules.every(validRule)) throw new HttpException('INVALID_INPUT', 400);
+  return { ...input, rules };
 }
 /** The directory's search: the typed name or code (`textSearch`) and the filters, both (§1). */
 export function searchWhere({ q, match, rules }: EmployeeSearch, today: Date): Where {

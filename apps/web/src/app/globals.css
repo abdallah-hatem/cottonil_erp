@@ -955,8 +955,15 @@ article.card {
   cursor: default;
 }
 
+/* Two by two: the national and fingerprint IDs, then the hire date and the way in. */
 .facts {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+.facts .cardView {
+  justify-self: end;
 }
 
 .cardName {
@@ -2550,489 +2557,6 @@ article.card {
 }
 
 /* ==========================================================================
-   Payroll · Pay preview (Option B · Split Calculator)
-   ========================================================================== */
-.ppSplit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 20px;
-  align-items: start;
-}
-
-.ppCol {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-
-.ppCard {
-  padding: 16px;
-  min-width: 0;
-}
-
-.ppCardHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  font-size: 15px;
-}
-
-.ppStep {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
-  font-family: var(--font-mono), var(--font-sans), monospace;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ppAdditions .ppCardHead {
-  color: var(--success);
-}
-
-.ppDeductions .ppCardHead {
-  color: var(--danger);
-}
-
-.ppCountAll {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-/* Side by side only while a whole month ("September 2026") fits between its step buttons. */
-.ppTwo {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-}
-
-.ppField {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-}
-
-.ppField > label,
-.ppRowLabel,
-.ppLineHead {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.ppField[data-invalid] :is(.epTrigger, .mpTrigger) {
-  border-color: var(--danger);
-}
-
-/* The step buttons take the height of the month field between them, in either font. */
-.ppField .mpStep {
-  align-self: stretch;
-  height: auto;
-}
-
-.ppErr {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--danger);
-}
-
-.ppLines {
-  display: grid;
-  gap: 8px;
-}
-
-.ppLineHead,
-.ppRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px 44px;
-  column-gap: 8px;
-}
-
-/* Each error sits under its own field. No row gap: an area with nothing in it takes no space. */
-.ppRow {
-  grid-template-areas:
-    'type amount remove'
-    'type-error amount-error amount-error';
-}
-
-.ppRowLabel {
-  display: none;
-}
-
-.ppRow .ppErr {
-  margin-block-start: 6px;
-}
-
-.ppRow .ppErr[data-field='type'] {
-  grid-area: type-error;
-}
-
-.ppRow .ppErr[data-field='amount'] {
-  grid-area: amount-error;
-}
-
-.ppRowAmount {
-  grid-area: amount;
-}
-
-.ppLineHead > :last-child {
-  grid-column: 2;
-}
-
-.ppRowType {
-  grid-area: type;
-  min-width: 0;
-}
-
-.ppRowType .epTrigger {
-  width: 100%;
-}
-
-.ppRowType[data-invalid] .epTrigger {
-  border-color: var(--danger);
-}
-
-.ppNoTypes a {
-  color: var(--primary-ink);
-  font-weight: 700;
-}
-
-.ppRow .moneyInput {
-  text-align: end;
-}
-
-.ppRemove {
-  grid-area: remove;
-  width: 44px;
-  min-height: 40px;
-  padding: 0;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
-}
-
-.ppRemove:hover {
-  color: var(--danger);
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-}
-
-.ppNone {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.ppAddRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-block-start: 12px;
-}
-
-.ppAdd {
-  border: 1px dashed var(--border);
-  background: var(--surface);
-  min-height: 40px;
-}
-
-.ppAdd:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.ppLimit {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.ppSummary {
-  position: sticky;
-  top: 18px;
-  display: grid;
-  gap: 12px;
-  padding: 20px;
-  min-width: 0;
-}
-
-.ppSumTitle {
-  margin: 0;
-  font-size: 15px;
-}
-
-.ppSumFor {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.ppStale,
-.ppAlert {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ppStale {
-  background: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  color: var(--fg);
-}
-
-.ppAlert {
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  color: var(--danger);
-}
-
-.ppFigures {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-/* Out of date: the figures lose their colour, never their contrast. */
-.ppFigures[data-stale] *,
-.ppBar .ppNet[data-stale],
-.ppBar .ppNet[data-stale] * {
-  color: var(--muted);
-}
-
-.ppFigures[data-stale] .ppMeter {
-  opacity: 0.55;
-}
-
-.ppEq {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.ppEq > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.ppEq dt {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.ppEq dd {
-  margin: 0;
-  min-width: 0;
-  text-align: end;
-}
-
-.ppSigned {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.35em;
-  max-width: 100%;
-  justify-content: flex-end;
-}
-
-.ppPlus {
-  color: var(--success);
-}
-
-.ppMinus {
-  color: var(--danger);
-}
-
-.ppMeter {
-  display: flex;
-  height: 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.ppMeter span {
-  display: block;
-  min-width: 0;
-}
-
-.ppMeterBase {
-  background: var(--primary);
-}
-
-.ppMeterAdd {
-  background: var(--success);
-}
-
-.ppMeterDed {
-  background: var(--danger);
-}
-
-.ppNetLabel {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.ppSummary .ppNet {
-  font-size: min(32px, 8vw);
-  font-weight: 800;
-  line-height: 1.15;
-  min-width: 0;
-}
-
-/* A net and its currency share one line from 320 px up, to the longest (22 characters, negative). */
-.ppSummary .ppNet[data-size='long'] {
-  font-size: clamp(14px, 4.8vw, 20px);
-}
-
-.ppNet .money {
-  flex-wrap: nowrap;
-}
-
-.ppGo {
-  min-height: 44px;
-}
-
-.ppSummary .ppGo {
-  width: 100%;
-}
-
-.ppFix {
-  font-size: 12px;
-}
-
-.ppBar {
-  display: none;
-}
-
-@media (max-width: 900px) {
-  .ppSplit {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pp .head .nhBackLink,
-  .ppNoTypes a {
-    min-height: 44px;
-  }
-  .ppNoTypes a {
-    display: inline-flex;
-    align-items: center;
-  }
-  .ppTwo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ppSummary {
-    position: static;
-  }
-  .ppSummary .ppGo {
-    display: none;
-  }
-  .ppLineHead {
-    display: none;
-  }
-  .ppLines {
-    gap: 16px;
-  }
-  .ppRow {
-    grid-template-columns: minmax(0, 1fr) 44px;
-    grid-template-areas:
-      'type-label type-label'
-      'type type'
-      'type-error type-error'
-      'amount-label amount-label'
-      'amount remove'
-      'amount-error amount-error';
-  }
-  .ppRow + .ppRow {
-    padding-block-start: 16px;
-    border-block-start: 1px solid var(--border);
-  }
-  .ppRowLabel {
-    display: block;
-    margin-block-end: 6px;
-  }
-  .ppRowLabel[data-field='type'] {
-    grid-area: type-label;
-  }
-  .ppRowLabel[data-field='amount'] {
-    grid-area: amount-label;
-    margin-block-start: 10px;
-  }
-  .ppRemove,
-  .ppAdd,
-  .ppRowType .epTrigger {
-    min-height: 44px;
-  }
-  .ppBar {
-    position: sticky;
-    bottom: max(0.75rem, env(safe-area-inset-bottom));
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    /* The first shadow paints the page over the strip below the bar, so no field shows there. */
-    box-shadow:
-      0 2.5rem 0 0 var(--bg),
-      var(--shadow-pop);
-  }
-  .ppBarNet {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-  .ppBarLabel,
-  .ppBarNote {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  .ppBarNote {
-    color: var(--fg);
-  }
-  .ppBar .ppNet {
-    font-size: min(20px, 5vw);
-    font-weight: 800;
-    min-width: 0;
-  }
-  .ppBar .ppNet[data-size='long'] {
-    font-size: 14px;
-  }
-  .ppBar .ppGo {
-    flex: none;
-  }
-}
-
-/* The smallest phones: a net too long to sit beside the button takes the line above it. */
-@media (max-width: 360px) {
-  .ppBar:has(.ppNet[data-size='long']) {
-    flex-wrap: wrap;
-  }
-  .ppBar:has(.ppNet[data-size='long']) .ppGo {
-    flex: 1 0 100%;
-  }
-}
-
-/* ==========================================================================
    Managed lists (§4) · ListManager, NamesDialog & Pagination
    ========================================================================== */
 .status.off {
@@ -4297,7 +3821,37 @@ html:not(.dark) .signin .brand {
    Payroll, attendance, penalties, incentives & accounting (pr*)
    ========================================================================== */
 .prMonth {
-  min-width: 220px;
+  min-width: 240px;
+}
+/* Daily attendance: the day with its previous and next buttons, then its name. */
+.atTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.atTools > button {
+  margin-inline-start: auto;
+}
+.atTable .prName {
+  width: fit-content;
+}
+/* What each time is, where the narrow list has no column headings. */
+.atLabel {
+  display: none;
+}
+.atLate {
+  display: block;
+  color: var(--muted);
+}
+.atDay {
+  display: flex;
+  gap: 6px;
+  width: 270px;
+}
+.atDate {
+  margin: 0;
+  font-size: 15px;
 }
 .prStatus {
   min-width: 180px;
@@ -4883,4 +4437,26 @@ a.prMonthCard:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
+}
+
+/* Daily attendance as cards: the employee on one line; department, in and out under them. */
+@container lm-list (max-width: 680px) {
+  .atTable tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: none;
+    gap: 2px 16px;
+  }
+  .atTable td:first-child {
+    grid-column: 1 / -1;
+  }
+  .atTable td[colspan] {
+    grid-column: span 2;
+  }
+  .atLabel {
+    display: inline;
+    margin-inline-end: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
 }

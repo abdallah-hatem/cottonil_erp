@@ -154,10 +154,7 @@ describe('working in another company', () => {
     expect(await found()).not.toContain(home);
     const profile = (await agent.get(`${people}/${hired}`).expect(200)).body.data;
     expect(profile.createdBy).toBe(`Person ${tag}`);
-    await agent
-      .post(route + '/hr/payroll/preview')
-      .send({ employeeId: hired, month: '2026-12', base: 800000, additions: [], deductions: [] })
-      .expect(200);
+    await agent.get(route + '/hr/payroll/item-types').expect(200);
     const history = await db.audit.findMany({
       where: { userId: id, recordId: { in: [there, hired] } },
       select: { tenantId: true, action: true },

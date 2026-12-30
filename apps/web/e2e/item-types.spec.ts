@@ -16,13 +16,13 @@ async function signIn(page: Page, path: string, email = 'payroll@cottonil.exampl
   await expect(page.getByLabel(ar ? 'البريد الإلكتروني' : 'Email')).toHaveCount(0);
 }
 
-test('Payroll adds a deduction type with a default, edits it (kind fixed), clears the default and hides it; the preview stops offering it', async ({
+test('Payroll adds a deduction type with a default, edits it (kind fixed), clears the default, hides it and shows it again', async ({
   page,
 }, info) => {
   const tag = letters(6);
   const name = `Uniform ${tag}`;
   const renamed = `Work uniform ${tag}`;
-  await signIn(page, '/en/payroll/preview');
+  await signIn(page, '/en/payroll/runs');
   const sidebar = page.locator('aside');
   await sidebar.getByRole('link', { name: 'Additions & deductions' }).click();
   await expect(
@@ -108,20 +108,11 @@ test('Payroll adds a deduction type with a default, edits it (kind fixed), clear
   const renamedRow = page.locator('tbody tr', { hasText: renamed });
   await expect(renamedRow.locator('.moneyNone')).toHaveCount(1);
 
-  // Hide: it stays in the list as Hidden, and the preview's picker no longer offers it.
+  // Hide: it stays in the list as Hidden.
   await page.getByRole('button', { name: `Actions for ${renamed}` }).click();
   await page.getByRole('menuitem', { name: 'Hide' }).click();
   await expect(renamedRow).toContainText('Hidden');
   await page.screenshot({ path: info.outputPath('item-types-desktop.jpg'), fullPage: true });
-
-  await page.locator('aside').getByRole('link', { name: 'Pay preview' }).click();
-  await page.getByRole('button', { name: 'Add deduction' }).click();
-  await page.getByRole('button', { name: /^Deduction 1 type:/ }).click();
-  const list = page.getByRole('listbox', { name: 'Deduction 1 type' });
-  await page.getByRole('combobox', { name: 'Deduction 1 type' }).fill(renamed);
-  await expect(list).not.toHaveAttribute('aria-busy', 'true');
-  await expect(list).toContainText('No deduction types found');
-  await page.keyboard.press('Escape');
 
   // Found by its name, whatever page of the list it is on.
   await page.goto('/en/payroll/item-types?q=' + encodeURIComponent(renamed));
@@ -142,13 +133,11 @@ test('HR-only operator on /en/payroll/item-types sees "Payroll access required."
   ).toHaveCount(0);
 });
 
-test('Arabic phone: types read as cards with kind and default, and a new addition is added from the pay preview', async ({
+test('Arabic phone: types read as cards with kind and default, and a new addition is added', async ({
   page,
 }, info) => {
   const tag = letters(6);
-  await signIn(page, '/ar/payroll/preview');
-  // Phones have no sidebar: the pay preview links to the types.
-  await page.getByRole('link', { name: 'الإضافات والخصومات' }).click();
+  await signIn(page, '/ar/payroll/item-types');
   await expect(page.getByRole('heading', { name: 'الإضافات والخصومات', level: 1 })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await apiQuiet(page);

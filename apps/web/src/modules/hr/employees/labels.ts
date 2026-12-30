@@ -1,8 +1,8 @@
-import type { Condition, EmployeeField, StartState } from '@cottonil/shared';
+import type { Condition, FilterField, StartState } from '@cottonil/shared';
 import { useText } from '@/shared/locale';
 export function useLabels() {
   const { t, ar } = useText();
-  const fields: Record<EmployeeField, string> = {
+  const fields: Record<FilterField, string> = {
     nationalId: t('National ID', 'الرقم القومي'),
     fullName: t('Employee name', 'اسم الموظف'),
     code: t('Employee code', 'كود الموظف'),
@@ -13,6 +13,15 @@ export function useLabels() {
     birthDate: t('Date of birth', 'تاريخ الميلاد'),
     age: t('Age', 'العمر'),
     status: t('Status', 'الحالة'),
+    levelId: t('Level', 'المستوى'),
+    absent: t('Absent', 'غائب'),
+    late: t('Late', 'متأخر'),
+    lateMinutes: t('Late minutes', 'دقائق التأخير'),
+    missingPunchOut: t('Missing punch out', 'بصمة انصراف ناقصة'),
+    leftEarly: t('Left early', 'انصرف مبكرًا'),
+    earlyMinutes: t('Early leave minutes', 'دقائق الانصراف المبكر'),
+    onLeave: t('On leave', 'في إجازة'),
+    noFingerprintId: t('No fingerprint ID', 'ليس له رقم بصمة'),
   };
   const ops: Record<Condition, string> = {
     equals: t('Equals', 'يساوي'),
@@ -25,6 +34,7 @@ export function useLabels() {
     greater: t('Greater than', 'أكبر من'),
     before: t('Before', 'قبل'),
     after: t('After', 'بعد'),
+    atLeast: t('At least', 'على الأقل'),
     between: t('Between', 'بين'),
   };
   const states: Record<StartState, string> = {

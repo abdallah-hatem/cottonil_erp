@@ -20,7 +20,7 @@ interface TypeValue {
 
 /**
  * Payroll's pay addition and deduction types (§4): add, rename, hide and show, and set a default
- * amount the pay preview fills when the type is chosen. The kind is chosen once and never changes.
+ * amount a one-off payroll line fills when the type is chosen. The kind is chosen once and never changes.
  */
 export function PayItemTypes() {
   const { t, ar } = useText();
@@ -44,9 +44,9 @@ export function PayItemTypes() {
   return (
     <ListManager<PayItemType, TypeValue>
       actions={
-        <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/payroll/preview'}>
-          <Icon name="money" />
-          {t('Pay preview', 'معاينة الراتب')}
+        <Link className="nhBackLink" href={'/' + (ar ? 'ar' : 'en') + '/payroll/runs'}>
+          <Icon name="calculator" />
+          {t('Monthly payroll', 'مسير الرواتب الشهري')}
         </Link>
       }
       path="hr/payroll/item-types"
@@ -76,8 +76,8 @@ export function PayItemTypes() {
       copy={{
         title: t('Additions & deductions', 'الإضافات والخصومات'),
         description: t(
-          'The types the pay preview chooses from for each addition and deduction. A default amount fills in when the type is chosen. Hide a type to stop it being chosen.',
-          'الأنواع التي تختار منها معاينة الراتب لكل إضافة وخصم. يُملأ المبلغ الافتراضي عند اختيار النوع. أخفِ النوع لإيقاف اختياره.',
+          'The types a month’s one-off additions and deductions are chosen from. A default amount fills in when the type is chosen. Hide a type to stop it being chosen.',
+          'الأنواع التي تُختار منها الإضافات والخصومات لمرة واحدة في مسير الشهر. يُملأ المبلغ الافتراضي عند اختيار النوع. أخفِ النوع لإيقاف اختياره.',
         ),
         add: t('Add type', 'إضافة نوع'),
         edit: (name) => t(`Edit ${name}`, `تعديل ${name}`),
@@ -86,8 +86,8 @@ export function PayItemTypes() {
         noMatch: t('No matching types', 'لا توجد أنواع مطابقة'),
         emptyTitle: t('No addition or deduction types yet', 'لا توجد أنواع إضافات أو خصومات بعد'),
         emptyBody: t(
-          'Add the first type so the pay preview can use it.',
-          'أضف أول نوع لتستخدمه معاينة الراتب.',
+          'Add the first type so Monthly payroll can use it.',
+          'أضف أول نوع ليستخدمه مسير الرواتب الشهري.',
         ),
         taken: t(
           'Another type of this kind already has this name.',
@@ -195,8 +195,8 @@ function DefaultField({ value, set, disabled, id }: NamesFieldProps<TypeValue>) 
       />
       <p id={`${id}-default-hint`} className="ptNote">
         {t(
-          'Fills the amount when this type is chosen in the pay preview. Leave empty for no default.',
-          'يُملأ به المبلغ عند اختيار هذا النوع في معاينة الراتب. اتركه فارغًا لعدم وجود مبلغ افتراضي.',
+          'Fills the amount when this type is chosen for a one-off line in Monthly payroll. Leave empty for no default.',
+          'يُملأ به المبلغ عند اختيار هذا النوع لسطر لمرة واحدة في مسير الرواتب الشهري. اتركه فارغًا لعدم وجود مبلغ افتراضي.',
         )}
       </p>
     </div>

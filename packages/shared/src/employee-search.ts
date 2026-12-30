@@ -13,28 +13,70 @@ export const employeeFields = [
   'birthDate',
   'age',
   'status',
+  // The employee's level by id (attendance only).
+  'levelId',
 ] as const;
 export type EmployeeField = (typeof employeeFields)[number];
 /** The fields the directory offers: a department is chosen from the list (§1), not typed. */
-export const directoryFields = employeeFields.filter((field) => field !== 'department');
+export const directoryFields = employeeFields.filter(
+  (field) => field !== 'department' && field !== 'levelId',
+);
+/** What only a day of attendance answers yes or no. */
+export const dayFlags = [
+  'absent',
+  'late',
+  'missingPunchOut',
+  'leftEarly',
+  'onLeave',
+  'noFingerprintId',
+] as const;
+export const dayMinutes = ['lateMinutes', 'earlyMinutes'] as const;
+export const dayFields = [...dayFlags, ...dayMinutes] as const;
+export type DayField = (typeof dayFields)[number];
+/** The fields daily attendance offers: the day's own first, then the directory's and the level. */
+export const attendanceFields = [
+  'absent',
+  'late',
+  'lateMinutes',
+  'missingPunchOut',
+  'leftEarly',
+  'earlyMinutes',
+  'onLeave',
+  'noFingerprintId',
+  'levelId',
+  ...directoryFields,
+] as const;
+/** Every column a filter may be on. */
+export type FilterField = EmployeeField | DayField;
+const isOneOf = <T extends string>(list: readonly T[], field: string): field is T =>
+  list.some((f) => f === field);
+export const isDayFlag = (field: FilterField) => isOneOf(dayFlags, field);
+export const isDayMinutes = (field: FilterField) => isOneOf(dayMinutes, field);
+export const isDayRule = (rule: FilterRule): rule is FilterRule<DayField> =>
+  isOneOf(dayFields, rule.field);
 const text = ['equals', 'notEquals', 'startsWith', 'endsWith', 'contains', 'oneOf'] as const;
 const dates = ['equals', 'before', 'after', 'between'] as const;
 const numbers = ['equals', 'notEquals', 'less', 'greater', 'between', 'oneOf'] as const;
-export type Condition = (typeof text | typeof dates | typeof numbers)[number];
-export function conditions(field: EmployeeField): readonly Condition[] {
+const minutes = ['atLeast', 'between'] as const;
+export type Condition = (typeof text | typeof dates | typeof numbers | typeof minutes)[number];
+export function conditions(field: FilterField): readonly Condition[] {
+  if (isDayFlag(field)) return ['equals'];
+  if (isDayMinutes(field)) return minutes;
   if (field === 'age') return numbers;
   if (field === 'birthDate' || field === 'startDate') return dates;
-  if (field === 'status' || field === 'departmentId') return ['equals', 'notEquals'];
+  if (field === 'status' || field === 'departmentId' || field === 'levelId')
+    return ['equals', 'notEquals'];
   return text;
 }
 /** Not started yet, employed, or gone: past their last working day. */
 export type StartState = 'started' | 'upcoming' | 'left';
 export const startStates: readonly StartState[] = ['started', 'upcoming', 'left'];
-export interface EmployeeRule {
-  field: EmployeeField;
+export interface FilterRule<F extends FilterField = FilterField> {
+  field: F;
   condition: Condition;
   values: string[];
 }
+export type EmployeeRule = FilterRule<EmployeeField>;
 export interface EmployeeSearch {
   /** Name or code, matched as the payroll lookup does (§3); an employee must match the rules too. */
   q?: string;
@@ -48,14 +90,14 @@ export const maxValues = 50;
 /** Employees per page: whole rows of 3, 2 and 1 cards, as the school ERP's directory. */
 export const employeesPageSize = 12;
 /** Free text compared after the §3 fold (letter variants, marks, case, digit script, spaces). */
-const folded = (field: EmployeeField) =>
+const folded = (field: FilterField) =>
   field === 'fullName' || field === 'department' || field === 'jobTitle';
-export function normalizeValue(field: EmployeeField, value: string) {
+export function normalizeValue(field: FilterField, value: string) {
   // Free text keeps the digit script HR typed; the fold evens it out when it is compared.
   return folded(field) ? value.trim() : normalizeDigits(value.trim());
 }
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export function validRule({ field, condition, values }: EmployeeRule) {
+export function validRule({ field, condition, values }: FilterRule) {
   if (!conditions(field).includes(condition) || !values.length || values.length > maxValues)
     return false;
   if (condition !== 'oneOf' && values.length !== (condition === 'between' ? 2 : 1)) return false;
@@ -65,7 +107,9 @@ export function validRule({ field, condition, values }: EmployeeRule) {
       if (field === 'age') return /^\d{1,3}$/.test(v);
       if (field === 'nationalId') return /^\d{1,14}$/.test(v);
       if (field === 'status') return startStates.some((state) => state === v);
-      if (field === 'departmentId') return uuid.test(v);
+      if (field === 'departmentId' || field === 'levelId') return uuid.test(v);
+      if (isDayFlag(field)) return v === 'yes' || v === 'no';
+      if (isDayMinutes(field)) return /^\d{1,4}$/.test(v) && Number(v) >= 1 && Number(v) <= 1440;
       // Only marks or zero-width characters: nothing to compare, and "contains" would match everyone.
       if (folded(field)) return searchKey(v) !== '';
       if (field === 'startDate' || field === 'birthDate') {
@@ -79,16 +123,22 @@ export function validRule({ field, condition, values }: EmployeeRule) {
     return false;
   return (
     condition !== 'between' ||
-    (field === 'age' ? Number(values[0]) <= Number(values[1]) : values[0] <= values[1])
+    (field === 'age' || isDayMinutes(field)
+      ? Number(values[0]) <= Number(values[1])
+      : values[0] <= values[1])
   );
 }
 
 /** A filter with nothing typed in any of its boxes: it is ignored (§1). */
-export function blankRule({ values }: EmployeeRule) {
+export function blankRule({ values }: FilterRule) {
   return values.every((v) => !searchKey(v));
 }
 /** A filter as typed → as it is sent: a list is split at its commas, every value normalized. */
-export function cleanRule({ field, condition, values }: EmployeeRule): EmployeeRule {
+export function cleanRule<F extends FilterField>({
+  field,
+  condition,
+  values,
+}: FilterRule<F>): FilterRule<F> {
   const parts = condition === 'oneOf' ? values.join(',').split(/[,،;؛]/) : values;
   return { field, condition, values: parts.map((v) => normalizeValue(field, v)) };
 }
@@ -100,7 +150,13 @@ export function cleanRule({ field, condition, values }: EmployeeRule): EmployeeR
  */
 
 /** A directory search without its page. */
-export type DirectoryFilters = Required<Pick<EmployeeSearch, 'q' | 'match' | 'rules'>>;
+export type DirectoryFilters = SearchFilters<EmployeeField>;
+/** The same, for a screen whose filters are on the columns `F`. */
+export interface SearchFilters<F extends FilterField> {
+  q: string;
+  match: 'all' | 'any';
+  rules: FilterRule<F>[];
+}
 /** What stays out of the address: the typed text, and filters with their place among the others. */
 export interface KeptFilters {
   q?: string;

@@ -472,6 +472,12 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
       fingerprintId: '00' + pin,
     })
     .expect(200);
+  // The card shows the ID as the machines send it, without leading zeros.
+  const cards = await hr
+    .post(route + '/hr/employees/search')
+    .send({ q: 'Omar Fathy ' + tag, match: 'all', rules: [] })
+    .expect(200);
+  expect(cards.body.data[0]).toMatchObject({ id: omar, fingerprintId: pin });
   const unknown = await request(machines).get(`/iclock/cdata?SN=${serial}`).expect(404);
   expect(unknown.text).toBe('UNKNOWN DEVICE');
   await hr
@@ -541,6 +547,126 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
     })
     .expect(200);
 
+  // The daily view reads the punches as they are, before any build.
+  const day = (body: object) => ({ match: 'all', rules: [], ...body });
+  const daily = async (date: string, q = tag, search: object = {}) =>
+    (
+      await hr
+        .post(`${route}/hr/attendance/daily`)
+        .send(day({ date, q, ...search }))
+        .expect(200)
+    ).body.data as { employee: { id: string }; [key: string]: unknown }[];
+  const sunday = await daily('2025-05-04');
+  // Whoever came in is first.
+  expect(sunday[0]).toMatchObject({
+    employee: { id: omar },
+    firstIn: '08:20',
+    lastOut: '16:05',
+    reason: null,
+  });
+  expect(sunday.slice(1).every((r) => r.firstIn === null && r.reason !== null)).toBe(true);
+  const omarOn = async (date: string) => (await daily(date, 'Omar Fathy ' + tag))[0];
+  // Worked on a rest day: still shown. The next Friday he did not come.
+  expect(await omarOn('2025-05-09')).toMatchObject({ firstIn: '09:00', lastOut: '13:00' });
+  expect(await omarOn('2025-05-16')).toMatchObject({ firstIn: null, reason: 'REST_DAY' });
+  expect(await omarOn('2025-05-07')).toMatchObject({ firstIn: null, reason: 'NO_PUNCH' });
+  // The directory's filters: every one must match, or any; and the employment dates still hold.
+  const named = { field: 'fullName', condition: 'startsWith', values: ['omar fathy'] };
+  const nobody = { field: 'jobTitle', condition: 'equals', values: ['Nobody ' + tag] };
+  const ids = async (date: string, search: object) =>
+    (await daily(date, tag, search)).map((r) => r.employee.id);
+  expect(await ids('2025-05-04', { rules: [named] })).toEqual([omar]);
+  expect(await ids('2025-05-04', { rules: [named, nobody] })).toEqual([]);
+  expect(await ids('2025-05-04', { match: 'any', rules: [named, nobody] })).toEqual([omar]);
+  expect(await ids('1990-01-01', { match: 'any', rules: [named, nobody] })).toEqual([]);
+  // The day's own columns. Omar's shift is 08:00-17:00: 20 minutes late and 55 early on Sunday the
+  // 4th, absent on the 7th, and neither on a Friday, a rest day, whether he came or not. In June
+  // he forgets to punch out on the 1st and is on leave on the 2nd.
+  await hr
+    .post(route + '/hr/attendance-devices/import')
+    .send({ content: `${pin}\t2025-06-01 08:00:00\t0\t1\t0\t0` })
+    .expect(200);
+  await hr
+    .put(`${route}/hr/attendance/${omar}/2025-06`)
+    .send({ ...attendance, absentDates: [], paidLeaveDates: [2], unpaidLeaveDates: [] })
+    .expect(200);
+  const omarIs = async (date: string, ...rules: object[]) =>
+    (await ids(date, { rules: [named, ...rules] })).length === 1;
+  const only = (field: string, condition: string, ...values: string[]) => ({
+    field,
+    condition,
+    values,
+  });
+  expect(await omarOn('2025-05-04')).toMatchObject({ lateMinutes: 20, earlyMinutes: 55 });
+  expect(await omarOn('2025-05-09')).toMatchObject({ lateMinutes: 0, earlyMinutes: 0 });
+  const flags = ['absent', 'late', 'leftEarly', 'missingPunchOut', 'onLeave', 'noFingerprintId'];
+  for (const [date, ...yes] of [
+    ['2025-05-04', 'late', 'leftEarly'],
+    ['2025-05-07', 'absent'],
+    ['2025-05-09'],
+    ['2025-05-16'],
+    ['2025-06-01', 'missingPunchOut'],
+    ['2025-06-02', 'onLeave'],
+  ])
+    for (const flag of flags) {
+      const is = yes.includes(flag);
+      expect([date, flag, await omarIs(date, only(flag, 'equals', 'yes'))]).toEqual([
+        date,
+        flag,
+        is,
+      ]);
+      expect([date, flag, await omarIs(date, only(flag, 'equals', 'no'))]).toEqual([
+        date,
+        flag,
+        !is,
+      ]);
+    }
+  for (const [rule, is] of [
+    [only('lateMinutes', 'atLeast', '20'), true],
+    [only('lateMinutes', 'atLeast', '٢١'), false],
+    [only('lateMinutes', 'between', '10', '20'), true],
+    [only('lateMinutes', 'between', '1', '19'), false],
+    [only('earlyMinutes', 'atLeast', '55'), true],
+    [only('earlyMinutes', 'atLeast', '56'), false],
+    // He has no level: he is not on this one.
+    [only('levelId', 'equals', levelId), false],
+    [only('levelId', 'notEquals', levelId), true],
+  ] as const)
+    expect([rule, await omarIs('2025-05-04', rule)]).toEqual([rule, is]);
+  // "Any" reaches across the employee's columns and the day's, whichever side matches.
+  const late = only('late', 'equals', 'yes');
+  const absent = only('absent', 'equals', 'yes');
+  const any = async (...rules: object[]) =>
+    (await ids('2025-05-04', { match: 'any', rules })).includes(omar);
+  expect(await any(nobody, late)).toBe(true);
+  expect(await any(named, absent)).toBe(true);
+  expect(await any(nobody, absent)).toBe(false);
+  expect(await any(late, absent)).toBe(true);
+  // The directory has no day to ask about.
+  await hr
+    .post(route + '/hr/employees/search')
+    .send({ match: 'all', rules: [late] })
+    .expect(400);
+  const refused = [
+    ...[
+      only('lateMinutes', 'atLeast', '0'),
+      only('lateMinutes', 'atLeast', '1441'),
+      only('lateMinutes', 'between', '30', '20'),
+      only('lateMinutes', 'equals', '20'),
+      only('absent', 'equals', 'maybe'),
+      only('absent', 'notEquals', 'yes'),
+      only('levelId', 'equals', 'Supervisor'),
+    ].map((rule) => ({ date: '2025-05-04', rules: [rule] })),
+    { date: '2025-02-30' },
+    { date: '2025-05-04', rules: [{ field: 'age', condition: 'contains', values: ['3'] }] },
+  ];
+  for (const body of refused)
+    await hr.post(`${route}/hr/attendance/daily`).send(day(body)).expect(400);
+  await payroll
+    .post(`${route}/hr/attendance/daily`)
+    .send(day({ date: '2025-05-04' }))
+    .expect(403);
+
   const built = await hr.post(`${route}/hr/attendance/${punchMonth}/build`).expect(200);
   expect(built.body.data.built).toBeGreaterThanOrEqual(1);
   const sheet = await hr
@@ -580,6 +706,66 @@ test('a ZK machine pushes punches; HR builds late days and absences from them', 
     overtimeDays: 0.25,
     overtimeAmount: 5769,
   });
+});
+
+test('HR asks a machine for past days: it takes the request once, sends the punches and answers', async () => {
+  const serial = `ZF${tag}`.toUpperCase();
+  const devices = route + '/hr/attendance-devices';
+  const { id } = (await hr.post(devices).send({ serialNumber: serial, name: 'Gate F' }).expect(201))
+    .body.data;
+  const poll = async () =>
+    (await request(machines).get(`/iclock/getrequest?SN=${serial}`).expect(200)).text;
+  const answer = (body: string) =>
+    request(machines).post(`/iclock/devicecmd?SN=${serial}`).send(body).expect(200);
+  const status = async () =>
+    (await hr.get(devices).expect(200)).body.data.find((d: { id: string }) => d.id === id).fetch;
+  expect(await poll()).toBe('OK');
+  expect(await status()).toBeNull();
+
+  const ask = (from: string, to: string) => hr.post(`${devices}/${id}/fetch`).send({ from, to });
+  await ask('2025-04-03', '2025-04-01').expect(400);
+  await ask('2025-04-01', '2999-01-01').expect(400);
+  await ask('2025-02-30', '2025-04-01').expect(400);
+  await payroll
+    .post(`${devices}/${id}/fetch`)
+    .send({ from: '2025-04-01', to: '2025-04-02' })
+    .expect(403);
+  await ask('2025-04-01', '2025-04-02').expect(200);
+  expect(await status()).toEqual({
+    from: '2025-04-01',
+    to: '2025-04-02',
+    state: 'WAITING',
+    added: 0,
+  });
+  expect(await poll()).toBe(
+    'C:1:DATA QUERY ATTLOG StartTime=2025-04-01 00:00:00\tEndTime=2025-04-02 23:59:59',
+  );
+  // Handed out once.
+  expect(await poll()).toBe('OK');
+  // A machine sends no Content-Type. One punch is outside the days asked for.
+  await request(machines)
+    .post(`/iclock/cdata?SN=${serial}&table=ATTLOG&Stamp=1`)
+    .unset('Content-Type')
+    .send(
+      `${pin}\t2025-04-01 08:00:00\t0\t1\n${pin}\t2025-04-02 23:59:59\t1\t1\n${pin}\t2025-04-03 08:00:00\t0\t1`,
+    )
+    .expect(200);
+  expect(await status()).toMatchObject({ state: 'SENT', added: 2 });
+  await answer('ID=1&Return=0&CMD=DATA');
+  expect(await status()).toMatchObject({ state: 'DONE', added: 2 });
+
+  // A new request replaces the last; a late answer to the old one changes nothing.
+  await ask('2025-04-05', '2025-04-05').expect(200);
+  expect(await poll()).toMatch(/^C:2:/);
+  await answer('ID=1&Return=0&CMD=DATA');
+  expect(await status()).toMatchObject({ state: 'SENT' });
+  await answer('ID=2&Return=-1004&CMD=DATA');
+  expect(await status()).toMatchObject({ state: 'REFUSED', added: 0 });
+
+  await hr.patch(`${devices}/${id}`).send({ isActive: false }).expect(200);
+  const blocked = await ask('2025-04-05', '2025-04-05').expect(409);
+  expect(blocked.body.error).toBe('DEVICE_BLOCKED');
+  await request(machines).get(`/iclock/getrequest?SN=${serial}`).expect(404);
 });
 
 test('the machines’ port serves /iclock alone, and the API’s port refuses it', async () => {
@@ -766,5 +952,10 @@ test('another company sees none of it, and its own month stays open', async () =
     })
   ).id;
   const hoda = await employee('Hoda Samir', otherCompany, department);
+  const [machine] = (await hr.get(route + '/hr/attendance-devices').expect(200)).body.data;
+  await outsider
+    .post(`${route}/hr/attendance-devices/${machine.id}/fetch`)
+    .send({ from: '2025-04-01', to: '2025-04-01' })
+    .expect(404);
   await outsider.put(`${route}/hr/attendance/${hoda}/${month}`).send(attendance).expect(200);
 });

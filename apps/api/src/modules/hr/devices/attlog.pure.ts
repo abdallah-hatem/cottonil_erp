@@ -59,3 +59,22 @@ export function admsOptions(serialNumber: string): string {
     'Encrypt=None',
   ].join('\n');
 }
+
+/**
+ * The command a machine takes on `GET /iclock/getrequest` to push the punches of these days again,
+ * both included (`YYYY-MM-DD`, the machine's own clock). The punches come as any others; the
+ * protocol asks for everyone's, never one user's.
+ */
+export function fetchCommand(no: number, from: string, to: string): string {
+  return `C:${no}:DATA QUERY ATTLOG StartTime=${from} 00:00:00\tEndTime=${to} 23:59:59`;
+}
+
+/** A machine's answers to its commands (`ID=12&Return=0&CMD=DATA`), one per line. */
+export function parseReplies(text: string): { no: number; result: number }[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const fields = new URLSearchParams(line.trim());
+    const [no, result] = [fields.get('ID') ?? '', fields.get('Return') ?? ''];
+    if (!/^\d{1,9}$/.test(no) || !/^-?\d{1,9}$/.test(result)) return [];
+    return [{ no: Number(no), result: Number(result) }];
+  });
+}

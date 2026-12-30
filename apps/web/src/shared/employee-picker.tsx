@@ -4,7 +4,7 @@ import { localName, useText } from './locale';
 import { SearchPicker } from './search-picker';
 
 /*
- * Picks one employee for payroll (`GET /hr/payroll/employees`). Each row shows the name and the
+ * Picks one employee (`GET /hr/employees/options`). Each row shows the name and the
  * department in the current language; the code is searchable but not shown (owner, 2026-12-19).
  */
 
@@ -29,14 +29,12 @@ export function EmployeePicker(props: {
   ariaDescribedBy?: string;
   required?: boolean;
   disabled?: boolean;
-  /** The lookup route: payroll's by default, HR's (`hr/employees/options`) on HR screens. */
-  path?: string;
 }) {
   const { ar, t } = useText();
   return (
     <SearchPicker
       {...props}
-      path={props.path ?? 'hr/payroll/employees'}
+      path="hr/employees/options"
       render={(option) => <OptionText option={option} ar={ar} />}
       describe={(option) => option.fullName}
       copy={{

@@ -1,6 +1,6 @@
 import { titled } from '@/core/navigation';
-import { Attendance } from '@/modules/hr';
+import { DailyAttendance } from '@/modules/hr';
 export const generateMetadata = titled('/hr/attendance');
 export default function Page() {
-  return <Attendance />;
+  return <DailyAttendance />;
 }

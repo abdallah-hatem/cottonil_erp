@@ -28,6 +28,9 @@ import {
   type TaxRules,
   cleanPayRules,
   distinctPunches,
+  firstInLastOut,
+  earlyDeparture,
+  lateArrival,
   normalizePayRules,
 } from '@cottonil/shared';
 import { buildRun, lastDayOf, runTotals, type RosterEmployee } from './run';
@@ -334,6 +337,15 @@ describe('fingerprint punches', () => {
     // The window is a rule: at 0 only the same minute is one punch.
     expect(month(0).missingPunchDays).toEqual([1]);
     expect(distinctPunches([], 5)).toBe(0);
+    // The day's first in and last out: a double tap alone is an arrival without a way out.
+    expect(firstInLastOut([1020, 480, 720], 5)).toEqual({ firstIn: 480, lastOut: 1020 });
+    expect(firstInLastOut([480, 482], 5)).toEqual({ firstIn: 480, lastOut: null });
+    expect(firstInLastOut([], 5)).toEqual({ firstIn: null, lastOut: null });
+    const shift = { start: '08:00', end: '17:00', weekdays: [0] };
+    expect([470, 480, 481, 540].map((first) => lateArrival(first, shift))).toEqual([0, 0, 1, 60]);
+    expect([960, 1019, 1020, 1100].map((last) => earlyDeparture(last, shift))).toEqual([
+      60, 1, 0, 0,
+    ]);
   });
   it('keeps the double-tap window among the rules, with a default for rules saved before it', () => {
     const { doubleTapMinutes: _d, ...before } = pay;

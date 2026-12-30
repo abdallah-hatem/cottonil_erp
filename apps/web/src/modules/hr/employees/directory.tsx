@@ -1,7 +1,12 @@
 'use client';
 import { useId } from 'react';
 import Link from 'next/link';
-import { employeesPageSize, type DirectoryFilters, type EmployeeCard } from '@cottonil/shared';
+import {
+  directoryFields,
+  employeesPageSize,
+  type DirectoryFilters,
+  type EmployeeCard,
+} from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { localName } from '@/shared/locale';
 import { Pagination } from '@/shared/pagination';
@@ -59,6 +64,14 @@ function Card({ person: p }: { person: EmployeeCard }) {
           <div className="grow">
             <small>{fields.nationalId}</small>
             <bdi dir="ltr">•••• {p.idSuffix}</bdi>
+          </div>
+          <div className="grow">
+            <small>{t('Fingerprint ID', 'رقم البصمة')}</small>
+            {p.fingerprintId ? (
+              <bdi dir="ltr">{p.fingerprintId}</bdi>
+            ) : (
+              <span className="muted">{t('Not enrolled', 'غير مسجل')}</span>
+            )}
           </div>
           <div className="grow">
             <small>{fields.startDate}</small>
@@ -152,7 +165,13 @@ export function Directory() {
         <NewHireLink />
       </div>
       <CreatedBanner />
-      <Filters key={ready ? 'ready' : 'pending'} applied={filters} apply={search} />
+      <Filters
+        key={ready ? 'ready' : 'pending'}
+        columns={directoryFields}
+        first="fullName"
+        applied={filters}
+        apply={search}
+      />
       <section className="results" aria-busy={loading}>
         <div className="flex resultHead">
           <h2>{t('Search results', 'نتائج البحث')}</h2>

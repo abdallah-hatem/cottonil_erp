@@ -13,10 +13,10 @@ import type { Session } from '@cottonil/shared';
 import { Actor, RequirePermission } from '../../../core/auth';
 import { ResponseUtil } from '../../../common/utils/response.util';
 import { requireMonth } from '../month-lock/records.pure';
-import { AttendanceDto, AttendanceQuery, FillDto } from './attendance.dto';
+import { AttendanceDto, AttendanceQuery, DailyAttendanceDto, FillDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
 
-/** `/hr/attendance`: HR records each employee's month — days, leave, lateness and overtime. */
+/** `/hr/attendance`: who came in each day; and HR records each employee's month — days, leave, lateness and overtime. */
 @RequirePermission('hr')
 @Controller('hr/attendance')
 export class AttendanceController {
@@ -24,6 +24,17 @@ export class AttendanceController {
 
   @Get() async list(@Actor() actor: Session, @Query() query: AttendanceQuery) {
     return ResponseUtil.paginated(await this.attendance.list(actor.tenantId, query));
+  }
+
+  /**
+   * Who came in on a day: first punch in and last punch out, earliest arrival first. A POST,
+   * like the directory's search: filters may hold a national ID, which must stay out of addresses.
+   */
+  @Post('daily') @HttpCode(200) async daily(
+    @Actor() actor: Session,
+    @Body() input: DailyAttendanceDto,
+  ) {
+    return ResponseUtil.paginated(await this.attendance.daily(actor.tenantId, input));
   }
 
   @Put(':employeeId/:month') save(

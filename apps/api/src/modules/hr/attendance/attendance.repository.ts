@@ -8,15 +8,17 @@ import {
   type OvertimeEntry,
   type AttendanceFigures,
   type AttendanceRow,
+  type EmployeeSearch,
+  type IsoDate,
   type Month,
   type Paginated,
 } from '@cottonil/shared';
 import type { TenantActor } from '../../../core/audit';
 import { DatabaseService } from '../../../database/database.service';
-import { textSearch } from '../employees/employee-search';
+import { cairoDay, searchWhere, textSearch } from '../employees/employee-search';
 import { listItemRef } from '../lists/list-names.pure';
 import { MonthLockRepository } from '../month-lock/month-lock.repository';
-import { employedIn } from '../month-lock/records.pure';
+import { employedIn, monthOf } from '../month-lock/records.pure';
 
 const figures = {
   workDays: true,
@@ -125,6 +127,40 @@ export class AttendanceRepository {
         };
       }),
     };
+  }
+
+  /** Everyone employed on the day whom the search finds, by code, with the leave HR dated in its month. */
+  async onDay(tenantId: string, date: IsoDate, search: EmployeeSearch) {
+    const day = new Date(date + 'T00:00:00Z');
+    const rows = await this.db.employee.findMany({
+      where: {
+        startDate: { lte: day },
+        // Under AND, so each one's own OR is kept.
+        AND: [
+          { OR: [{ endDate: null }, { endDate: { gte: day } }] },
+          searchWhere(search, cairoDay()),
+        ],
+        tenantId,
+      },
+      select: {
+        id: true,
+        code: true,
+        fullName: true,
+        fingerprintId: true,
+        levelId: true,
+        department: listItemRef,
+        attendance: {
+          where: { tenantId, month: monthOf(date) },
+          select: { paidLeaveDates: true, unpaidLeaveDates: true },
+        },
+      },
+      orderBy: [{ codeNumber: 'asc' }, { code: 'asc' }],
+    });
+    return rows.map(({ attendance, ...row }) => ({
+      ...row,
+      paidLeaveDates: attendance[0]?.paidLeaveDates ?? [],
+      unpaidLeaveDates: attendance[0]?.unpaidLeaveDates ?? [],
+    }));
   }
 
   /** Creates or replaces one record. 404 for an unknown employee; 409 when the month is locked. */

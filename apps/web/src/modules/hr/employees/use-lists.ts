@@ -4,14 +4,15 @@ import { api } from '@/lib/api';
 
 /** Hidden ones too: their employees are still found (§1). */
 export const departmentsPath = 'hr/departments?includeHidden=true';
+export const levelsPath = 'hr/levels?includeHidden=true';
 
-/** The whole list, once a filter needs it: `undefined` while it loads, `null` when it could not. */
-export function useDepartments(needed: boolean) {
+/** A whole list, once a filter needs it: `undefined` while it loads, `null` when it could not. */
+export function useWholeList(path: string, needed: boolean) {
   const [list, setList] = useState<readonly ListItem[] | null>();
   useEffect(() => {
     if (!needed) return;
     const controller = new AbortController();
-    api<ListItem[]>(departmentsPath, undefined, controller.signal)
+    api<ListItem[]>(path, undefined, controller.signal)
       .then((r) => {
         if (!controller.signal.aborted) setList(r.data);
       })
@@ -19,6 +20,6 @@ export function useDepartments(needed: boolean) {
         if (!controller.signal.aborted) setList(null);
       });
     return () => controller.abort();
-  }, [needed]);
+  }, [path, needed]);
   return list;
 }

@@ -399,8 +399,8 @@ export function UserDialog({
                   )
                 : key === 'payroll'
                   ? t(
-                      'Payroll: monthly runs, pay preview, additions and deductions',
-                      'الرواتب: المسيرات الشهرية ومعاينة الراتب والإضافات والخصومات',
+                      'Payroll: monthly runs, additions and deductions',
+                      'الرواتب: المسيرات الشهرية والإضافات والخصومات',
                     )
                   : t(
                       'Accounting: payroll review, tax and insurance',
