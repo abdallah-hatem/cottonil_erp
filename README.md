@@ -35,7 +35,7 @@ Extraction is tuned to labeled synthetic input. Accuracy on real card layouts, p
 
 ## Monthly payroll
 
-The menu has three areas, each behind its own permission. Every pay rule below was confirmed by the owner. HR and accounting enter the company's bands, scale and rates; no bands and no tax scale are set by default, so nothing is deducted, paid or taxed for them until they are entered.
+The menu has three areas, each behind its own permission. The pay rules below were confirmed by the owner on 29 and 30 December 2026, except these, which still need a yes: the 5-minute double-tap window; the social insurance and martyrs' fund rates; insurance taken in full when its period starts mid-month; fixed allowances paid in full whatever the attendance; and deductions left over when the net reaches zero not being carried to the next month. HR and accounting enter the company's bands, scale and rates; no bands and no tax scale are set by default, so nothing is deducted, paid or taxed for them until they are entered.
 
 **Employee levels** (`/hr/levels`, HR): each employee is set to a level on their Pay & insurance card. A level can have its own rules (shift, lateness, early leave, overtime, absence rate, penalty repeat window), its own penalty for each violation and its own value for each incentive. Anything a level leaves unset follows the company rules (Attendance rules, `/hr/pay-rules`), as does an employee without a level. The seed creates the level names Worker, Skilled worker, Supervisor and Management, with no rules of their own.
 
@@ -50,8 +50,8 @@ The menu has three areas, each behind its own permission. Every pay rule below w
 
 **How a month is worked out** (Payroll, `/payroll/runs`):
 
-- **A day's value** is basic salary ÷ 26 (the month's working days, which HR may change on Attendance rules), allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days, a mid-month joiner's working days before the start date and a leaver's after the last working day (the shift's rest days are not counted).
-- **Employees who leave:** HR records the last working day on the employee's Job card. They are paid to that day, with the month's insurance taken in full, and are off attendance and payroll from the next month.
+- **A day's value** is basic salary ÷ 26 (the month's working days, which HR may change on Attendance rules), allowances left out, for every day-based amount: absence (1 day per absent day by default), unpaid leave, lateness, early leave, penalty days, overtime, incentives in days, a mid-month joiner's working days before the start date and a leaver's after the last working day (the shift's rest days are not counted). Some months have 27 working days: a joiner's or leaver's days worked are still each paid a day, up to the whole salary.
+- **Employees who leave:** HR records the last working day on the employee's Job card. They are paid to that day, whether the month sheet was built before or after it was recorded (payroll ignores the sheet's later days), with the month's insurance taken in full, and are off attendance and payroll from the next month.
 - **Insurance period:** insurance is taken from the month the insurance period starts in (usually its first day), that month in full, and not before.
 - **Lateness:** a daily grace, then from–to minute bands, each costing days; priced per day and added up.
 - **Early leave:** its own from–to minute bands, with no grace.

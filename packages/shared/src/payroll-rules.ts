@@ -743,6 +743,36 @@ export function workingDays(
   return count;
 }
 
+/**
+ * A month sheet as payroll reads it for someone who joined or left inside the month: only the days
+ * from `firstDay` to `lastDay`. A sheet built before HR recorded the last working day still lists
+ * the days after it as absences; those days are already unpaid through `daysAfterEnd`, so counting
+ * them here too would deduct them twice. `scheduled` is the working days between the two.
+ */
+export function attendanceWithin(
+  a: AttendanceFigures,
+  firstDay: number,
+  lastDay: number,
+  scheduled: number,
+): AttendanceFigures {
+  const employed = (day: number) => day >= firstDay && day <= lastDay;
+  const dated = (e: { day: number }) => employed(e.day);
+  const kept = withDatedCounts({
+    ...a,
+    absentDates: a.absentDates.filter(employed),
+    paidLeaveDates: a.paidLeaveDates.filter(employed),
+    unpaidLeaveDates: a.unpaidLeaveDates.filter(employed),
+    lateEntries: a.lateEntries.filter(dated),
+    earlyEntries: a.earlyEntries.filter(dated),
+    noPunchDays: a.noPunchDays.filter(employed),
+    missingPunchDays: a.missingPunchDays.filter(employed),
+    overtimeEntries: a.overtimeEntries.filter(dated),
+  });
+  // Never fewer than the days it lists, which HR may have dated on a rest day.
+  const listed = kept.absentDays + kept.paidLeaveDays + kept.unpaidLeaveDays;
+  return { ...kept, workDays: Math.max(Math.min(a.workDays, scheduled), listed) };
+}
+
 /** `days × month salary ÷ divisor`, multiplied first and rounded once, half up. */
 export function daysPay(days: Days, monthSalary: Piastres, divisor: number): Piastres {
   assertPiastres('monthSalary', monthSalary);
@@ -1066,6 +1096,8 @@ export interface LineInput {
   daysBeforeStart?: number;
   /** Working days of the month after the employee's last working day (0 when they stay). */
   daysAfterEnd?: number;
+  /** Working days from the start date to the last working day, both inside the month. */
+  daysEmployed?: number;
 }
 
 export interface LineAmounts {
@@ -1124,7 +1156,9 @@ export interface LineAmounts {
  * 1. Month salary = basic + fixed allowances; one day = BASIC salary ÷ divisor for every
  *    day-based amount (shown rounded; every amount multiplies first and rounds once).
  * 2. Earned salary = month salary − the days before a mid-month start − the days after a
- *    mid-month last working day − absence (absent days × absence rate) − unpaid leave − lateness − penalty days, never below 0 (`DEDUCTIONS_CAPPED`).
+ *    mid-month last working day − absence (absent days × absence rate) − unpaid leave − lateness −
+ *    penalty days, never below 0 (`DEDUCTIONS_CAPPED`). In a month with more working days than the
+ *    divisor, the days before the start and after the end leave the days in between paid.
  * 3. Gross = earned salary + overtime (days from the hour bands) + incentives + one-off additions.
  * 4. Insurance on the insured wage held between the legal minimum and maximum (not pro-rated).
  * 5. Martyrs' fund = gross × its percent.
@@ -1173,11 +1207,14 @@ export function calculateLine(input: LineInput, pay: PayRules, tax: TaxRules): L
   const penaltyAmount = daysPay(penaltyDays, basic, divisor);
 
   // A month the employee joined part-way through: the working days before the start date are not paid.
-  const daysBeforeStart = Math.min(Math.max(0, input.daysBeforeStart ?? 0), divisor);
+  // A month can have more working days than the divisor (27 against 26): the days not employed never
+  // take the pay of the days employed, so one day worked is always one day's pay.
+  const unpaidMax = Math.max(0, divisor - (input.daysEmployed ?? 0));
+  const daysBeforeStart = Math.min(Math.max(0, input.daysBeforeStart ?? 0), unpaidMax);
   const beforeStartAmount = daysPay(daysBeforeStart, basic, divisor);
   // One they left part-way through: the working days after the last working day are not paid either
   // (confirmed by the owner, 2026-12-29). Together they never take more than the basic salary.
-  const daysAfterEnd = Math.min(Math.max(0, input.daysAfterEnd ?? 0), divisor - daysBeforeStart);
+  const daysAfterEnd = Math.min(Math.max(0, input.daysAfterEnd ?? 0), unpaidMax - daysBeforeStart);
   const afterEndAmount = daysPay(daysAfterEnd, basic, divisor);
 
   const earnedDeductions =

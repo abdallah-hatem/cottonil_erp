@@ -1,4 +1,5 @@
 import {
+  attendanceWithin,
   calculateLine,
   daysPay,
   incentiveAmount,
@@ -91,7 +92,6 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
       skipped.push({ id: e.id, code: e.code, fullName: e.fullName, reason: 'NO_SALARY' });
       continue;
     }
-    const attendance = src.attendance.get(e.id) ?? null;
     // The employee's level's own rules and incentive values, else the company's.
     const pay = levelPayRules(src.book, e.levelId);
     const level = e.levelId ? (src.book.levels[e.levelId]?.ref ?? null) : null;
@@ -103,6 +103,13 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
     const firstDay = e.startDate.startsWith(src.month) ? Number(e.startDate.slice(8, 10)) : 1;
     const monthEnd = Number(lastDayOf(src.month).slice(8, 10));
     const lastDay = e.endDate?.startsWith(src.month) ? Number(e.endDate.slice(8, 10)) : monthEnd;
+    const daysEmployed = workingDays(src.month, firstDay, lastDay, pay.shift.weekdays);
+    // Days outside the employment are unpaid already: the sheet may still list them when it was
+    // built before HR recorded the last working day.
+    const sheet = src.attendance.get(e.id) ?? null;
+    const partMonth = firstDay > 1 || lastDay < monthEnd;
+    const attendance =
+      sheet && partMonth ? attendanceWithin(sheet, firstDay, lastDay, daysEmployed) : sheet;
     const halves = perfectHalves(attendance, pay, firstDay, lastDay);
     const earned = src.automatic.flatMap((t) =>
       halves.flatMap((perfect, half) =>
@@ -139,6 +146,7 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
         daysBeforeStart: workingDays(src.month, 1, firstDay - 1, pay.shift.weekdays),
         // Left inside it: nor are the working days after the last one worked.
         daysAfterEnd: workingDays(src.month, lastDay + 1, monthEnd, pay.shift.weekdays),
+        daysEmployed,
       },
       pay,
       src.tax,

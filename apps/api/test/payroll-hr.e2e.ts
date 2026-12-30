@@ -860,6 +860,18 @@ test('someone who left is paid to the last working day, then is off attendance a
   expect((await end('2024-12-31').expect(400)).body.error).toBe('END_BEFORE_START');
   await end('2025-02-30').expect(400);
   await end('2025-08-10', payroll).expect(403);
+  // August's sheet is saved before the last working day is known: the later days are absences.
+  const later = [11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 30, 31];
+  await hr
+    .put(`${route}/hr/attendance/${nour}/2025-08`)
+    .send({
+      ...attendance,
+      absentDates: later,
+      paidLeaveDates: [],
+      lateEntries: [],
+      overtimeEntries: [],
+    })
+    .expect(200);
   // The database refuses it past the API too.
   await expect(
     db.employee.update({ where: { id: nour }, data: { endDate: new Date('2024-12-31') } }),
@@ -882,7 +894,15 @@ test('someone who left is paid to the last working day, then is off attendance a
         .expect(200)
     ).body.data.length;
   // August: 21 days after the 10th, three of them Fridays: 18 at 6,000 ÷ 26.
-  expect(await line('2025-08')).toMatchObject({ daysAfterEnd: 18, afterEndAmount: 415385 });
+  // The sheet's absences on those same days are not taken a second time: 1,846.15 is left, plus half
+  // a day (115.39) of perfect attendance for the 1st–15th.
+  expect(await line('2025-08')).toMatchObject({
+    daysAfterEnd: 18,
+    afterEndAmount: 415385,
+    absentDays: 0,
+    absenceAmount: 0,
+    gross: 196154,
+  });
   expect(await onSheet('2025-08')).toBe(1);
   expect(await line('2025-09')).toBeUndefined();
   expect(await onSheet('2025-09')).toBe(0);

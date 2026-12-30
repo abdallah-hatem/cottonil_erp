@@ -665,6 +665,81 @@ describe('a run', () => {
     const [brief] = run(new Map(), [{ ...leaver, startDate: '2026-11-30', endDate: '2026-11-30' }]);
     expect(brief).toMatchObject({ daysBeforeStart: 25, daysAfterEnd: 0 });
   });
+  it('deducts a leaver’s days once when the sheet was built before the last working day', () => {
+    const leaver = { ...employee('9', 780_000, false), endDate: '2026-11-15' };
+    const on = (day: number) => ({ day, minutes: 120 });
+    // Built with no last day: every working day from the 16th on is an absence or an open punch.
+    const early = withDatedCounts({
+      ...full,
+      absentDates: [16, 17, 18, 19, 21, 22, 23, 24, 25, 26],
+      paidLeaveDates: [28],
+      unpaidLeaveDates: [29],
+      noPunchDays: [16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 28, 29],
+      missingPunchDays: [30],
+      lateEntries: [on(30)],
+      earlyEntries: [on(30)],
+      overtimeEntries: [on(30)],
+    });
+    const defaults = { ...pay, dayDivisor: 26 };
+    const line = (sheet: AttendanceFigures) =>
+      buildRun({
+        month: '2026-11',
+        roster: [leaver],
+        attendance: new Map([['9', sheet]]),
+        penalties: [],
+        incentives: [],
+        automatic: [],
+        adjustments: [],
+        book: { defaults, levels: {} },
+        tax,
+      }).lines[0]!;
+    expect(line(early)).toMatchObject({
+      daysAfterEnd: 13,
+      afterEndAmount: 390_000,
+      absentDays: 0,
+      absenceAmount: 0,
+      unpaidLeaveAmount: 0,
+      latenessAmount: 0,
+      earlyLeaveAmount: 0,
+      overtimeAmount: 0,
+      workDays: 13,
+      presentDays: 13,
+      gross: 390_000,
+      flags: [],
+    });
+    // The same line as a sheet built after the last working day was recorded.
+    expect(line(early)).toEqual(line({ ...full, workDays: 13 }));
+    // An absence on or before the last working day still counts.
+    const absent = withDatedCounts({ ...early, absentDates: [14, 15, 16] });
+    expect(line(absent)).toMatchObject({ absentDays: 2, absenceAmount: 60_000, gross: 330_000 });
+  });
+  it('always pays the days worked in a month of 27 working days', () => {
+    // December 2026: Fridays on 4, 11, 18 and 25, so 27 working days against a divisor of 26.
+    expect(workingDays('2026-12', 1, 31, DEFAULT_PAY_RULES.shift.weekdays)).toBe(27);
+    const line = (dates: { startDate?: string; endDate?: string }) =>
+      buildRun({
+        month: '2026-12',
+        roster: [{ ...employee('9', 780_000, false), ...dates }],
+        attendance: new Map([['9', { ...full, workDays: 27 }]]),
+        penalties: [],
+        incentives: [],
+        automatic: [],
+        adjustments: [],
+        book: { defaults: { ...pay, dayDivisor: 26 }, levels: {} },
+        tax,
+      }).lines[0]!;
+    // One day worked is one day's pay: 7,800 ÷ 26 = 300.
+    expect(line({ startDate: '2026-12-31' })).toMatchObject({ daysBeforeStart: 25, gross: 30_000 });
+    expect(line({ endDate: '2026-12-01' })).toMatchObject({ daysAfterEnd: 25, gross: 30_000 });
+    expect(line({ startDate: '2026-12-30' }).gross).toBe(60_000);
+    // Joined and left inside the month: the 14th and 15th.
+    expect(line({ startDate: '2026-12-14', endDate: '2026-12-15' }).gross).toBe(60_000);
+    // 26 of the 27 days worked is a whole salary, and the whole month is never more than one.
+    expect(line({ startDate: '2026-12-02' }).gross).toBe(780_000);
+    expect(line({}).gross).toBe(780_000);
+    // Joined and gone on a rest day (Friday the 4th): no working day, no basic pay.
+    expect(line({ startDate: '2026-12-04', endDate: '2026-12-04' }).gross).toBe(0);
+  });
   it('counts working days by the shift’s weekdays', () => {
     // November 2026: Fridays on 6, 13, 20 and 27; Saturdays on 7, 14, 21 and 28.
     expect(workingDays('2026-11', 1, 30, [6, 0, 1, 2, 3, 4])).toBe(26);
