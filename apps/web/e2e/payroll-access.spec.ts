@@ -18,21 +18,21 @@ async function signIn(page: Page, email: string, path: string) {
   await expect(page.locator('aside')).toBeVisible();
 }
 
-test('Payroll-only operator on /en/payroll/preview sees the screen and no Employees link', async ({
+test('Payroll-only operator on /en/payroll/runs sees the screen and no Employees link', async ({
   page,
 }) => {
-  await signIn(page, PAYROLL_ONLY, '/en/payroll/preview');
-  await expect(page.locator('section[aria-busy=false]')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
+  await signIn(page, PAYROLL_ONLY, '/en/payroll/runs');
+  await expect(page.locator('.prMonths[aria-busy=false]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monthly payroll', level: 1 })).toBeVisible();
   const sidebar = page.locator('aside');
-  await expect(sidebar.getByRole('link', { name: 'Pay preview' })).toHaveAttribute(
+  await expect(sidebar.getByRole('link', { name: 'Monthly payroll' })).toHaveAttribute(
     'aria-current',
     'page',
   );
   await expect(sidebar.getByRole('link', { name: 'Employees' })).toHaveCount(0);
   await expect(sidebar).not.toContainText('Human resources');
   await expect(page.locator('.crumb')).toContainText('Payroll');
-  await expect(page.locator('.crumb')).toContainText('Pay preview');
+  await expect(page.locator('.crumb')).toContainText('Monthly payroll');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 });
 
@@ -43,26 +43,26 @@ test('Payroll-only operator on /en/hr/employees sees "HR access required."', asy
   await expect(page.locator('aside').getByRole('link', { name: 'Employees' })).toHaveCount(0);
 });
 
-test('HR-only operator on /ar/payroll/preview sees "Payroll access required." in Arabic and no Payroll link', async ({
+test('HR-only operator on /ar/payroll/runs sees "Payroll access required." in Arabic and no Payroll link', async ({
   page,
 }) => {
-  await signIn(page, HR_ONLY, '/ar/payroll/preview');
+  await signIn(page, HR_ONLY, '/ar/payroll/runs');
   await expect(page.locator('main [role="alert"]')).toHaveText('يتطلب صلاحيات الرواتب.');
-  await expect(page.getByRole('heading', { name: 'معاينة صافي الراتب' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'مسير الرواتب الشهري' })).toHaveCount(0);
   const sidebar = page.locator('aside');
-  await expect(sidebar.getByRole('link', { name: 'معاينة الراتب' })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'مسير الرواتب الشهري' })).toHaveCount(0);
   await expect(sidebar).not.toContainText('الرواتب');
   await expect(sidebar.getByRole('link', { name: 'الموظفون' })).toBeVisible();
-  await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await expect(page).toHaveURL(/\/ar\/payroll\/runs$/);
   await apiQuiet(page);
-  await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await expect(page).toHaveURL(/\/ar\/payroll\/runs$/);
   await expect(page.locator('main .crumb')).toHaveCount(0);
 });
 
 test('Operator with neither grant sees both gates, an empty sidebar and no screen', async ({
   page,
 }) => {
-  await signIn(page, NO_GRANT, '/en/payroll/preview');
+  await signIn(page, NO_GRANT, '/en/payroll/runs');
   await expect(page.locator('main [role="alert"]')).toHaveText('Payroll access required.');
   await expect(page.locator('aside a')).toHaveCount(0);
   await expect(page.locator('main section')).toHaveCount(0);
@@ -72,24 +72,24 @@ test('Operator with neither grant sees both gates, an empty sidebar and no scree
   await expect(page.locator('main section')).toHaveCount(0);
 });
 
-test('Demo operator (both) sees both groups and ع on /en/payroll/preview lands on /ar/payroll/preview', async ({
+test('Demo operator (both) sees both groups and ع on /en/payroll/runs lands on /ar/payroll/runs', async ({
   page,
 }) => {
-  await signIn(page, DEMO, '/en/payroll/preview');
+  await signIn(page, DEMO, '/en/payroll/runs');
   const sidebar = page.locator('aside');
   await expect(sidebar.getByRole('link', { name: 'Employees' })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'Pay preview' })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'Monthly payroll' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Employees' })).not.toHaveAttribute(
     'aria-current',
     'page',
   );
   await page.getByRole('button', { name: 'ع', exact: true }).click();
-  await expect(page).toHaveURL(/\/ar\/payroll\/preview$/);
+  await expect(page).toHaveURL(/\/ar\/payroll\/runs$/);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { name: 'معاينة صافي الراتب', level: 1 })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'معاينة الراتب' })).toHaveAttribute(
+  await expect(page.getByRole('heading', { name: 'مسير الرواتب الشهري', level: 1 })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'مسير الرواتب الشهري' })).toHaveAttribute(
     'href',
-    '/ar/payroll/preview',
+    '/ar/payroll/runs',
   );
   await expect(sidebar.getByRole('link', { name: 'الموظفون' })).toHaveAttribute(
     'href',
@@ -97,14 +97,14 @@ test('Demo operator (both) sees both groups and ع on /en/payroll/preview lands 
   );
 });
 
-test('No sign-in flash on reload of /en/payroll/preview', async ({ page }) => {
-  await signIn(page, PAYROLL_ONLY, '/en/payroll/preview');
-  await expect(page.locator('section[aria-busy=false]')).toBeVisible();
+test('No sign-in flash on reload of /en/payroll/runs', async ({ page }) => {
+  await signIn(page, PAYROLL_ONLY, '/en/payroll/runs');
+  await expect(page.locator('.prMonths[aria-busy=false]')).toBeVisible();
   // Freeze the server's paint: with no scripts, only the SSR HTML is on screen.
   await page.route('**/_next/static/**/*.js', (route) => route.abort());
   await page.reload();
   await expect(page.getByLabel('Email')).toHaveCount(0);
   await expect(page.locator('aside')).toContainText('Payroll Demo');
-  await expect(page.locator('aside').getByRole('link', { name: 'Pay preview' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
+  await expect(page.locator('aside').getByRole('link', { name: 'Monthly payroll' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monthly payroll', level: 1 })).toBeVisible();
 });

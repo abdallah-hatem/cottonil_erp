@@ -104,7 +104,11 @@ export function Users() {
         </>
       );
     const names = user.permissions.map((key) =>
-      key === 'hr' ? t('HR', 'الموارد البشرية') : t('Payroll', 'الرواتب'),
+      key === 'hr'
+        ? t('HR', 'الموارد البشرية')
+        : key === 'payroll'
+          ? t('Payroll', 'الرواتب')
+          : t('Accounting', 'الحسابات'),
     );
     return names.join(t(', ', '، ')) || t('No access', 'بلا صلاحيات');
   }

@@ -44,8 +44,8 @@ export interface Paginated<T> extends Required<Meta> {
 }
 
 /** What a user may be given in their company. */
-export type Grant = 'hr' | 'payroll';
-export const grants: readonly Grant[] = ['hr', 'payroll'];
+export type Grant = 'hr' | 'payroll' | 'accounting';
+export const grants: readonly Grant[] = ['hr', 'payroll', 'accounting'];
 /** What a session may do. `admin` is a super admin (§5): it is never stored as a grant. */
 export type Permission = Grant | 'admin';
 /** A company as other records show it (§5). */
@@ -166,25 +166,21 @@ export interface Hire extends Omit<Employee, 'id' | 'code' | 'department'> {
   confirmed: true;
   scanIds: Uuid[];
 }
-/** One row of the payroll preview's employee picker (server-searched by name or code). */
+/** One row of an employee picker (server-searched by name or code). */
 export interface PayrollEmployeeOption {
   id: Uuid;
   code: string;
   fullName: string;
   department: DepartmentRef;
 }
-/** Rows per adjustment list in the preview (§3). */
-export const payLinesMax = 100;
-/** The largest amount of one preview line, and of a pay item type's default (§3, §4). */
+/** The largest amount of a one-off payroll line, and of a pay item type's default (§3, §4). */
 export const payLineAmountMax: Piastres = Number.MAX_SAFE_INTEGER;
-/** The largest monthly base, EGP 1,000,000.00 (§3). The smallest is one piastre. */
-export const payBaseMax: Piastres = 100_000_000;
 /** Whether a pay item type adds to or deducts from pay (§4). Fixed when the type is created. */
 export type PayItemKind = 'ADDITION' | 'DEDUCTION';
 export const payItemKinds: readonly PayItemKind[] = ['ADDITION', 'DEDUCTION'];
 /**
  * A pay addition or deduction type (§4) that payroll keeps: named in both languages (unique within
- * its kind), with an optional default amount the preview fills when the type is chosen.
+ * its kind), with an optional default amount a one-off line fills when the type is chosen.
  */
 export interface PayItemType extends ListItem {
   kind: PayItemKind;
@@ -200,44 +196,32 @@ export interface PayItemTypeInput extends ListItemInput {
 export interface PayItemTypeUpdate extends ListItemUpdate {
   defaultAmount?: Piastres | null;
 }
-/** One preview line: a shown type of the line's kind (§4) and an amount. */
-export interface Adjustment {
-  typeId: Uuid;
-  amount: Piastres;
-}
-/** A preview line as the answer echoes it, with its type's names for display. */
-export interface PreviewLine extends Adjustment, Pick<ListItemRef, 'nameEn' | 'nameAr'> {}
-export interface PreviewInput {
-  employeeId: Uuid;
-  month: Month;
-  base: Piastres;
-  additions: Adjustment[];
-  deductions: Adjustment[];
-}
-export interface Preview extends Omit<PreviewInput, 'additions' | 'deductions'> {
-  currency: 'EGP';
-  additions: PreviewLine[];
-  deductions: PreviewLine[];
-  totalAdditions: Piastres;
-  totalDeductions: Piastres;
-  net: Piastres;
-}
-
 export * from './cairo-day';
 export * from './egyptian-id';
 export * from './employee-search';
 export * from './money';
 export * from './new-hire';
+export * from './payroll';
+export * from './payroll-rules';
 export * from './search';
 import type { StartState } from './employee-search';
 import type { IdentityField } from './new-hire';
+import type { EmployeePay } from './payroll';
 
 export interface EmployeeCard extends EmployeeSummary {
   code: string;
   idSuffix: string;
+  /** Their user number on the ZK machines, which their punches carry; null when not enrolled. */
+  fingerprintId: string | null;
   status: StartState;
 }
 export interface EmployeeProfile extends Employee {
+  /** Their last working day; null while they stay. Payroll leaves them out from the next month. */
+  endDate: IsoDate | null;
+  /** Pay and social insurance (HR only). */
+  pay: EmployeePay;
+  /** The level whose rules apply; null → the company's default rules. */
+  level: ListItemRef | null;
   age: number;
   status: StartState;
   /** Display name of the operator who registered the record. */

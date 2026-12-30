@@ -1,2 +1,9 @@
 export { HrModule } from './hr.module';
 export { EmployeesService } from './employees/employees.service';
+export { AttendanceService } from './attendance/attendance.service';
+export { PayRulesService } from './rules/pay-rules.service';
+export { PenaltiesService } from './penalties/penalties.service';
+export { IncentivesService } from './incentives/incentives.service';
+export { MonthLockService } from './month-lock/month-lock.service';
+export { PayItemTypesService } from './lists/pay-item-types.service';
+export { LevelsService } from './levels/levels.service';

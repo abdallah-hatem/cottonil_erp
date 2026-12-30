@@ -123,7 +123,7 @@ describe('working in another company', () => {
     expect(await me(agent)).toMatchObject({
       tenantId: TENANT,
       company: { id: TENANT },
-      permissions: ['hr', 'payroll', 'admin'],
+      permissions: ['hr', 'payroll', 'accounting', 'admin'],
       mustChangePassword: false,
     });
     const homeDepartment = await department(agent);
@@ -154,10 +154,7 @@ describe('working in another company', () => {
     expect(await found()).not.toContain(home);
     const profile = (await agent.get(`${people}/${hired}`).expect(200)).body.data;
     expect(profile.createdBy).toBe(`Person ${tag}`);
-    await agent
-      .post(route + '/hr/payroll/preview')
-      .send({ employeeId: hired, month: '2026-12', base: 800000, additions: [], deductions: [] })
-      .expect(200);
+    await agent.get(route + '/hr/payroll/item-types').expect(200);
     const history = await db.audit.findMany({
       where: { userId: id, recordId: { in: [there, hired] } },
       select: { tenantId: true, action: true },
@@ -268,7 +265,7 @@ describe('working in another company', () => {
       await admin.agent.patch(`${accounts}/${id}`).send({ superAdmin }).expect(200);
     expect(await me(agent)).toMatchObject({
       tenantId: TENANT,
-      permissions: ['hr', 'payroll', 'admin'],
+      permissions: ['hr', 'payroll', 'accounting', 'admin'],
     });
   });
 

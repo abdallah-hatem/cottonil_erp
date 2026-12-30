@@ -78,7 +78,7 @@ async function mockEmployees(page: Page) {
       nameAr: 'الخياطة',
     },
   }));
-  await page.route('**/api/v1/hr/payroll/employees?*', (route) => {
+  await page.route('**/api/v1/hr/employees/options?*', (route) => {
     const found = new URL(route.request().url()).searchParams.get('q')
       ? people.slice(0, 1)
       : people;
@@ -159,9 +159,10 @@ test('On a 320 × 640 screen the employee picker stays on the screen and its sea
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await mockEmployees(page);
-  await signIn(page, '/en/payroll/preview');
-  await page.locator('#pp-employee').click();
-  const panel = page.getByRole('dialog');
+  await signIn(page, '/en/hr/penalties');
+  await page.getByRole('button', { name: 'Record penalty' }).click();
+  await page.locator('#pn-employee').click();
+  const panel = page.locator('.epPop');
   const search = panel.getByRole('combobox');
   const list = panel.getByRole('listbox');
   await expect(list.getByRole('option')).toHaveCount(20);
@@ -202,7 +203,8 @@ test('In the Arabic interface a long Latin name keeps its beginning, in the list
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockEmployees(page);
-  await signIn(page, '/ar/payroll/preview');
+  await signIn(page, '/ar/hr/penalties');
+  await page.getByRole('button', { name: 'تسجيل جزاء' }).click();
   /** Whether the first letter is inside the box that cuts the name, and the name is cut at all. */
   const startsVisible = (name: Locator) =>
     name.evaluate((el) => {
@@ -216,12 +218,12 @@ test('In the Arabic interface a long Latin name keeps its beginning, in the list
         start: a.left >= box.left - 1 && a.right <= box.right + 1,
       };
     });
-  await page.locator('#pp-employee').click();
+  await page.locator('#pn-employee').click();
   const row = page.getByRole('option', { name: LONG_NAME }).getByText(LONG_NAME);
   await settled(row);
   expect(await startsVisible(row)).toEqual({ cut: true, start: true });
   await row.click();
-  const chosen = page.locator('#pp-employee').getByText(LONG_NAME);
+  const chosen = page.locator('#pn-employee').getByText(LONG_NAME);
   await expect(chosen).toBeVisible();
   expect(await startsVisible(chosen)).toEqual({ cut: true, start: true });
 });
@@ -260,10 +262,10 @@ for (const [lang, month] of [
 ] as const) {
   test(`${lang}: the chosen month is never cut, from 320 to 1440 px`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await signIn(page, `/${lang}/payroll/preview`);
-    const trigger = page.locator('#pp-month');
+    await signIn(page, `/${lang}/hr/attendance/month`);
+    const trigger = page.locator('.mpTrigger');
     await trigger.click();
-    const panel = page.getByRole('dialog');
+    const panel = page.locator('.mpPop');
     // The longest name of the year; the panel opens on this month's year.
     for (let year = new Date().getFullYear(); year > 2026; year--)
       await panel.locator('.calNavBtn').first().click();

@@ -25,7 +25,7 @@ const password = randomUUID();
 const route = '/api/v1',
   people = route + '/hr/employees',
   scans = route + '/hr/scans',
-  preview = route + '/hr/payroll/preview';
+  itemTypes = route + '/hr/payroll/item-types';
 const hire = {
   confirmed: true,
   fullName: 'مريم علي',
@@ -37,25 +37,6 @@ const hire = {
   nationalId: '00000000000001',
   scanIds: [] as string[],
 };
-// Synthetic pay item types written straight to the table (§4), set in beforeAll: the §3 worked
-// example's transport allowance and overtime, and its lateness deduction.
-const payTypes = { transport: '', overtime: '', lateness: '' };
-const payType = async (kind: 'ADDITION' | 'DEDUCTION', nameEn: string, nameAr: string) =>
-  (
-    await db.payItemType.create({
-      data: { tenantId: TENANT, kind, nameEn, nameAr, sortOrder: 1 },
-      select: { id: true },
-    })
-  ).id;
-const line = (amount: number, typeId = payTypes.overtime) => ({ typeId, amount });
-const deduction = (amount: number) => line(amount, payTypes.lateness);
-const pay = () => ({
-  employeeId,
-  month: '2026-12',
-  base: 800000,
-  additions: [line(30000, payTypes.transport), line(20000)],
-  deductions: [deduction(12550)],
-});
 // Synthetic departments written straight to the table (§4), by English name.
 const departments: Record<string, { id: string; nameEn: string; nameAr: string }> = {};
 const department = async (nameEn: string, nameAr: string = nameEn) =>
@@ -106,9 +87,6 @@ beforeAll(async () => {
   await department('Sewing', 'الخياطة');
   await department('خط ٢');
   hire.departmentId = departments.QA.id;
-  payTypes.transport = await payType('ADDITION', 'Fixture transport', 'انتقال تجريبي');
-  payTypes.overtime = await payType('ADDITION', 'Fixture overtime', 'إضافي تجريبي');
-  payTypes.lateness = await payType('DEDUCTION', 'Fixture lateness', 'تأخير تجريبي');
   const initial = await post({ ...hire, nationalId: '00000000000000' }).expect(201);
   employeeId = initial.body.data.id;
 });
@@ -117,17 +95,14 @@ afterAll(async () => {
 });
 test('S1 separate HR and payroll access', async () => {
   const anon = request(app.getHttpServer());
-  for (const res of [
-    await anon.get(people).expect(401),
-    await anon.post(preview).send(pay()).expect(401),
-  ])
+  for (const res of [await anon.get(people).expect(401), await anon.get(itemTypes).expect(401)])
     expect(res.body.error).toBe('SESSION_REQUIRED');
   const list = await hr.get(people + '?q=مريم&limit=1').expect(200);
   expect(list.body.meta.total).toBe(1);
   expect(list.body.data[0]).not.toHaveProperty('nationalId');
   await payroll.get(people).expect(403);
-  await hr.post(preview).send(pay()).expect(403);
-  await payroll.post(preview).send(pay()).expect(200);
+  await hr.get(itemTypes).expect(403);
+  await payroll.get(itemTypes).expect(200);
 });
 test('S2 confirm manual entry', async () => {
   await post({ ...hire, confirmed: false }).expect(400);
@@ -222,52 +197,6 @@ test('S5 concurrent duplicate in two digit sets', async () => {
   expect(fail.body.error).toBe('DUPLICATE_ID');
   expect(fail.body.data).toBeUndefined();
 });
-test('S6 preview twice and remove adjustments', async () => {
-  for (let i = 0; i < 2; i++)
-    expect((await api.post(preview).send(pay()).expect(200)).body.data).toMatchObject({
-      totalAdditions: 50000,
-      totalDeductions: 12550,
-      net: 837450,
-    });
-  expect(
-    (
-      await api
-        .post(preview)
-        .send({ ...pay(), additions: [], deductions: [] })
-        .expect(200)
-    ).body.data.net,
-  ).toBe(800000);
-});
-test('S7 preserve a negative net', async () => {
-  expect(
-    (
-      await api
-        .post(preview)
-        .send({
-          ...pay(),
-          base: 10000,
-          additions: [],
-          deductions: [deduction(10000), deduction(1)],
-        })
-        .expect(200)
-    ).body.data.net,
-  ).toBe(-1);
-});
-test('S8 reject invalid money', async () => {
-  for (const additions of [
-    [line(-1)],
-    [line(0.5)],
-    [line(Number.MAX_SAFE_INTEGER), line(1)],
-    [null],
-    [[]],
-  ]) {
-    const result = await api
-      .post(preview)
-      .send({ ...pay(), additions })
-      .expect(400);
-    expect(result.body.error).toBe('INVALID_INPUT');
-  }
-});
 test('reject bad uploads and cross-origin writes', async () => {
   const bad = await api
     .post(scans)
@@ -275,7 +204,11 @@ test('reject bad uploads and cross-origin writes', async () => {
     .attach('image', Buffer.from('bad'), 'fake.png')
     .expect(415);
   expect(bad.body.error).toBe('UNSUPPORTED_IMAGE');
-  await api.post(preview).set('Origin', 'https://other.example').send(pay()).expect(403);
+  await api
+    .post(itemTypes)
+    .set('Origin', 'https://other.example')
+    .send({ kind: 'ADDITION', nameEn: 'Elsewhere', nameAr: 'من مكان آخر' })
+    .expect(403);
 });
 // ID card back (§2, amended 2026-12-17). Synthetic IDs only, built with the 14th-digit check.
 // The reader is the other half of this feature: these tests pin the endpoint, retention and hire
@@ -1019,7 +952,11 @@ describe('payroll employee lookup', () => {
 
   test('lookup with no q lists the first page of every employee in code order', async () => {
     const { body } = await find('').expect(200);
-    expect(body.meta).toMatchObject({ page: 1, limit: 20, total: await db.employee.count() });
+    expect(body.meta).toMatchObject({
+      page: 1,
+      limit: 20,
+      total: await db.employee.count({ where: { tenantId: TENANT } }),
+    });
     expect(body.data).toHaveLength(20);
     const codes = body.data.map((o: Option) => number(o.code));
     expect(codes).toEqual([...codes].sort((a, b) => a - b));
@@ -1029,67 +966,12 @@ describe('payroll employee lookup', () => {
     expect(blank.body.data).toEqual(body.data);
   });
 
-  test('lookup finds an employee who starts after the chosen month; preview refuses that month and accepts the start month', async () => {
+  test('lookup finds an employee who has not started yet', async () => {
     const found = await find('?q=future').expect(200);
     expect(found.body.data).toEqual([future]);
-    const run = (month: string) =>
-      payroll.post(preview).send({ ...pay(), employeeId: future.id, month });
-    const refused = await run('2026-12').expect(400);
-    expect(refused.body.error).toBe('MONTH_BEFORE_START');
-    expect(refused.body.data).toBeUndefined();
-    const res = await run('2027-03').expect(200);
-    expect(res.body.data).toMatchObject({ employeeId: future.id, net: 837450 });
   });
 
-  test('P11 P12 preview validates types, amounts, base and row limits on the server', async () => {
-    const send = (data: object) =>
-      payroll.post(preview).send({ ...pay(), employeeId: mona.id, ...data });
-    const rows = (count: number, make = line) => Array.from({ length: count }, () => make(100));
-    for (const data of [
-      // A typed label is no longer a line (§4): every line names a type.
-      { additions: [{ label: 'Overtime', amount: 5000 }] },
-      { additions: [{ ...line(5000), label: 'Overtime' }] },
-      { additions: [{ amount: 5000 }] },
-      { additions: [{ typeId: '', amount: 5000 }] },
-      { deductions: [{ typeId: 'not-a-uuid', amount: 5000 }] },
-      { additions: rows(101) },
-      { deductions: rows(101, deduction) },
-      { base: -1 },
-      { base: 0 },
-      { additions: [line(-1)] },
-      { deductions: [deduction(0.5)] },
-    ]) {
-      const res = await send(data).expect(400);
-      expect(res.body.error).toBe('INVALID_INPUT');
-      expect(res.body.data).toBeUndefined();
-    }
-    const full = await send({ additions: rows(100), deductions: rows(100, deduction) }).expect(200);
-    expect(full.body.data).toMatchObject({ totalAdditions: 10000, totalDeductions: 10000 });
-    // The base must be above zero (§3), but deductions may still take the net to zero.
-    const zero = await send({ base: 100, additions: [], deductions: [deduction(100)] }).expect(200);
-    expect(zero.body.data.net).toBe(0);
-    const unchanged = await send({ additions: [line(0)], deductions: [] }).expect(200);
-    expect(unchanged.body.data.net).toBe(800000);
-  });
-
-  test('P14 preview refuses an unknown employee and malformed months without figures', async () => {
-    const missing = await payroll
-      .post(preview)
-      .send({ ...pay(), employeeId: randomUUID() })
-      .expect(404);
-    expect(missing.body.error).toBe('NOT_FOUND');
-    expect(missing.body.data).toBeUndefined();
-    for (const month of ['2026-12-15', '2026-13', '2026-1']) {
-      const res = await payroll
-        .post(preview)
-        .send({ ...pay(), employeeId: mona.id, month })
-        .expect(400);
-      expect(res.body.error).toBe('INVALID_INPUT');
-      expect(res.body.data).toBeUndefined();
-    }
-  });
-
-  test('a lookup and two previews keep nothing', async () => {
+  test('a lookup keeps nothing', async () => {
     const counts = () =>
       Promise.all([
         db.user.count(),
@@ -1100,11 +982,6 @@ describe('payroll employee lookup', () => {
       ]);
     const before = await counts();
     await find('?q=mona').expect(200);
-    for (let i = 0; i < 2; i++)
-      await payroll
-        .post(preview)
-        .send({ ...pay(), employeeId: mona.id })
-        .expect(200);
     expect(await counts()).toEqual(before);
   });
 });
@@ -1417,8 +1294,6 @@ describe('pay item types list', () => {
     db.audit.count({ where: { recordId, action } });
   const add = async (body: object) =>
     (await payroll.post(list).send(body).expect(201)).body.data as Type;
-  const run = (additions: object[], deductions: object[] = []) =>
-    payroll.post(preview).send({ ...pay(), additions, deductions });
 
   test('T1 payroll adds both kinds: names trimmed, default kept, last in order, audited', async () => {
     const before = (await payroll.get(list + '?includeHidden=true').expect(200)).body
@@ -1587,66 +1462,30 @@ describe('pay item types list', () => {
         .expect(400);
   });
 
-  test('T5 the preview refuses a hidden, unknown or wrong-kind type and accepts one type on several lines', async () => {
+  test('T5 a one-off payroll line refuses a hidden or unknown type and a wrong amount', async () => {
     const tip = await add({ kind: 'ADDITION', nameEn: 'Tip', nameAr: 'إكرامية' });
-    const ok = await run([line(100, tip.id), line(200, tip.id)]).expect(200);
-    expect(ok.body.data.totalAdditions).toBe(300);
-    await payroll
-      .patch(list + '/' + tip.id)
-      .send({ isActive: false })
-      .expect(200);
-    const refused = async (res: request.Test, code: string) => {
-      const { body } = await res.expect(400);
-      expect(body.error).toBe(code);
-      expect(body.data).toBeUndefined();
-    };
-    await refused(run([line(100, tip.id)]), 'PAY_ITEM_TYPE_HIDDEN');
-    await refused(run([], [line(100, randomUUID())]), 'PAY_ITEM_TYPE_NOT_FOUND');
-    await refused(run([line(100, payTypes.lateness)]), 'PAY_ITEM_TYPE_WRONG_KIND');
-    await refused(run([], [line(100, payTypes.transport)]), 'PAY_ITEM_TYPE_WRONG_KIND');
+    // No payroll was calculated for this month, so a line that passes every check is a 404.
+    const error = async (typeId: string, status: number, amount: unknown = 100) =>
+      (
+        await payroll
+          .post(route + '/payroll/runs/2019-01/adjustments')
+          .send({ employeeId, typeId, amount })
+          .expect(status)
+      ).body.error;
+    const show = (isActive: boolean) =>
+      payroll
+        .patch(list + '/' + tip.id)
+        .send({ isActive })
+        .expect(200);
+    expect(await error(tip.id, 404)).toBe('NOT_FOUND');
+    for (const amount of [-1, 0, 0.5, '100', null, Number.MAX_SAFE_INTEGER + 1])
+      expect(await error(tip.id, 400, amount)).toBe('INVALID_INPUT');
+    await show(false);
+    expect(await error(tip.id, 400)).toBe('PAY_ITEM_TYPE_HIDDEN');
+    expect(await error(randomUUID(), 400)).toBe('PAY_ITEM_TYPE_NOT_FOUND');
     // Shown again, it can be chosen again.
-    await payroll
-      .patch(list + '/' + tip.id)
-      .send({ isActive: true })
-      .expect(200);
-    await run([line(100, tip.id)]).expect(200);
-  });
-
-  test('T6 §3 worked example through types: 8,000.00 + 300.00 + 200.00 − 125.50 = 8,374.50, echoed with names', async () => {
-    const counts = () =>
-      Promise.all([db.payItemType.count(), db.audit.count(), db.employee.count()]);
-    const before = await counts();
-    const { body } = await payroll.post(preview).send(pay()).expect(200);
-    expect(body.data).toMatchObject({
-      base: 800000,
-      totalAdditions: 50000,
-      totalDeductions: 12550,
-      net: 837450,
-    });
-    expect(body.data.additions).toEqual([
-      {
-        typeId: payTypes.transport,
-        nameEn: 'Fixture transport',
-        nameAr: 'انتقال تجريبي',
-        amount: 30000,
-      },
-      {
-        typeId: payTypes.overtime,
-        nameEn: 'Fixture overtime',
-        nameAr: 'إضافي تجريبي',
-        amount: 20000,
-      },
-    ]);
-    expect(body.data.deductions).toEqual([
-      {
-        typeId: payTypes.lateness,
-        nameEn: 'Fixture lateness',
-        nameAr: 'تأخير تجريبي',
-        amount: 12550,
-      },
-    ]);
-    // The preview keeps nothing (§3).
-    expect(await counts()).toEqual(before);
+    await show(true);
+    expect(await error(tip.id, 404)).toBe('NOT_FOUND');
   });
 
   test('T7 a type is never deleted, and an unknown one is 404', async () => {

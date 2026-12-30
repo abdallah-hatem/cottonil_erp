@@ -12,6 +12,10 @@ test('leap-day birthdays advance on March 1 in ordinary years', () => {
   expect(ageOn(birth, new Date('2026-03-01'))).toBe(26);
   expect(startState(today, today)).toBe('started');
   expect(startState(new Date('2026-03-01'), today)).toBe('upcoming');
+  // The last working day itself is still worked; the day after it, they have left.
+  const start = new Date('2020-01-01');
+  expect(startState(start, today, today)).toBe('started');
+  expect(startState(start, today, new Date(today.getTime() - 86_400_000))).toBe('left');
 });
 test('age range includes both bounds and excludes the prior birthday', () => {
   expect(

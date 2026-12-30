@@ -4,7 +4,7 @@ import { localName, useText } from './locale';
 import { SearchPicker } from './search-picker';
 
 /*
- * Picks one employee for payroll (`GET /hr/payroll/employees`). Each row shows the name and the
+ * Picks one employee (`GET /hr/employees/options`). Each row shows the name and the
  * department in the current language; the code is searchable but not shown (owner, 2026-12-19).
  */
 
@@ -34,7 +34,7 @@ export function EmployeePicker(props: {
   return (
     <SearchPicker
       {...props}
-      path="hr/payroll/employees"
+      path="hr/employees/options"
       render={(option) => <OptionText option={option} ar={ar} />}
       describe={(option) => option.fullName}
       copy={{

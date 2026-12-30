@@ -382,7 +382,6 @@ main {
   margin-inline-start: 248px;
   padding: 22px 34px 48px;
   min-height: 100dvh;
-  max-width: 1320px;
 }
 
 .top {
@@ -956,8 +955,15 @@ article.card {
   cursor: default;
 }
 
+/* Two by two: the national and fingerprint IDs, then the hire date and the way in. */
 .facts {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+.facts .cardView {
+  justify-self: end;
 }
 
 .cardName {
@@ -2551,489 +2557,6 @@ article.card {
 }
 
 /* ==========================================================================
-   Payroll · Pay preview (Option B · Split Calculator)
-   ========================================================================== */
-.ppSplit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 20px;
-  align-items: start;
-}
-
-.ppCol {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-
-.ppCard {
-  padding: 16px;
-  min-width: 0;
-}
-
-.ppCardHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  font-size: 15px;
-}
-
-.ppStep {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
-  font-family: var(--font-mono), var(--font-sans), monospace;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ppAdditions .ppCardHead {
-  color: var(--success);
-}
-
-.ppDeductions .ppCardHead {
-  color: var(--danger);
-}
-
-.ppCountAll {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-/* Side by side only while a whole month ("September 2026") fits between its step buttons. */
-.ppTwo {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-}
-
-.ppField {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-}
-
-.ppField > label,
-.ppRowLabel,
-.ppLineHead {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.ppField[data-invalid] :is(.epTrigger, .mpTrigger) {
-  border-color: var(--danger);
-}
-
-/* The step buttons take the height of the month field between them, in either font. */
-.ppField .mpStep {
-  align-self: stretch;
-  height: auto;
-}
-
-.ppErr {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--danger);
-}
-
-.ppLines {
-  display: grid;
-  gap: 8px;
-}
-
-.ppLineHead,
-.ppRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px 44px;
-  column-gap: 8px;
-}
-
-/* Each error sits under its own field. No row gap: an area with nothing in it takes no space. */
-.ppRow {
-  grid-template-areas:
-    'type amount remove'
-    'type-error amount-error amount-error';
-}
-
-.ppRowLabel {
-  display: none;
-}
-
-.ppRow .ppErr {
-  margin-block-start: 6px;
-}
-
-.ppRow .ppErr[data-field='type'] {
-  grid-area: type-error;
-}
-
-.ppRow .ppErr[data-field='amount'] {
-  grid-area: amount-error;
-}
-
-.ppRowAmount {
-  grid-area: amount;
-}
-
-.ppLineHead > :last-child {
-  grid-column: 2;
-}
-
-.ppRowType {
-  grid-area: type;
-  min-width: 0;
-}
-
-.ppRowType .epTrigger {
-  width: 100%;
-}
-
-.ppRowType[data-invalid] .epTrigger {
-  border-color: var(--danger);
-}
-
-.ppNoTypes a {
-  color: var(--primary-ink);
-  font-weight: 700;
-}
-
-.ppRow .moneyInput {
-  text-align: end;
-}
-
-.ppRemove {
-  grid-area: remove;
-  width: 44px;
-  min-height: 40px;
-  padding: 0;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
-}
-
-.ppRemove:hover {
-  color: var(--danger);
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-}
-
-.ppNone {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.ppAddRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-block-start: 12px;
-}
-
-.ppAdd {
-  border: 1px dashed var(--border);
-  background: var(--surface);
-  min-height: 40px;
-}
-
-.ppAdd:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.ppLimit {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.ppSummary {
-  position: sticky;
-  top: 18px;
-  display: grid;
-  gap: 12px;
-  padding: 20px;
-  min-width: 0;
-}
-
-.ppSumTitle {
-  margin: 0;
-  font-size: 15px;
-}
-
-.ppSumFor {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.ppStale,
-.ppAlert {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ppStale {
-  background: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  color: var(--fg);
-}
-
-.ppAlert {
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  color: var(--danger);
-}
-
-.ppFigures {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-/* Out of date: the figures lose their colour, never their contrast. */
-.ppFigures[data-stale] *,
-.ppBar .ppNet[data-stale],
-.ppBar .ppNet[data-stale] * {
-  color: var(--muted);
-}
-
-.ppFigures[data-stale] .ppMeter {
-  opacity: 0.55;
-}
-
-.ppEq {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.ppEq > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.ppEq dt {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.ppEq dd {
-  margin: 0;
-  min-width: 0;
-  text-align: end;
-}
-
-.ppSigned {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.35em;
-  max-width: 100%;
-  justify-content: flex-end;
-}
-
-.ppPlus {
-  color: var(--success);
-}
-
-.ppMinus {
-  color: var(--danger);
-}
-
-.ppMeter {
-  display: flex;
-  height: 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.ppMeter span {
-  display: block;
-  min-width: 0;
-}
-
-.ppMeterBase {
-  background: var(--primary);
-}
-
-.ppMeterAdd {
-  background: var(--success);
-}
-
-.ppMeterDed {
-  background: var(--danger);
-}
-
-.ppNetLabel {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.ppSummary .ppNet {
-  font-size: min(32px, 8vw);
-  font-weight: 800;
-  line-height: 1.15;
-  min-width: 0;
-}
-
-/* A net and its currency share one line from 320 px up, to the longest (22 characters, negative). */
-.ppSummary .ppNet[data-size='long'] {
-  font-size: clamp(14px, 4.8vw, 20px);
-}
-
-.ppNet .money {
-  flex-wrap: nowrap;
-}
-
-.ppGo {
-  min-height: 44px;
-}
-
-.ppSummary .ppGo {
-  width: 100%;
-}
-
-.ppFix {
-  font-size: 12px;
-}
-
-.ppBar {
-  display: none;
-}
-
-@media (max-width: 900px) {
-  .ppSplit {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pp .head .nhBackLink,
-  .ppNoTypes a {
-    min-height: 44px;
-  }
-  .ppNoTypes a {
-    display: inline-flex;
-    align-items: center;
-  }
-  .ppTwo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ppSummary {
-    position: static;
-  }
-  .ppSummary .ppGo {
-    display: none;
-  }
-  .ppLineHead {
-    display: none;
-  }
-  .ppLines {
-    gap: 16px;
-  }
-  .ppRow {
-    grid-template-columns: minmax(0, 1fr) 44px;
-    grid-template-areas:
-      'type-label type-label'
-      'type type'
-      'type-error type-error'
-      'amount-label amount-label'
-      'amount remove'
-      'amount-error amount-error';
-  }
-  .ppRow + .ppRow {
-    padding-block-start: 16px;
-    border-block-start: 1px solid var(--border);
-  }
-  .ppRowLabel {
-    display: block;
-    margin-block-end: 6px;
-  }
-  .ppRowLabel[data-field='type'] {
-    grid-area: type-label;
-  }
-  .ppRowLabel[data-field='amount'] {
-    grid-area: amount-label;
-    margin-block-start: 10px;
-  }
-  .ppRemove,
-  .ppAdd,
-  .ppRowType .epTrigger {
-    min-height: 44px;
-  }
-  .ppBar {
-    position: sticky;
-    bottom: max(0.75rem, env(safe-area-inset-bottom));
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    /* The first shadow paints the page over the strip below the bar, so no field shows there. */
-    box-shadow:
-      0 2.5rem 0 0 var(--bg),
-      var(--shadow-pop);
-  }
-  .ppBarNet {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-  .ppBarLabel,
-  .ppBarNote {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  .ppBarNote {
-    color: var(--fg);
-  }
-  .ppBar .ppNet {
-    font-size: min(20px, 5vw);
-    font-weight: 800;
-    min-width: 0;
-  }
-  .ppBar .ppNet[data-size='long'] {
-    font-size: 14px;
-  }
-  .ppBar .ppGo {
-    flex: none;
-  }
-}
-
-/* The smallest phones: a net too long to sit beside the button takes the line above it. */
-@media (max-width: 360px) {
-  .ppBar:has(.ppNet[data-size='long']) {
-    flex-wrap: wrap;
-  }
-  .ppBar:has(.ppNet[data-size='long']) .ppGo {
-    flex: 1 0 100%;
-  }
-}
-
-/* ==========================================================================
    Managed lists (§4) · ListManager, NamesDialog & Pagination
    ========================================================================== */
 .status.off {
@@ -3106,7 +2629,9 @@ article.card {
   color: var(--muted);
 }
 
+/* Positioned, so a hidden label in a wide table scrolls with it instead of widening the page. */
 .lmScroll {
+  position: relative;
   overflow-x: auto;
   container: lm-list / inline-size;
 }
@@ -4289,5 +3814,649 @@ html:not(.dark) .signin .brand {
   }
   .adFilter {
     flex-basis: 100%;
+  }
+}
+
+/* ==========================================================================
+   Payroll, attendance, penalties, incentives & accounting (pr*)
+   ========================================================================== */
+.prMonth {
+  min-width: 240px;
+}
+/* Daily attendance: the day with its previous and next buttons, then its name. */
+.atTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.atTools > button {
+  margin-inline-start: auto;
+}
+.atTable .prName {
+  width: fit-content;
+}
+/* What each time is, where the narrow list has no column headings. */
+.atLabel {
+  display: none;
+}
+.atLate {
+  display: block;
+  color: var(--muted);
+}
+.atDay {
+  display: flex;
+  gap: 6px;
+  width: 270px;
+}
+.atDate {
+  margin: 0;
+  font-size: 15px;
+}
+.prStatus {
+  min-width: 180px;
+}
+.prTools {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.prBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.prBack:hover {
+  color: var(--primary-ink);
+}
+.prNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  border: 1px solid var(--shade-stroke-0);
+  color: var(--fg);
+  font-size: 13px;
+}
+.prNotice p {
+  margin: 0;
+}
+.prNotice p + p {
+  margin-top: 4px;
+}
+.prNotice[data-tone='warn'] {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+.prNotice > svg {
+  margin-top: 1px;
+  color: var(--primary-ink);
+}
+.prNotice[data-tone='warn'] > svg {
+  color: var(--warning);
+}
+.prTable .num,
+.prSlipTable .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.prTable th.num {
+  text-align: end;
+}
+.prTable td[data-warn] {
+  color: var(--warning);
+  font-weight: 700;
+}
+.prTable tr[data-flagged] td:first-child {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+[dir='rtl'] .prTable tr[data-flagged] td:first-child {
+  box-shadow: inset -3px 0 0 var(--warning);
+}
+.prName {
+  display: block;
+  font-weight: 700;
+  color: var(--fg);
+  text-decoration: none;
+}
+a.prName:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+.prCode {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.prSub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.prFlag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+}
+.prNowrap {
+  white-space: nowrap;
+}
+.prNotRecorded {
+  font-size: 13px;
+}
+.prActions {
+  white-space: nowrap;
+  text-align: end;
+}
+.prActions button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.prDanger {
+  color: var(--danger);
+}
+.prPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.prPill[data-status='PENDING'],
+.prPill[data-status='DRAFT'] {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+.prPill[data-status='APPROVED'],
+.prPill[data-status='POSTED'] {
+  background: var(--primary-soft);
+  border-color: var(--shade-stroke-0);
+  color: var(--primary-ink);
+}
+.prPill[data-status='PAID'] {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+.prPill[data-status='CANCELLED'] {
+  text-decoration: line-through;
+}
+h1 .prPill {
+  font-size: 13px;
+  margin-inline-start: 6px;
+}
+.prLevels {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+}
+.prLevelSet {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.prLevelSet legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prLevelRow {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 90px;
+  gap: 8px;
+  align-items: center;
+}
+.prLevelName {
+  font-size: 13px;
+  font-weight: 700;
+}
+.numInput {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+[dir='rtl'] .numInput {
+  text-align: end;
+}
+.prCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.prCard {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.prCard > .flex {
+  flex-wrap: wrap;
+}
+.prCard h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0;
+}
+.prWide {
+  grid-column: 1 / -1;
+}
+.prTry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.prTry p {
+  margin: 0 0 10px;
+}
+.prYear {
+  gap: 4px;
+}
+.prYear strong {
+  min-width: 48px;
+  text-align: center;
+  font-size: 17px;
+}
+.prMonths {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.prMonthCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 150ms ease-out;
+}
+a.prMonthCard:hover {
+  border-color: var(--primary);
+}
+.prMonthCard[data-future] {
+  opacity: 0.55;
+}
+.prMonthName {
+  font-weight: 800;
+}
+.prMonthNet {
+  font-size: 13px;
+}
+.prTotals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.prTotal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+.prTotal > span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.prTotal strong {
+  font-size: 17px;
+}
+.prTotal[data-tone='neg'] strong {
+  color: var(--danger);
+}
+.prTotal[data-tone='net'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.prLines td {
+  vertical-align: top;
+}
+.prAdjust {
+  margin-top: 16px;
+}
+.prAdjList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.prAdjList li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.prAdjList li:last-child {
+  border-bottom: 0;
+}
+[data-tone='danger'] {
+  color: var(--danger);
+}
+.prEntry {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.prEntry tfoot th,
+.prEntry tfoot td,
+.prSlipTable tfoot th,
+.prSlipTable tfoot td {
+  padding: 10px 16px;
+  background: var(--surface-2);
+  text-align: start;
+}
+.prEntry tfoot td,
+.prSlipTable tfoot td {
+  text-align: end;
+}
+.prEntryBlock + .prEntryBlock {
+  margin-top: 12px;
+}
+.prJournal {
+  grid-template-columns: 1fr;
+}
+.fdWide {
+  width: min(720px, calc(100vw - 2rem));
+}
+.fdGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.fdOutput {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+.ndBody textarea {
+  width: 100%;
+  resize: vertical;
+}
+.prSlip {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.prSlip h1 {
+  margin: 0 0 4px;
+}
+.prSlip p {
+  margin: 0;
+}
+.prSlipDays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.prSlipDays div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+.prSlipDays dt {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.prSlipDays dd {
+  margin: 2px 0 0;
+  font-weight: 800;
+}
+.prSlipCols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+.prSlipCols h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.prSlipTable {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.prSlipNet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  font-weight: 800;
+}
+.prSlipNet strong {
+  font-size: 20px;
+}
+.prSlipNote {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .fdGrid {
+    grid-template-columns: 1fr;
+  }
+  .prLevelRow {
+    grid-template-columns: 1fr;
+  }
+  .prMonth,
+  .prStatus {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .prSlip {
+    padding: 16px;
+  }
+}
+@media print {
+  .prNoPrint,
+  nav,
+  aside,
+  header.top {
+    display: none !important;
+  }
+  .prSlip {
+    border: 0;
+    box-shadow: none;
+  }
+}
+/* An amount and its currency stay on one line in the payroll tables. */
+.prTable .money,
+.prSlipTable .money,
+.prTotal .money {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.prLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--primary-ink);
+  text-decoration: none;
+}
+.prLink:hover {
+  text-decoration: underline;
+}
+.prLevelPart {
+  margin-bottom: 16px;
+}
+.prLevelPart .lmTools h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0;
+}
+.prWeekdays,
+.prLateDays {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.prLateDays {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.prWeekdays legend,
+.prLateDays legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prWeekdays label {
+  gap: 6px;
+  font-size: 13px;
+}
+.prLateRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+/* Three equal columns that shrink with their card; the headings wrap instead of widening it. */
+.prBands {
+  table-layout: fixed;
+}
+.prBands th,
+.prBands td {
+  padding: 6px;
+}
+.prBands th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.prFromPunches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary-ink);
+}
+.prSteps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+/* A header with several actions: the title and description take their own line first. */
+.prHead > .grow {
+  flex: 1 1 100%;
+}
+.prOtRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.prInlineCheck {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .prOtRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.prMissing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prMissing li {
+  font-size: 13px;
+  font-weight: 700;
+}
+.prLateHead span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.prDates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.prDates li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.prDates li button {
+  padding: 4px;
+}
+.prDateAdd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Daily attendance as cards: the employee on one line; department, in and out under them. */
+@container lm-list (max-width: 680px) {
+  .atTable tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: none;
+    gap: 2px 16px;
+  }
+  .atTable td:first-child {
+    grid-column: 1 / -1;
+  }
+  .atTable td[colspan] {
+    grid-column: span 2;
+  }
+  .atLabel {
+    display: inline;
+    margin-inline-end: 4px;
+    font-size: 12px;
+    color: var(--muted);
   }
 }

@@ -16,9 +16,20 @@ const words = {
     menu: 'Menu',
     employees: 'Employees',
     departments: 'Departments',
-    preview: 'Pay preview',
     types: 'Additions & deductions',
-    previewHeading: 'Net pay preview',
+    /** HR's attendance, penalty and incentive pages, between Departments and Payroll. */
+    hrRecords: [
+      'Employee levels',
+      'Attendance',
+      'Penalties',
+      'Penalty rules',
+      'Incentives',
+      'Incentive rules',
+      'Attendance rules',
+    ],
+    runs: 'Monthly payroll',
+    /** Accounting, which the HR demo user also has. */
+    accounting: ['Payroll review', 'Tax & insurance'],
     signOut: 'Sign out',
     missing: 'Page not found',
     start: 'Go to the start page',
@@ -29,9 +40,18 @@ const words = {
     menu: 'القائمة',
     employees: 'الموظفون',
     departments: 'الأقسام',
-    preview: 'معاينة الراتب',
     types: 'الإضافات والخصومات',
-    previewHeading: 'معاينة صافي الراتب',
+    hrRecords: [
+      'مستويات الموظفين',
+      'الحضور والانصراف',
+      'الجزاءات',
+      'لائحة الجزاءات',
+      'الحوافز',
+      'لائحة الحوافز',
+      'قواعد الحضور والخصم',
+    ],
+    runs: 'مسير الرواتب الشهري',
+    accounting: ['مراجعة الرواتب', 'الضرائب والتأمينات'],
     signOut: 'خروج',
     missing: 'الصفحة غير موجودة',
     start: 'الذهاب إلى صفحة البداية',
@@ -73,15 +93,15 @@ async function openMenu(page: Page, lang: Lang) {
 const overflows = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
-test('payroll-only operator at / lands on the pay preview, on signing in and when already signed in', async ({
+test('payroll-only operator at / lands on Monthly payroll, on signing in and when already signed in', async ({
   page,
 }) => {
   await signIn(page, PAYROLL_ONLY, '/');
-  await expect(page).toHaveURL('/en/payroll/preview');
-  await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL('/en/payroll/runs');
+  await expect(page.getByRole('heading', { name: 'Monthly payroll', level: 1 })).toBeVisible();
   await page.goto('/');
-  await expect(page).toHaveURL('/en/payroll/preview');
-  await expect(page.getByRole('heading', { name: 'Net pay preview', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL('/en/payroll/runs');
+  await expect(page.getByRole('heading', { name: 'Monthly payroll', level: 1 })).toBeVisible();
 });
 
 test('no-grant operator at / sees the no-access page and can sign out', async ({ page }) => {
@@ -105,7 +125,7 @@ test('every way in opens the area asked for, else the first the operator may use
     ['/en', '/en/hr/employees'],
     ['/ar', '/ar/hr/employees'],
     ['/en/hr', '/en/hr/employees'],
-    ['/ar/payroll', '/ar/payroll/preview'],
+    ['/ar/payroll', '/ar/payroll/runs'],
   ]) {
     await openAs(page, DEMO, path);
     await expect(page).toHaveURL(home);
@@ -118,8 +138,8 @@ test('a refused page is a card with the way to the operator’s own area', async
     page.getByRole('heading', { name: 'You cannot open this page', level: 1 }),
   ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveText('HR access required.');
-  await page.getByRole('link', { name: 'Go to Pay preview' }).click();
-  await expect(page).toHaveURL('/en/payroll/preview');
+  await page.getByRole('link', { name: 'Go to Monthly payroll' }).click();
+  await expect(page).toHaveURL('/en/payroll/runs');
 });
 
 for (const lang of ['en', 'ar'] as const) {
@@ -137,8 +157,10 @@ for (const lang of ['en', 'ar'] as const) {
     await expect(menu.getByRole('link')).toHaveText([
       w.employees,
       w.departments,
-      w.preview,
+      ...w.hrRecords,
+      w.runs,
       w.types,
+      ...w.accounting,
     ]);
     await expect(menu.getByRole('link', { name: w.employees })).toHaveAttribute(
       'aria-current',
@@ -147,10 +169,10 @@ for (const lang of ['en', 'ar'] as const) {
     await expect(menu).toContainText('HR Demo');
     await expect(menu.getByRole('button', { name: w.signOut })).toBeVisible();
     await page.screenshot({ path: info.outputPath(`drawer-${lang}.jpg`) });
-    await menu.getByRole('link', { name: w.preview }).click();
+    await menu.getByRole('link', { name: w.runs }).click();
     await expect(menu).toBeHidden();
-    await expect(page).toHaveURL(`/${lang}/payroll/preview`);
-    await expect(page.getByRole('heading', { name: w.previewHeading, level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(`/${lang}/payroll/runs`);
+    await expect(page.getByRole('heading', { name: w.runs, level: 1 })).toBeVisible();
     expect(await overflows(page)).toBe(false);
   });
 
@@ -174,10 +196,10 @@ for (const lang of ['en', 'ar'] as const) {
 
 test('payroll-only drawer lists no HR links', async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await openAs(page, PAYROLL_ONLY, '/en/payroll/preview');
+  await openAs(page, PAYROLL_ONLY, '/en/payroll/runs');
   await openMenu(page, 'en');
   const menu = drawer(page, 'en');
-  await expect(menu.getByRole('link')).toHaveText(['Pay preview', 'Additions & deductions']);
+  await expect(menu.getByRole('link')).toHaveText(['Monthly payroll', 'Additions & deductions']);
   await expect(menu).not.toContainText('Human resources');
 });
 
@@ -226,12 +248,12 @@ test('a tablet shows an icon rail whose links keep their names', async ({ page }
   await expect(rail).toBeVisible();
   expect((await rail.boundingBox())!.width).toBeLessThan(90);
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden();
-  for (const name of ['Employees', 'Departments', 'Pay preview', 'Additions & deductions'])
+  for (const name of ['Employees', 'Departments', 'Monthly payroll', 'Additions & deductions'])
     await expect(rail.getByRole('link', { name })).toBeVisible();
   await page.screenshot({ path: info.outputPath('rail.jpg') });
-  await rail.getByRole('link', { name: 'Pay preview' }).click();
-  await expect(page).toHaveURL('/en/payroll/preview');
-  await expect(rail.getByRole('link', { name: 'Pay preview' })).toHaveAttribute(
+  await rail.getByRole('link', { name: 'Monthly payroll' }).click();
+  await expect(page).toHaveURL('/en/payroll/runs');
+  await expect(rail.getByRole('link', { name: 'Monthly payroll' })).toHaveAttribute(
     'aria-current',
     'page',
   );
@@ -246,8 +268,8 @@ test('choosing Arabic then opening / stays Arabic', async ({ page }) => {
   await expect(page).toHaveURL('/ar/hr/employees');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   // An address without a language takes the chosen one too, known or not.
-  await page.goto('/payroll/preview');
-  await expect(page).toHaveURL('/ar/payroll/preview');
+  await page.goto('/payroll/runs');
+  await expect(page).toHaveURL('/ar/payroll/runs');
   await page.goto('/nope');
   await expect(page).toHaveURL('/ar/nope');
   await expect(page.getByRole('heading', { name: 'الصفحة غير موجودة', level: 1 })).toBeVisible();
@@ -265,8 +287,8 @@ test('tab titles follow the page and its language, also when switched in place',
   await expect(page).toHaveTitle('Cottonil · الأقسام');
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page).toHaveTitle('Cottonil · Departments');
-  await page.locator('aside').getByRole('link', { name: 'Pay preview' }).click();
-  await expect(page).toHaveTitle('Cottonil · Pay preview');
+  await page.locator('aside').getByRole('link', { name: 'Monthly payroll' }).click();
+  await expect(page).toHaveTitle('Cottonil · Monthly payroll');
   await page.goto('/en/hr/employees/new');
   await expect(page).toHaveTitle('Cottonil · New hire');
 });
@@ -285,12 +307,24 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
           department: { id: randomUUID(), nameEn: 'Sewing', nameAr: 'الخياطة' },
           jobTitle: 'Operator',
           startDate: '2025-01-01',
+          endDate: null,
           birthDate: '1996-02-03',
           nationalId: '00000000001234',
           age: 30,
           status: 'started',
           createdBy: 'HR Demo',
           createdAt: null,
+          pay: {
+            basicSalary: null,
+            allowances: 0,
+            insuranceStatus: 'NOT_INSURED',
+            insuranceNumber: null,
+            insuredWage: null,
+            insuranceStartDate: null,
+            levelId: null,
+            fingerprintId: null,
+          },
+          level: null,
         };
     broken = false;
     return route.fulfill({ json: { success: true, statusCode: 200, data } });
@@ -300,6 +334,41 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
   await expect(page.locator('aside').getByRole('link', { name: 'الموظفون' })).toBeVisible();
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect(page.getByRole('heading', { name: 'Recovered Sample', level: 1 })).toBeVisible();
+});
+
+test('pages reach the end of a wide screen and the attendance rule tables stay inside their cards', async ({
+  page,
+}) => {
+  await openAs(page, DEMO, '/en/hr/pay-rules');
+  await expect(page.getByRole('heading', { name: 'Attendance rules', level: 1 })).toBeVisible();
+  const add = page.getByRole('button', { name: 'Add a band' });
+  await expect(add).toHaveCount(3);
+  // Two bands each: the first shows all three fields. Nothing is saved.
+  for (const button of await add.all()) {
+    await button.click();
+    await button.click();
+  }
+  for (const width of [1024, 1453, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const escaped = await page.locator('.prCard').evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect();
+        return [...card.querySelectorAll('table, input, button')]
+          .filter((el) => {
+            const box = el.getBoundingClientRect();
+            return box.right > edge.right || box.left < edge.left;
+          })
+          .map((el) => el.outerHTML.slice(0, 80));
+      }),
+    );
+    expect(escaped, `${width}px`).toEqual([]);
+    expect(await overflows(page), `${width}px`).toBe(false);
+    // Up to the space kept for the scrollbar.
+    const gap = await page
+      .locator('main')
+      .evaluate((main) => window.innerWidth - main.getBoundingClientRect().right);
+    expect(gap, `${width}px`).toBeLessThanOrEqual(16);
+  }
 });
 
 test('Arabic phone: the drawer opens from the right, controls fit a finger and nothing overflows at 320 px', async ({
@@ -334,7 +403,7 @@ test('Arabic phone: the drawer opens from the right, controls fit a finger and n
     .toBe(320);
   expect(await small('[role="dialog"] :is(a, button)')).toEqual([]);
   await page.screenshot({ path: info.outputPath('drawer-ar-320.jpg') });
-  await menu.getByRole('link', { name: 'معاينة الراتب' }).click();
-  await expect(page).toHaveURL('/ar/payroll/preview');
+  await menu.getByRole('link', { name: 'مسير الرواتب الشهري' }).click();
+  await expect(page).toHaveURL('/ar/payroll/runs');
   await expect(menu).toBeHidden();
 });

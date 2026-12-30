@@ -40,7 +40,7 @@ export interface SearchPickerCopy {
 }
 
 export interface SearchPickerProps<T extends { id: string }> {
-  /** API path searched with `q` and `limit`, e.g. `hr/payroll/employees` (may carry its own query). */
+  /** API path searched with `q` and `limit`, e.g. `hr/employees/options` (may carry its own query). */
   path: string;
   value: T | null;
   onChange: (next: T) => void;

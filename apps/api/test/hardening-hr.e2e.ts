@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { randomInt, randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import request from 'supertest';
-import { payBaseMax, type Permission } from '@cottonil/shared';
+import type { Permission } from '@cottonil/shared';
 import { AppModule } from '../src/app.module';
 import { setup } from '../src/app.setup';
 import { AuthRepository } from '../src/core/auth/auth.repository';
@@ -21,8 +21,7 @@ const route = '/api/v1',
   people = route + '/hr/employees',
   departments = route + '/hr/departments',
   payTypes = route + '/hr/payroll/item-types',
-  lookup = route + '/hr/payroll/employees',
-  preview = route + '/hr/payroll/preview';
+  lookup = route + '/hr/payroll/employees';
 const password = randomUUID();
 
 let app: INestApplication, db: DatabaseService;
@@ -76,36 +75,13 @@ const department = async () =>
       .expect(201)
   ).body.data as { id: string; nameEn: string; nameAr: string; sortOrder: number };
 
-/** A synthetic employee written straight to the table. */
-const employee = async (startDate: string) =>
-  db.employee.create({
-    data: {
-      tenantId: TENANT,
-      fullName: tagged('Hardening Employee'),
-      nationalId: '8' + String(randomInt(10 ** 13)).padStart(13, '0'),
-      birthDate: new Date('1990-01-01'),
-      departmentId: (await department()).id,
-      jobTitle: 'Machinist',
-      startDate: new Date(startDate),
-      createdBy: operator,
-      requestKey: randomUUID(),
-      fingerprint: 'fixture',
-    },
-    select: { id: true, code: true, fullName: true },
-  });
-const pay = (employeeId: string, extra: object = {}) =>
-  api
-    .post(preview)
-    .send({ employeeId, month: '2026-12', base: 800000, additions: [], deductions: [], ...extra });
-
 describe('refused input and the error log', () => {
   test('Prisma failure logged without the value that caused it', async () => {
-    const { id } = await employee('2026-01-01');
     const secret = `Mona ${randomUUID()}`;
     const log = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     let thrown: Error | undefined;
     // A real database error whose message quotes the value.
-    jest.spyOn(app.get(EmployeesRepository), 'startDate').mockImplementationOnce(async () => {
+    jest.spyOn(app.get(EmployeesRepository), 'lookup').mockImplementationOnce(async () => {
       try {
         return await db.$queryRaw`SELECT CAST(${secret}::text AS integer)`;
       } catch (err) {
@@ -113,16 +89,16 @@ describe('refused input and the error log', () => {
         throw err;
       }
     });
-    const res = await pay(id).expect(500);
+    const res = await api.get(`${lookup}?q=${encodeURIComponent(secret)}`).expect(500);
     expect(res.body.error).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(res.body)).not.toContain(secret);
     expect(thrown?.message).toContain(secret);
     expect(log).toHaveBeenCalledTimes(1);
     const [line, stack] = log.mock.calls[0].map(String);
-    expect(line).toBe('POST /api/v1/hr/payroll/preview 500 PrismaClientKnownRequestError P2010');
+    expect(line).toBe('GET /api/v1/hr/payroll/employees 500 PrismaClientKnownRequestError P2010');
     expect(stack).toMatch(/^\s+at /);
     expect(line + stack).not.toContain(secret);
-    expect(line + stack).not.toContain(id);
+    expect(line + stack).not.toContain(encodeURIComponent(secret));
   });
 
   test('NUL in name, search, path: 400 INVALID_INPUT, never a 500', async () => {
@@ -392,33 +368,5 @@ describe('managed lists', () => {
       { field: 'sortOrder', before: 9100, after: 9101 },
       { field: 'defaultAmount', before: 30000, after: 45050 },
     ]);
-  });
-});
-
-describe('pay preview rules', () => {
-  test('month before start refused, start month accepted on its last day, later month accepted', async () => {
-    const { id, code, fullName } = await employee('2026-11-30');
-    const refused = await pay(id, { month: '2026-10' }).expect(400);
-    expect(refused.body.error).toBe('MONTH_BEFORE_START');
-    expect(refused.body.data).toBeUndefined();
-    // Neither the refusal nor the lookup says when they started.
-    expect(JSON.stringify(refused.body)).not.toContain('2026-11');
-    const [found] = (await api.get(`${lookup}?q=${code}`).expect(200)).body.data;
-    expect(found).toMatchObject({ id, fullName });
-    expect(Object.keys(found).sort()).toEqual(['code', 'department', 'fullName', 'id']);
-    for (const month of ['2026-11', '2026-12', '2027-01'])
-      expect((await pay(id, { month }).expect(200)).body.data).toMatchObject({
-        month,
-        net: 800000,
-      });
-  });
-
-  test('base 0, 1 piastre, the cap, cap + 1', async () => {
-    const { id } = await employee('2026-01-01');
-    expect(payBaseMax).toBe(100_000_000);
-    for (const base of [0, payBaseMax + 1])
-      expect((await pay(id, { base }).expect(400)).body.error).toBe('INVALID_INPUT');
-    for (const base of [1, payBaseMax])
-      expect((await pay(id, { base }).expect(200)).body.data).toMatchObject({ base, net: base });
   });
 });

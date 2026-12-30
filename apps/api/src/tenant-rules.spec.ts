@@ -21,6 +21,12 @@ const USERS = 'core/admin/users.repository.ts';
 const COMPANIES = 'core/admin/companies.repository.ts';
 const DEPARTMENTS = 'modules/hr/lists/departments.repository.ts';
 const PAY_TYPES = 'modules/hr/lists/pay-item-types.repository.ts';
+const LEVELS = 'modules/hr/levels/levels.repository.ts';
+const VIOLATIONS = 'modules/hr/penalties/violations.repository.ts';
+const INCENTIVE_TYPES = 'modules/hr/incentives/incentive-types.repository.ts';
+const ATTENDANCE = 'modules/hr/attendance/attendance.repository.ts';
+const PAYROLL = 'modules/payroll/payroll.repository.ts';
+const DEVICES = 'modules/hr/devices/devices.repository.ts';
 const everyCompany = 'a super admin keeps the users of every company';
 /** `file: table.method` → how many such calls, and why they may cross companies. */
 const allowed: Record<string, [count: number, reason: string]> = {
@@ -49,6 +55,23 @@ const allowed: Record<string, [count: number, reason: string]> = {
   [`${DEPARTMENTS}: department taken aside`]: [1, 'every query on it goes through `this.list`'],
   [`${PAY_TYPES}: payItemType taken aside`]: [1, 'every query on it goes through `this.list`'],
   [`${COMPANIES}: relation users`]: [1, 'how many users each company has'],
+  [`${LEVELS}: employeeLevel taken aside`]: [1, 'every query on it goes through `this.list`'],
+  [`${VIOLATIONS}: violation taken aside`]: [1, 'every query on it goes through `this.list`'],
+  [`${INCENTIVE_TYPES}: incentiveType taken aside`]: [
+    1,
+    'every query on it goes through `this.list`',
+  ],
+  [`${ATTENDANCE}: attendanceMonth.createMany`]: [1, 'each row built above takes the tenantId'],
+  [`${PAYROLL}: payrollLine.createMany`]: [1, 'each line built above takes the tenantId'],
+  [`${DEVICES}: punch.createMany`]: [1, 'each punch built above takes the tenantId'],
+  [`${DEVICES}: attendanceDevice.findUnique`]: [
+    1,
+    'a ZK machine names itself by its serial number alone, which finds its company',
+  ],
+  [`${DEVICES}: attendanceDevice.update`]: [
+    1,
+    'the machine just found, in its own company: when it was last seen',
+  ],
 };
 
 const FILTERED =

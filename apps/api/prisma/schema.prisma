@@ -25,6 +25,25 @@ model Tenant {
   payItemTypes PayItemType[]
   audits       Audit[]
 
+  // Payroll's tables. Named apart from every other relation: the company filter check treats a
+  // relation of this name anywhere as leading out of the company.
+  employeeLevels       EmployeeLevel[]
+  attendanceMonths     AttendanceMonth[]
+  levelPenaltyScales   LevelPenaltyScale[]
+  levelIncentiveValues LevelIncentiveValue[]
+  violationRules       Violation[]
+  penaltyRecords       PenaltyRecord[]
+  incentiveRules       IncentiveType[]
+  incentiveRecords     IncentiveRecord[]
+  attendanceDevices    AttendanceDevice[]
+  fingerprintPunches   Punch[]
+  payrollMonthLocks    MonthLock[]
+  payRuleSettings      PayRuleSettings?
+  payrollRuns          PayrollRun[]
+  payrollLines         PayrollLine[]
+  payrollAdjustments   PayrollAdjustment[]
+  taxSettings          TaxSettings?
+
   /// The names folded, and folded without spaces, kept by the database: unique per language and
   /// searched on, like a department's (§4). Read-only, never written or returned by the app.
   foldEn    String? @unique(map: "Tenant_fold_en_key") @default(dbgenerated()) @map("fold_en")
@@ -35,25 +54,31 @@ model Tenant {
 
 // ── core ──
 model User {
-  id                 String     @id @default(uuid()) @db.Uuid
+  id                 String              @id @default(uuid()) @db.Uuid
   /// The company they belong to. A super admin works in others too (`Session.tenantId`).
-  tenantId           String     @db.Uuid
-  tenant             Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenantId           String              @db.Uuid
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   /// Unique across tenants: signing in by email finds the user and so their tenant.
-  email              String     @unique
+  email              String              @unique
   passwordHash       String
   displayName        String
   permissions        String[]
   /// Works in any company with every permission, and keeps the companies and users (§5).
-  isSuperAdmin       Boolean    @default(false)
+  isSuperAdmin       Boolean             @default(false)
   /// Never deleted: false ends their access and keeps their name in the history (§5).
-  isActive           Boolean    @default(true)
+  isActive           Boolean             @default(true)
   /// Signed in with a temporary password; only `auth/*` answers until they choose their own (§5).
-  mustChangePassword Boolean    @default(false)
+  mustChangePassword Boolean             @default(false)
   sessions           Session[]
   scans              Scan[]
   hires              Employee[]
   events             Audit[]
+  attendanceUpdated  AttendanceMonth[]
+  penaltiesRecorded  PenaltyRecord[]
+  incentivesRecorded IncentiveRecord[]
+  monthsLocked       MonthLock[]
+  runsCalculated     PayrollRun[]
+  adjustmentsMade    PayrollAdjustment[]
 
   /// search_fold(displayName), kept by the database for the users search. Read-only.
   foldName String? @default(dbgenerated()) @map("fold_name")
@@ -113,10 +138,35 @@ model Employee {
   department   Department @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
   jobTitle     String
   startDate    DateTime   @db.Date
+  /// Their last working day; null while they stay. Never before the start date (CHECK
+  /// "Employee_end_date_check"). Attendance and payroll leave them out from the next month.
+  endDate      DateTime?  @db.Date
   createdBy    String     @db.Uuid
   creator      User       @relation(fields: [createdBy], references: [id])
   requestKey   String     @db.Uuid
   fingerprint  String
+
+  /// Pay and social insurance (HR → employee → Pay & insurance). Piastres. No basic salary yet →
+  /// the employee stays out of payroll. Insured → number, insured wage and start date are all set;
+  /// not insured → none is (CHECK "Employee_insurance_check").
+  basicSalary        BigInt?
+  allowances         BigInt          @default(0)
+  insuranceStatus    InsuranceStatus @default(NOT_INSURED)
+  /// Unique within a tenant, like the national ID.
+  insuranceNumber    String?
+  insuredWage        BigInt?
+  insuranceStartDate DateTime?       @db.Date
+  /// The level whose rules apply to this employee; none → the company's default rules.
+  levelId            String?         @db.Uuid
+  level              EmployeeLevel?  @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Restrict)
+  /// The employee's user number on the company's ZK fingerprint machines: their punches carry it.
+  fingerprintId      String?
+
+  attendance  AttendanceMonth[]
+  penalties   PenaltyRecord[]
+  incentives  IncentiveRecord[]
+  lines       PayrollLine[]
+  adjustments PayrollAdjustment[]
 
   /// Search text the database keeps up to date (search_fold of code and full name):
   /// read-only, never written or returned by the app (§3 payroll lookup).
@@ -130,10 +180,14 @@ model Employee {
   /// The number at the end of the code, so EMP-10000 is ordered after EMP-9999 (§3 payroll lookup).
   codeNumber    BigInt? @default(dbgenerated()) @map("code_number")
 
+  @@unique([tenantId, id])
   @@unique([tenantId, nationalId])
+  @@unique([tenantId, insuranceNumber])
+  @@unique([tenantId, fingerprintId])
   @@unique([tenantId, createdBy, requestKey])
   @@index([tenantId, departmentId])
   @@index([createdBy])
+  @@index([tenantId, levelId])
   @@index([tenantId, codeNumber])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_search_compact_idx")
@@ -178,7 +232,7 @@ enum PayItemKind {
 }
 
 /// A pay addition or deduction type payroll maintains (§4). Never deleted: `isActive: false` hides
-/// it from new preview lines. The kind never changes after it is created.
+/// it from new one-off lines. The kind never changes after it is created.
 model PayItemType {
   id            String      @id @default(uuid()) @db.Uuid
   tenantId      String      @db.Uuid
@@ -186,7 +240,7 @@ model PayItemType {
   kind          PayItemKind
   nameEn        String
   nameAr        String
-  /// Piastres, 0 to the preview's line limit (Number.MAX_SAFE_INTEGER), or null for no default.
+  /// Piastres, 0 to a line's limit (Number.MAX_SAFE_INTEGER), or null for no default.
   defaultAmount BigInt?
   sortOrder     Int
   isActive      Boolean     @default(true)
@@ -202,9 +256,438 @@ model PayItemType {
   compactEn String? @default(dbgenerated()) @map("compact_en")
   compactAr String? @default(dbgenerated()) @map("compact_ar")
 
+  adjustments PayrollAdjustment[]
+
+  @@unique([tenantId, id])
   @@unique([tenantId, kind, foldEn], map: "PayItemType_tenantId_kind_fold_en_key")
   @@unique([tenantId, kind, foldAr], map: "PayItemType_tenantId_kind_fold_ar_key")
   @@index([tenantId, sortOrder, nameEn])
+}
+
+// ── hr ──
+enum InsuranceStatus {
+  INSURED
+  NOT_INSURED
+}
+
+/// One employee's month of attendance as HR records it (HR → Attendance). Days in quarter steps.
+model AttendanceMonth {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employeeId       String   @db.Uuid
+  employee         Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  /// 'YYYY-MM'
+  month            String   @db.Char(7)
+  workDays         Int
+  absentDays       Decimal  @db.Decimal(5, 2)
+  /// The dated, whole days of absence and of paid and unpaid leave; the counts beside them are
+  /// their lengths, kept by the API.
+  absentDates      Int[]    @default([])
+  paidLeaveDates   Int[]    @default([])
+  unpaidLeaveDates Int[]    @default([])
+  paidLeaveDays    Decimal  @db.Decimal(5, 2)
+  unpaidLeaveDays  Decimal  @db.Decimal(5, 2)
+  /// `LateEntry[]`: each late day of the month and its minutes (late arrival or early leave).
+  lateEntries      Json     @default("[]")
+  /// The entries' minutes added up, kept by the API with them.
+  lateMinutes      Int
+  /// `LateEntry[]`: each day of early leave and its minutes; and their total.
+  earlyEntries     Json     @default("[]")
+  earlyMinutes     Int      @default(0)
+  /// Working days with no punch, and with a single punch HR has not fixed (from the fingerprints).
+  noPunchDays      Int[]    @default([])
+  missingPunchDays Int[]    @default([])
+  /// `OvertimeEntry[]`: each day of overtime (past the shift, or on a rest day), priced by the
+  /// level's overtime rules when payroll calculates.
+  overtimeEntries  Json     @default("[]")
+  /// The entries' minutes added up, as recorded (before the rules).
+  overtimeMinutes  Int
+  /// Built from the fingerprint punches (work days, absence and late days); HR may correct it.
+  fromPunches      Boolean  @default(false)
+  updatedBy        String   @db.Uuid
+  updater          User     @relation(fields: [updatedBy], references: [id])
+  updatedAt        DateTime @updatedAt
+
+  @@unique([employeeId, month])
+  @@index([tenantId, month])
+}
+
+// ── hr ──
+/// An employee level (grade). Each may have its own attendance rules (`payRules`, null → the
+/// company default), its own penalty scale per violation and its own incentive values.
+model EmployeeLevel {
+  id         String                @id @default(uuid()) @db.Uuid
+  tenantId   String                @db.Uuid
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  nameEn     String
+  nameAr     String
+  sortOrder  Int
+  isActive   Boolean               @default(true)
+  /// `PayRules`, or null to follow the company's default rules.
+  payRules   Json?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  employees  Employee[]
+  scales     LevelPenaltyScale[]
+  incentives LevelIncentiveValue[]
+
+  foldEn    String? @default(dbgenerated()) @map("fold_en")
+  foldAr    String? @default(dbgenerated()) @map("fold_ar")
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, foldEn], map: "EmployeeLevel_tenantId_fold_en_key")
+  @@unique([tenantId, foldAr], map: "EmployeeLevel_tenantId_fold_ar_key")
+  @@index([tenantId, sortOrder, nameEn])
+}
+
+// ── hr ──
+/// A level's own penalty scale for one violation (`ViolationLevel[]`), replacing the default.
+model LevelPenaltyScale {
+  tenantId    String        @db.Uuid
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  levelId     String        @db.Uuid
+  level       EmployeeLevel @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Cascade)
+  violationId String        @db.Uuid
+  violation   Violation     @relation(fields: [tenantId, violationId], references: [tenantId, id], onDelete: Cascade)
+  levels      Json
+
+  @@id([levelId, violationId])
+  @@index([tenantId])
+}
+
+// ── hr ──
+/// A level's own value for one incentive rule (in the rule's basis), replacing the default.
+model LevelIncentiveValue {
+  tenantId String        @db.Uuid
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  levelId  String        @db.Uuid
+  level    EmployeeLevel @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Cascade)
+  typeId   String        @db.Uuid
+  type     IncentiveType @relation(fields: [tenantId, typeId], references: [tenantId, id], onDelete: Cascade)
+  value    Decimal       @db.Decimal(18, 2)
+
+  @@id([levelId, typeId])
+  @@index([tenantId])
+}
+
+// ── hr ──
+enum PenaltyAction {
+  NOTICE
+  WARNING
+  DEDUCT_DAYS
+  SUSPENSION
+  DISMISSAL
+}
+
+// ── hr ──
+enum RecordStatus {
+  PENDING
+  APPROVED
+  CANCELLED
+}
+
+// ── hr ──
+/// A violation in HR's penalty rules: `levels` is `ViolationLevel[]`, the 1st…5th occurrence.
+/// Never deleted; `isActive: false` hides it from new penalties.
+model Violation {
+  id        String              @id @default(uuid()) @db.Uuid
+  tenantId  String              @db.Uuid
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  nameEn    String
+  nameAr    String
+  note      String?
+  levels    Json
+  sortOrder Int
+  isActive  Boolean             @default(true)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  penalties PenaltyRecord[]
+  scales    LevelPenaltyScale[]
+
+  /// Kept by the database, as on the other managed lists. Read-only.
+  foldEn    String? @default(dbgenerated()) @map("fold_en")
+  foldAr    String? @default(dbgenerated()) @map("fold_ar")
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, foldEn], map: "Violation_tenantId_fold_en_key")
+  @@unique([tenantId, foldAr], map: "Violation_tenantId_fold_ar_key")
+  @@index([tenantId, sortOrder, nameEn])
+}
+
+// ── hr ──
+/// A recorded penalty. Level, action and days are worked out when it is recorded (the repeat count
+/// of approved penalties for the same violation inside the repetition window) and never change.
+model PenaltyRecord {
+  id           String        @id @default(uuid()) @db.Uuid
+  tenantId     String        @db.Uuid
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employeeId   String        @db.Uuid
+  employee     Employee      @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  violationId  String        @db.Uuid
+  violation    Violation     @relation(fields: [tenantId, violationId], references: [tenantId, id], onDelete: Restrict)
+  /// The day it happened: its month is the payroll month it affects.
+  date         DateTime      @db.Date
+  status       RecordStatus  @default(PENDING)
+  level        Int
+  action       PenaltyAction
+  days         Decimal?      @db.Decimal(5, 2)
+  note         String?
+  cancelReason String?
+  createdBy    String        @db.Uuid
+  creator      User          @relation(fields: [createdBy], references: [id])
+  createdAt    DateTime      @default(now())
+  decidedAt    DateTime?
+
+  @@index([employeeId, violationId, status, date])
+  @@index([tenantId, date])
+}
+
+// ── hr ──
+enum IncentiveBasis {
+  FIXED
+  DAYS
+  PERCENT
+}
+
+// ── hr ──
+enum IncentiveTrigger {
+  MANUAL
+  PERFECT_ATTENDANCE
+}
+
+// ── hr ──
+/// An incentive rule: piastres (FIXED), days of salary (DAYS) or a percent of the basic (PERCENT).
+model IncentiveType {
+  id         String                @id @default(uuid()) @db.Uuid
+  tenantId   String                @db.Uuid
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  nameEn     String
+  nameAr     String
+  basis      IncentiveBasis
+  value      Decimal               @db.Decimal(18, 2)
+  trigger    IncentiveTrigger      @default(MANUAL)
+  sortOrder  Int
+  isActive   Boolean               @default(true)
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  incentives IncentiveRecord[]
+  byLevel    LevelIncentiveValue[]
+
+  foldEn    String? @default(dbgenerated()) @map("fold_en")
+  foldAr    String? @default(dbgenerated()) @map("fold_ar")
+  compactEn String? @default(dbgenerated()) @map("compact_en")
+  compactAr String? @default(dbgenerated()) @map("compact_ar")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, foldEn], map: "IncentiveType_tenantId_fold_en_key")
+  @@unique([tenantId, foldAr], map: "IncentiveType_tenantId_fold_ar_key")
+  @@index([tenantId, sortOrder, nameEn])
+}
+
+// ── hr ──
+/// A granted incentive; basis and value are copied from the rule when it is recorded.
+model IncentiveRecord {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @db.Uuid
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employeeId   String         @db.Uuid
+  employee     Employee       @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  typeId       String         @db.Uuid
+  type         IncentiveType  @relation(fields: [tenantId, typeId], references: [tenantId, id], onDelete: Restrict)
+  date         DateTime       @db.Date
+  status       RecordStatus   @default(PENDING)
+  basis        IncentiveBasis
+  value        Decimal        @db.Decimal(18, 2)
+  note         String?
+  cancelReason String?
+  createdBy    String         @db.Uuid
+  creator      User           @relation(fields: [createdBy], references: [id])
+  createdAt    DateTime       @default(now())
+  decidedAt    DateTime?
+
+  @@index([employeeId, date])
+  @@index([tenantId, date])
+}
+
+// ── hr ──
+/// A ZK fingerprint machine HR registered by its serial number. Only registered, active machines
+/// may push punches (ADMS `/iclock`), and their punches belong to the machine's company. A serial
+/// number is unique across companies: the machine names itself by it alone.
+model AttendanceDevice {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @db.Uuid
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  serialNumber String    @unique
+  name         String
+  isActive     Boolean   @default(true)
+  lastSeenAt   DateTime?
+  createdAt    DateTime  @default(now())
+  /// HR's latest request for the punches of past days (a new one replaces it): its number, which
+  /// the machine answers with, the days, when the machine took it, and its answer (below 0: refused).
+  fetchNo      Int       @default(0)
+  fetchFrom    DateTime? @db.Date
+  fetchTo      DateTime? @db.Date
+  fetchSentAt  DateTime?
+  fetchDoneAt  DateTime?
+  fetchResult  Int?
+
+  @@index([tenantId])
+}
+
+// ── hr ──
+/// One fingerprint punch: the machine user number and the machine's local (Cairo) time, stored as
+/// that wall time. Pushed by a machine or imported from its USB attendance log; a repeat is ignored.
+model Punch {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// The machine's serial number, or `import` for a file.
+  source     String
+  pin        String
+  at         DateTime
+  receivedAt DateTime @default(now())
+
+  @@unique([tenantId, pin, at])
+  @@index([tenantId, at])
+}
+
+// ── hr ──
+/// A month payroll approved: HR's attendance, penalties and incentives dated in it are final until
+/// accounting returns the run.
+model MonthLock {
+  tenantId String   @db.Uuid
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// 'YYYY-MM'
+  month    String   @db.Char(7)
+  lockedBy String   @db.Uuid
+  locker   User     @relation(fields: [lockedBy], references: [id])
+  lockedAt DateTime @default(now())
+
+  @@id([tenantId, month])
+}
+
+// ── payroll ──
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+// ── hr ──
+/// The attendance, lateness and penalty rules payroll applies (`PayRules`), one row per company;
+/// the defaults until HR saves them.
+model PayRuleSettings {
+  tenantId  String   @id @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  rules     Json
+  updatedBy String   @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+// ── payroll ──
+/// One run per month. Lines and totals are recalculated only while DRAFT; the rules used are kept.
+model PayrollRun {
+  id           String              @id @default(uuid()) @db.Uuid
+  tenantId     String              @db.Uuid
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// 'YYYY-MM'
+  month        String              @db.Char(7)
+  status       PayrollStatus       @default(DRAFT)
+  calculatedAt DateTime
+  calculatedBy String              @db.Uuid
+  calculator   User                @relation(fields: [calculatedBy], references: [id])
+  approvedAt   DateTime?
+  returnedAt   DateTime?
+  returnReason String?
+  paidAt       DateTime?
+  payRules     Json
+  /// The levels' own attendance rules a line used (`{ id, nameEn, nameAr, pay }[]`).
+  levelRules   Json?
+  taxRules     Json
+  /// `SkippedEmployee[]`
+  skipped      Json
+  /// `PayrollTotals` of the lines, kept with them.
+  totals       Json
+  lines        PayrollLine[]
+  adjustments  PayrollAdjustment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, month])
+}
+
+// ── payroll ──
+/// One employee's line: a snapshot of who they were and every amount (`LineAmounts` in `amounts`,
+/// the payslip items in `details`); the columns repeat what accounting totals.
+model PayrollLine {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  runId             String          @db.Uuid
+  run               PayrollRun      @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  employeeId        String          @db.Uuid
+  employee          Employee        @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  code              String
+  fullName          String
+  departmentId      String          @db.Uuid
+  departmentNameEn  String
+  departmentNameAr  String
+  jobTitle          String
+  /// Snapshot of the employee's level at calculation (plain columns, not a relation).
+  levelId           String?         @db.Uuid
+  levelNameEn       String?
+  levelNameAr       String?
+  basicSalary       BigInt
+  allowances        BigInt
+  insuranceStatus   InsuranceStatus
+  insuranceNumber   String?
+  gross             BigInt
+  employeeInsurance BigInt
+  employerInsurance BigInt
+  incomeTax         BigInt
+  martyrFund        BigInt
+  otherDeductions   BigInt
+  net               BigInt
+  amounts           Json
+  details           Json
+
+  @@unique([runId, employeeId])
+  @@index([tenantId])
+}
+
+// ── payroll ──
+/// A one-off addition or deduction of a payroll item type on a draft run.
+model PayrollAdjustment {
+  id         String      @id @default(uuid()) @db.Uuid
+  tenantId   String      @db.Uuid
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  runId      String      @db.Uuid
+  run        PayrollRun  @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  employeeId String      @db.Uuid
+  employee   Employee    @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  typeId     String      @db.Uuid
+  type       PayItemType @relation(fields: [tenantId, typeId], references: [tenantId, id], onDelete: Restrict)
+  amount     BigInt
+  note       String?
+  createdBy  String      @db.Uuid
+  creator    User        @relation(fields: [createdBy], references: [id])
+  createdAt  DateTime    @default(now())
+
+  @@index([tenantId, runId])
+}
+
+// ── accounting ──
+/// Accounting's tax and insurance rules (`TaxRules`), one row per company; defaults until saved.
+model TaxSettings {
+  tenantId  String   @id @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  rules     Json
+  updatedBy String   @db.Uuid
+  updatedAt DateTime @updatedAt
 }
 
 // ── core ──

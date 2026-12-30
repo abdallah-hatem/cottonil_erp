@@ -123,35 +123,17 @@ test("another tenant's employees are never listed, searched, looked up or opened
   await a.get(`${people}/${employeeA.id}`).expect(200);
 });
 
-test("another tenant's employee and pay types cannot be previewed", async () => {
-  const body = (employeeId: string, typeId?: string) => ({
-    employeeId,
-    month: '2026-12',
-    base: 800000,
-    additions: typeId ? [{ typeId, amount: 100 }] : [],
-    deductions: [],
-  });
-  await a
-    .post(route + '/hr/payroll/preview')
-    .send(body(employeeA.id, payTypeA))
-    .expect(200);
-  expect(
+test("another tenant's pay types cannot be used on a payroll line", async () => {
+  // No payroll was calculated for this month, so a line that passes every check is a 404.
+  const error = async (agent: typeof a, status: number) =>
     (
-      await b
-        .post(route + '/hr/payroll/preview')
-        .send(body(employeeA.id))
-        .expect(404)
-    ).body.error,
-  ).toBe('NOT_FOUND');
-  const own = (await hire(b, (await department(b)).id).expect(201)).body.data.id as string;
-  expect(
-    (
-      await b
-        .post(route + '/hr/payroll/preview')
-        .send(body(own, payTypeA))
-        .expect(400)
-    ).body.error,
-  ).toBe('PAY_ITEM_TYPE_NOT_FOUND');
+      await agent
+        .post(route + '/payroll/runs/2019-01/adjustments')
+        .send({ employeeId: employeeA.id, typeId: payTypeA, amount: 100 })
+        .expect(status)
+    ).body.error;
+  expect(await error(a, 404)).toBe('NOT_FOUND');
+  expect(await error(b, 400)).toBe('PAY_ITEM_TYPE_NOT_FOUND');
 });
 
 test("lists are per tenant: another tenant's items are invisible and cannot be changed or used", async () => {

@@ -10,6 +10,7 @@
     "test": "node test/test-policy.cjs && jest --runInBand",
     "seed": "node --env-file=.env --import tsx prisma/seed.ts",
     "super-admin": "node --env-file-if-exists=.env dist/prisma/super-admin.js",
+    "seed:demo": "node --env-file=.env --import tsx prisma/seed-demo.ts",
     "smoke": "node --env-file-if-exists=.env test/isolated.cjs web",
     "test:e2e": "node --env-file-if-exists=.env test/isolated.cjs",
     "lint": "eslint src --max-warnings=0"

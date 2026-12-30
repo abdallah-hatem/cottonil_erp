@@ -1,5 +1,5 @@
 'use client';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { EmployeeProfile } from '@cottonil/shared';
 import { ApiError } from '@/lib/api';
@@ -8,8 +8,10 @@ import { localName } from '@/shared/locale';
 import { NotFound } from '@/shared/not-found';
 import { usePageTitle } from '@/shared/page-title';
 import { useDirectoryAddress } from './directory-search';
+import { EndDateDialog, type EndDate } from './end-date';
 import { useLabels } from './labels';
 import { employeesPath, Failure, initials, StartPill, useRecord } from './parts';
+import { PayCard } from './pay-card';
 
 /** A label and its value; `kind` picks how the value reads in either direction. */
 interface Item {
@@ -19,12 +21,32 @@ interface Item {
   kind?: 'code' | 'words';
 }
 
-function DetailsCard({ title, items }: { title: string; items: Item[] }) {
+function DetailsCard({
+  title,
+  items,
+  onEdit,
+}: {
+  title: string;
+  items: Item[];
+  onEdit?: () => void;
+}) {
   const { t } = useLabels();
   const id = useId();
   return (
     <section className="box edCard" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
+      {onEdit ? (
+        <div className="flex">
+          <h2 id={id} className="grow">
+            {title}
+          </h2>
+          <button type="button" onClick={onEdit}>
+            <Icon name="edit" />
+            {t('Last working day', 'آخر يوم عمل')}
+          </button>
+        </div>
+      ) : (
+        <h2 id={id}>{title}</h2>
+      )}
       <dl>
         {items.map(({ label, value, kind }) => (
           <div key={label}>
@@ -64,6 +86,8 @@ export function DetailsSkeleton() {
 function Profile({ person: p }: { person: EmployeeProfile }) {
   const { t, ar, fields, states, date, dateTime } = useLabels();
   const department = localName(p.department, ar);
+  const [end, setEnd] = useState<EndDate>({ endDate: p.endDate, status: p.status });
+  const [editingEnd, setEditingEnd] = useState(false);
   return (
     <>
       <header className="box edHead">
@@ -86,7 +110,7 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             <bdi className="words">{department}</bdi>
           </p>
         </div>
-        <StartPill status={p.status} />
+        <StartPill status={end.status} />
       </header>
       <div className="edGrid">
         <DetailsCard
@@ -105,12 +129,16 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
         />
         <DetailsCard
           title={t('Job', 'الوظيفة')}
+          onEdit={() => setEditingEnd(true)}
           items={[
             { label: fields.code, value: p.code, kind: 'code' },
             { label: fields.department, value: department, kind: 'words' },
             { label: fields.jobTitle, value: p.jobTitle, kind: 'words' },
             { label: fields.startDate, value: date(p.startDate) },
-            { label: fields.status, value: states[p.status] },
+            ...(end.endDate
+              ? [{ label: t('Last working day', 'آخر يوم عمل'), value: date(end.endDate) }]
+              : []),
+            { label: fields.status, value: states[end.status] },
           ]}
         />
         <DetailsCard
@@ -123,12 +151,25 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             },
           ]}
         />
+        <PayCard employeeId={p.id} pay={p.pay} level={p.level} />
       </div>
+      {editingEnd ? (
+        <EndDateDialog
+          employeeId={p.id}
+          startDate={p.startDate}
+          endDate={end.endDate}
+          onClose={() => setEditingEnd(false)}
+          onSaved={(next) => {
+            setEnd(next);
+            setEditingEnd(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
-/** An employee's full profile, read-only (§2): opened from the directory, HR only. */
+/** An employee's full profile (§2), with HR's pay and last working day: opened from the directory, HR only. */
 export function EmployeeDetails({ id }: { id: string }) {
   const { t, ar } = useLabels();
   const {

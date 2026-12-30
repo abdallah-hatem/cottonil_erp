@@ -201,6 +201,7 @@ test('the box needs HR access and its cards stay masked', async () => {
   expect(Object.keys(body.data[0]).sort()).toEqual([
     'code',
     'department',
+    'fingerprintId',
     'fullName',
     'id',
     'idSuffix',
