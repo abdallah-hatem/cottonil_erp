@@ -23,8 +23,8 @@ const EN = {
   signIn: 'Sign in',
   departments: 'Departments',
   addDepartment: 'Add department',
-  englishName: 'English name',
-  actions: 'Actions for Sewing',
+  name: 'Name',
+  actions: 'Actions for الخياطة',
   edit: 'Edit',
   pageSize: 'Rows per page',
 };
@@ -34,7 +34,7 @@ const AR: typeof EN = {
   signIn: 'تسجيل الدخول',
   departments: 'الأقسام',
   addDepartment: 'إضافة قسم',
-  englishName: 'الاسم بالإنجليزية',
+  name: 'الاسم',
   actions: 'إجراءات الخياطة',
   edit: 'تعديل',
   pageSize: 'عدد الصفوف في الصفحة',
@@ -74,8 +74,7 @@ async function mockEmployees(page: Page) {
     fullName: i ? `Sample Person ${i}` : LONG_NAME,
     department: {
       id: '00000000-0000-4000-9000-000000000000',
-      nameEn: 'Sewing',
-      nameAr: 'الخياطة',
+      name: 'الخياطة',
     },
   }));
   await page.route('**/api/v1/hr/employees/options?*', (route) => {
@@ -133,7 +132,7 @@ test('The add and edit dialogs open on their first field and hand the keyboard b
   await apiQuiet(page);
   const add = page.getByRole('button', { name: EN.addDepartment });
   await add.click();
-  await expect(page.getByRole('dialog').getByLabel(EN.englishName)).toBeFocused();
+  await expect(page.getByRole('dialog').getByLabel(EN.name)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(add).toBeFocused();
@@ -142,7 +141,7 @@ test('The add and edit dialogs open on their first field and hand the keyboard b
   const actions = page.getByRole('button', { name: EN.actions, exact: true });
   await actions.click();
   await page.getByRole('menuitem', { name: EN.edit }).click();
-  await expect(page.getByRole('dialog').getByLabel(EN.englishName)).toBeFocused();
+  await expect(page.getByRole('dialog').getByLabel(EN.name)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(actions).toBeFocused();
@@ -247,8 +246,7 @@ test('On a 320 × 640 screen a failed save says so in view, and the keyboard goe
   await page.getByRole('button', { name: 'Add type' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: /Addition/ }).click();
-  await dialog.getByLabel(EN.englishName).fill('Never saved');
-  await dialog.getByLabel('Arabic name').fill('لن يُحفظ');
+  await dialog.getByLabel(EN.name).fill('Never saved');
   const save = dialog.locator('button[type="submit"]');
   await save.click();
   await expect(dialog.getByRole('alert')).toHaveText('Could not save. Please retry.');

@@ -6,9 +6,9 @@ import { DatabaseService } from '../../../database/database.service';
 import {
   assertSelectable,
   changes,
-  eitherName,
   listItemSelect,
-  nameKeys,
+  nameKey,
+  nameSearch,
   nameTaken,
 } from './list-names.pure';
 
@@ -49,7 +49,7 @@ export interface ListConfig<T extends ListItem> {
   delegate: (client: Client) => unknown;
   /** Audit action prefix: `hr.department` → `hr.department.created`. */
   audit: string;
-  /** Error-code prefix: `DEPARTMENT` → `DEPARTMENT_NAME_EN_TAKEN`. */
+  /** Error-code prefix: `DEPARTMENT` → `DEPARTMENT_NAME_TAKEN`. */
   code: string;
   /** Columns beyond `ListItem`'s that reach a response (a pay item type's kind and default). */
   select?: Select;
@@ -61,15 +61,14 @@ export interface ListConfig<T extends ListItem> {
   toData?: (data: Row) => Row;
 }
 
-/** Ordered by position, then English name (§4); the id keeps pages stable. */
-const order = [{ sortOrder: 'asc' }, { nameEn: 'asc' }, { id: 'asc' }];
+/** Ordered by position, then name (§4); the id keeps pages stable. */
+const order = [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }];
 
 /**
  * One managed list (§4) — departments, pay addition / deduction types. A subclass gives its
  * `ListConfig`. Each tenant has its own list: every read and write is scoped to one `tenantId`.
- * Names are unique per language after the §3 fold (within the tenant and `uniqueWithin`), across
- * shown and hidden items; the database's unique `fold_en` / `fold_ar` indexes are the last word, the
- * check here names the language. Writes run under a per-tenant, per-list advisory lock, so the
+ * Names are unique after the §3 fold (within the tenant and `uniqueWithin`), across shown and
+ * hidden items; the database's unique `fold` index is the last word. Writes run under a per-tenant, per-list advisory lock, so the
  * check, the "goes last" position and the write cannot interleave with another write to that list.
  */
 export abstract class ListItemsRepository<T extends ListItem = ListItem> {
@@ -105,7 +104,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     return rows.map((row) => this.toItem(row));
   }
 
-  /** One page in order, searched by either name (`eitherName`). */
+  /** One page in order, searched by name (`nameSearch`). */
   async page(query: {
     tenantId: string;
     includeHidden: boolean;
@@ -118,7 +117,7 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
     const where: Where = {
       ...query.where,
       ...(includeHidden ? {} : { isActive: true }),
-      ...eitherName(query.q),
+      ...nameSearch(query.q),
       tenantId,
     };
     const [total, data] = await this.db.$transaction(
@@ -147,10 +146,10 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
 
   /** Adds an item; without a position it goes last. `input` carries the list's own fields too. */
   async create(actor: TenantActor, input: ListItemInput & Partial<T>): Promise<T> {
-    const keys = nameKeys(input);
+    const key = nameKey(input.name);
     const { tenantId } = actor;
     return this.write(tenantId, async (tx) => {
-      await this.refuseTaken(tx, tenantId, keys, this.scope(input));
+      await this.refuseTaken(tx, tenantId, key, this.scope(input));
       const last = await this.list(tx).aggregate({
         where: { tenantId },
         _max: { sortOrder: true },
@@ -170,14 +169,14 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
 
   /** Rename, reorder, hide or show (and the list's own fields). A save that changes nothing writes nothing. */
   async update(actor: TenantActor, id: string, input: ListItemUpdate & Partial<T>): Promise<T> {
-    const keys = nameKeys(input);
+    const key = nameKey(input.name);
     const { tenantId } = actor;
     return this.write(tenantId, async (tx) => {
       const row = await this.list(tx).findUnique({ where: { id, tenantId }, select: this.select });
       if (!row) throw new HttpException('NOT_FOUND', 404);
       const item = this.toItem(row);
       if (!changes(item, input)) return item;
-      await this.refuseTaken(tx, tenantId, keys, this.scope(item), id);
+      await this.refuseTaken(tx, tenantId, key, this.scope(item), id);
       const updated = this.toItem(
         await this.list(tx).update({
           where: { id, tenantId },
@@ -226,20 +225,16 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
   private async refuseTaken(
     tx: Prisma.TransactionClient,
     tenantId: string,
-    keys: { en?: string; ar?: string },
+    key: string | undefined,
     scope: Where,
     id?: string,
   ) {
-    for (const language of ['en', 'ar'] as const) {
-      const key = keys[language];
-      if (key === undefined) continue;
-      const fold = language === 'en' ? { foldEn: key } : { foldAr: key };
-      const clash = await this.list(tx).findFirst({
-        where: { ...scope, ...fold, ...(id ? { id: { not: id } } : {}), tenantId },
-        select: { id: true },
-      });
-      if (clash) throw nameTaken(this.config.code, language);
-    }
+    if (key === undefined) return;
+    const clash = await this.list(tx).findFirst({
+      where: { ...scope, fold: key, ...(id ? { id: { not: id } } : {}), tenantId },
+      select: { id: true },
+    });
+    if (clash) throw nameTaken(this.config.code);
   }
 
   private async write<T>(
@@ -253,11 +248,9 @@ export abstract class ListItemsRepository<T extends ListItem = ListItem> {
         return work(tx);
       });
     } catch (err) {
-      // The unique fold indexes, should a write ever get past the check above.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const target = JSON.stringify(err.meta?.target ?? '');
-        throw nameTaken(this.config.code, /fold_ar|foldAr/.test(target) ? 'ar' : 'en');
-      }
+      // The unique fold index, should a write ever get past the check above.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        throw nameTaken(this.config.code);
       throw err;
     }
   }

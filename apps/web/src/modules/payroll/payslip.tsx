@@ -4,7 +4,7 @@ import type { PayrollLine, PayslipItem } from '@cottonil/shared';
 import { daysText, minutesText, monthName, shortDate } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { NotFound } from '@/shared/not-found';
 import { usePayrollWords } from '@/shared/payroll-words';
@@ -27,7 +27,7 @@ export function Payslip({ month, employeeId }: { month: string; employeeId: stri
   const l = line.data;
   if (!l) return <div className="skeleton edSkLong" aria-hidden="true" />;
   const item = (i: PayslipItem) =>
-    `${localName(i, ar)}${i.date ? ` · ${shortDate(i.date, ar)}` : ''}${i.days ? ` · ${daysText(i.days, ar)}` : ''}`;
+    `${i.name}${i.half === undefined ? '' : ` (${i.half ? t('16th–end', 'من 16 حتى آخر الشهر') : t('1st–15th', 'من 1 إلى 15')})`}${i.date ? ` · ${shortDate(i.date, ar)}` : ''}${i.days ? ` · ${daysText(i.days, ar)}` : ''}`;
 
   const earnings: [string, number][] = [
     [t('Basic salary', 'الأجر الأساسي'), l.basicSalary],
@@ -145,10 +145,10 @@ export function Payslip({ month, employeeId }: { month: string; employeeId: stri
               <bdi className="words">{l.employee.jobTitle}</bdi> ·{' '}
               {l.employee.level ? (
                 <>
-                  <bdi className="words">{localName(l.employee.level, ar)}</bdi> ·{' '}
+                  <bdi className="words">{l.employee.level.name}</bdi> ·{' '}
                 </>
               ) : null}
-              <bdi className="words">{localName(l.employee.department, ar)}</bdi>
+              <bdi className="words">{l.employee.department.name}</bdi>
             </p>
             <p className="muted">
               {l.insuranceStatus === 'INSURED'

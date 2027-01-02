@@ -71,9 +71,9 @@ const department = async () =>
   (
     await api
       .post(departments)
-      .send({ nameEn: tagged('Hardening'), nameAr: tagged('تحصين') })
+      .send({ name: tagged('Hardening') })
       .expect(201)
-  ).body.data as { id: string; nameEn: string; nameAr: string; sortOrder: number };
+  ).body.data as { id: string; name: string; sortOrder: number };
 
 describe('refused input and the error log', () => {
   test('Prisma failure logged without the value that caused it', async () => {
@@ -104,12 +104,12 @@ describe('refused input and the error log', () => {
   test('NUL in name, search, path: 400 INVALID_INPUT, never a 500', async () => {
     const rule = { field: 'fullName', condition: 'contains', values: ['a\0b'] };
     for (const res of [
-      await api.post(departments).send({ nameEn: 'Cut\0ting', nameAr: 'تجربة' }),
+      await api.post(departments).send({ name: 'Cut\0ting' }),
       await api.get(lookup + '?q=%00'),
       await api.get(departments + '?q=a%00b'),
       await api.post(people + '/search').send({ match: 'all', rules: [rule] }),
       await api.get(people + '/%00'),
-      await api.patch(payTypes + '/a%00b').send({ nameEn: 'x' }),
+      await api.patch(payTypes + '/a%00b').send({ name: 'x' }),
       await request(app.getHttpServer()).post(login).send({ email: 'a\0@b.example', password }),
     ])
       expect([res.status, res.body.error]).toEqual([400, 'INVALID_INPUT']);
@@ -118,7 +118,7 @@ describe('refused input and the error log', () => {
   test('300 KB body → 413', async () => {
     const res = await api
       .post(departments)
-      .send({ nameEn: 'a'.repeat(300_000), nameAr: 'تجربة' })
+      .send({ name: 'a'.repeat(300_000) })
       .expect(413);
     expect(res.body).toMatchObject({ success: false, statusCode: 413, error: 'BODY_TOO_LARGE' });
     // The directory search takes long lists: 300 KB reaches its own checks, 700 KB does not.
@@ -297,39 +297,37 @@ describe('managed lists', () => {
         .post(payTypes)
         .send({
           kind: 'ADDITION',
-          nameEn: tagged('Hardening type'),
-          nameAr: tagged('نوع تحصين'),
+          name: tagged('Hardening type'),
           ...extra,
         })
         .expect(201)
-    ).body.data as { id: string; nameEn: string; nameAr: string };
+    ).body.data as { id: string; name: string };
   const trail = (recordId: string, action: string) =>
     db.audit.findMany({ where: { recordId, action }, select: { userId: true, changes: true } });
 
   test('`allowance transport` finds Transport allowance', async () => {
     const tag = randomUUID().slice(0, 8);
     const allowance = await item({
-      nameEn: `Transport allowance ${tag}`,
-      nameAr: `بدل الانتقال ${tag}`,
+      name: `Transport allowance بدل الانتقال ${tag}`,
     });
     const found = async (list: string, q: string) =>
       (await api.get(`${list}?q=${encodeURIComponent(q)}`).expect(200)).body.data;
     for (const q of [
       `allowance transport ${tag}`,
       `trans ${tag} ALLOW`,
-      `transportallowance${tag}`,
+      `transportallowanceبدلالانتقال${tag}`,
       `الإنتقال بدل ${tag}`,
-      `بدلالانتقال ${tag}`,
+      `بدلالانتقال${tag}`,
     ])
       expect({ q, found: await found(payTypes, q) }).toEqual({ q, found: [allowance] });
-    // A missing word, or words split between the two names, is no match.
-    for (const q of [`allowance housing ${tag}`, `allowance بدل ${tag}`, `% ${tag}`])
+    // A missing word is no match.
+    for (const q of [`allowance housing ${tag}`, `% ${tag}`])
       expect({ q, found: await found(payTypes, q) }).toEqual({ q, found: [] });
 
     const control = (
       await api
         .post(departments)
-        .send({ nameEn: `Quality control ${tag}`, nameAr: `مراقبة الجودة ${tag}` })
+        .send({ name: `Quality control مراقبة الجودة ${tag}` })
         .expect(201)
     ).body.data;
     expect(await found(departments, `control quality ${tag}`)).toEqual([control]);
@@ -338,10 +336,10 @@ describe('managed lists', () => {
 
   test('rename audited with old and new', async () => {
     const before = await department();
-    const nameEn = tagged('Renamed');
-    await api.patch(`${departments}/${before.id}`).send({ nameEn }).expect(200);
+    const name = tagged('Renamed');
+    await api.patch(`${departments}/${before.id}`).send({ name }).expect(200);
     expect(await trail(before.id, 'hr.department.updated')).toEqual([
-      { userId: operator, changes: [{ field: 'nameEn', before: before.nameEn, after: nameEn }] },
+      { userId: operator, changes: [{ field: 'name', before: before.name, after: name }] },
     ]);
     // The creation row stays as it was: who and when, no values.
     expect(await trail(before.id, 'hr.department.created')).toEqual([

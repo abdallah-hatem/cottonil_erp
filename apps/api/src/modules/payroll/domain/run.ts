@@ -36,16 +36,15 @@ export interface RosterEmployee extends EmployeePay {
   /** The level whose rules apply; null → the company default. */
   levelId: string | null;
   jobTitle: string;
-  department: { id: string; nameEn: string; nameAr: string };
+  department: { id: string; name: string };
 }
 
-/** A one-off line on the run, with its type's names. */
+/** A one-off line on the run, with its type's name. */
 export interface RunAdjustment {
   employeeId: string;
   kind: 'ADDITION' | 'DEDUCTION';
   amount: number;
-  nameEn: string;
-  nameAr: string;
+  name: string;
 }
 
 /** Everything one month's run is calculated from. */
@@ -158,29 +157,26 @@ export function buildRun(src: RunSources): { lines: LineDraft[]; skipped: Skippe
 
     const details = {
       penalties: approvedPenalties.map((p): PayslipItem => ({
-        nameEn: p.violation.nameEn,
-        nameAr: p.violation.nameAr,
+        name: p.violation.name,
         date: p.date,
         days: p.days,
         amount: daysPay(penaltyPayDays(p.action, p.days), basic, pay.dayDivisor),
       })),
       incentives: [
         ...approvedIncentives.map((i): PayslipItem => ({
-          nameEn: i.type.nameEn,
-          nameAr: i.type.nameAr,
+          name: i.type.name,
           date: i.date,
           amount: worth(i),
         })),
         ...earned.map((t): PayslipItem => ({
-          nameEn: `${t.nameEn} (${t.half === 0 ? '1st–15th' : '16th–end'})`,
-          nameAr: `${t.nameAr} (${t.half === 0 ? 'من 1 إلى 15' : 'من 16 حتى آخر الشهر'})`,
+          name: t.name,
+          half: t.half,
           amount: incentiveShare(worth(t), t.share),
         })),
       ],
       adjustments: adj.map((a): PayslipItem => ({
         kind: a.kind,
-        nameEn: a.nameEn,
-        nameAr: a.nameAr,
+        name: a.name,
         amount: a.amount,
       })),
     };

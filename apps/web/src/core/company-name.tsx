@@ -2,7 +2,7 @@
 import type { Session } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import type { useSession } from './use-session';
 
 /**
@@ -19,9 +19,9 @@ export function CompanyName({
   session: ReturnType<typeof useSession>;
   home: string;
 }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const { company } = actor;
-  const name = localName(company, ar);
+  const name = company.name;
   if (!actor.permissions.includes('admin'))
     return (
       <div className="flex company" title={name}>

@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState, type FormEvent } from 'react';
 import { passwordMin, type Session } from '@cottonil/shared';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { passwordProblem, passwordProblemText } from '@/shared/password-rules';
 import type { useSession } from './use-session';
 
@@ -17,7 +17,7 @@ export function ChoosePassword({
   session: ReturnType<typeof useSession>;
   actor: Session;
 }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState({ current: '', next: '', again: '' });
   const [wrong, setWrong] = useState<{ field: Field | null; text: string } | null>(null);
@@ -112,7 +112,7 @@ export function ChoosePassword({
       </form>
       <small className="cpWho">
         <bdi className="words">{actor.displayName}</bdi> ·{' '}
-        <bdi className="words">{localName(actor.company, ar)}</bdi>
+        <bdi className="words">{actor.company.name}</bdi>
       </small>
     </div>
   );

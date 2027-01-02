@@ -86,8 +86,7 @@ export class PayrollService {
               employeeId: a.employeeId,
               kind: type.kind,
               amount: a.amount,
-              nameEn: type.nameEn,
-              nameAr: type.nameAr,
+              name: type.name,
             },
           ]
         : [];

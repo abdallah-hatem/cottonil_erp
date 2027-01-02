@@ -29,6 +29,7 @@ import {
   type DocumentKind,
   type Employee,
   type FieldConflict,
+  type FileKind,
   type Hire,
   type HireDraft,
   type HireForm,
@@ -44,7 +45,9 @@ import { DatePicker } from '@/shared/date-picker';
 import { Icon } from '@/shared/icon';
 import { ListPicker } from '@/shared/list-picker';
 import { useTab } from '@/shared/tab-store';
+import { saveExpiry, uploadFile } from '../employees/documents';
 import { CREATED, type Created } from '../employees/created-banner';
+import { MoreDocuments, moreKinds, type MoreFiles } from './more-documents';
 import { DocumentPane, emptySlot, type SlotState } from './document-pane';
 import { isPdf, pdfDocuments, UnusablePdf } from './pdf-documents';
 import { useNewHireLabels, type FieldProblem, type ScanErrorKind } from './labels';
@@ -64,6 +67,13 @@ const fieldIds: Record<HireFormField, string> = {
   confirmed: 'nh-confirm',
 };
 
+/** What each scanned document is kept as. */
+const keptAs: Record<DocumentKind, FileKind> = {
+  nationalId: 'idCardFront',
+  nationalIdBack: 'idCardBack',
+  birthCertificate: 'birthCertificate',
+};
+
 /** An ID card's documents, in the order a PDF holds them. */
 const cardSides: readonly DocumentKind[] = ['nationalId', 'nationalIdBack'];
 /** The limit the API sets for a photo. */
@@ -78,6 +88,7 @@ const hasNumber = ({ scan }: Reading) =>
 /** The API's refusals that belong to one field. */
 const refusals: Record<string, { field: keyof HireDraft; code: FieldProblem }> = {
   DUPLICATE_ID: { field: 'nationalId', code: 'DUPLICATE_ID' },
+  DUPLICATE_ID_ARCHIVED: { field: 'nationalId', code: 'DUPLICATE_ID_ARCHIVED' },
   BIRTH_IN_FUTURE: { field: 'birthDate', code: 'BIRTH_IN_FUTURE' },
   UNDER_MIN_AGE: { field: 'birthDate', code: 'UNDER_MIN_AGE' },
   START_TOO_FAR: { field: 'startDate', code: 'START_TOO_FAR' },
@@ -142,6 +153,9 @@ export function NewHire() {
     nationalIdBack: emptySlot,
     birthCertificate: emptySlot,
   });
+  // Papers no scan reads: kept with the record, never needed to save it.
+  const [more, setMore] = useState<MoreFiles>({});
+  const [militaryExpiry, setMilitaryExpiry] = useState('');
   const [form, setForm] = useState<HireForm>(emptyHireForm);
   // The chosen department as the picker shows it; the draft holds its id (§4).
   const [department, setDepartment] = useState<ListItemRef | null>(null);
@@ -394,6 +408,27 @@ export function NewHire() {
     router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
   }
 
+  /** Keeps the chosen files with the new record; how many could not be. The hire stands either way. */
+  async function keepFiles(employeeId: string) {
+    const files = [
+      ...documentKinds.map((kind) => [keptAs[kind], slotsRef.current[kind].file] as const),
+      ...moreKinds.map((kind) => [kind, more[kind]] as const),
+    ];
+    let unsaved = 0;
+    // One at a time: each may be 8 MiB.
+    for (const [kind, file] of files) {
+      if (!file) continue;
+      try {
+        await uploadFile(employeeId, kind, file);
+      } catch {
+        unsaved++;
+      }
+    }
+    if (more.militaryCertificate && /^\d{4}-\d{2}-\d{2}$/.test(militaryExpiry))
+      await saveExpiry(employeeId, 'militaryCertificate', militaryExpiry).catch(() => unsaved++);
+    return unsaved;
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (submittingRef.current || uploadingCount > 0) return;
@@ -437,9 +472,10 @@ export function NewHire() {
         method: 'POST',
         headers: { 'Idempotency-Key': key },
       });
-      revokeAllPreviews();
       const { id, code, fullName } = res.data;
-      tab.write(CREATED, { id, code, fullName } satisfies Created);
+      const unsaved = await keepFiles(id);
+      revokeAllPreviews();
+      tab.write(CREATED, { id, code, fullName, unsaved } satisfies Created);
       // HR went elsewhere while it was saving, perhaps to another company: they stay there.
       if (leftRef.current) return;
       router.push('/' + (ar ? 'ar' : 'en') + '/hr/employees');
@@ -649,7 +685,15 @@ export function NewHire() {
           onRetry={handleRetry}
           onRemove={handleRemove}
           hiddenMobile={mobileTab !== 'docs'}
-        />
+        >
+          <MoreDocuments
+            files={more}
+            onChange={setMore}
+            militaryExpiry={militaryExpiry}
+            onMilitaryExpiry={setMilitaryExpiry}
+            disabled={submitting}
+          />
+        </DocumentPane>
 
         <form
           className={'box nhPane' + (mobileTab !== 'form' ? ' hideMobile' : '')}
@@ -911,8 +955,8 @@ export function NewHire() {
                 />
                 <span>
                   {t(
-                    'I verified the identity fields and discard temporary scans on save.',
-                    'أؤكد مراجعة بيانات الهوية وحذف صور المسح المؤقتة عند الحفظ.',
+                    'I verified the identity fields. The documents are kept with the employee’s record.',
+                    'أؤكد مراجعة بيانات الهوية. تُحفظ المستندات مع سجل الموظف.',
                   )}
                 </span>
               </label>

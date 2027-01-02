@@ -32,7 +32,7 @@ export interface Created {
   birthDate: string;
 }
 
-/** Registers a synthetic employee through the API, in Sewing unless told; the request must be signed in. */
+/** Registers a synthetic employee through the API, in the seeded sewing department unless told; the request must be signed in. */
 export async function createEmployee(
   request: APIRequestContext,
   fullName: string,
@@ -51,7 +51,7 @@ export async function createEmployee(
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName,
-      departmentId: extra.department ?? (await departmentId(request, 'Sewing', 'الخياطة')),
+      departmentId: extra.department ?? (await departmentId(request, 'الخياطة')),
       jobTitle: extra.jobTitle ?? 'Machine Operator',
       startDate: '2025-01-01',
       birthDate,

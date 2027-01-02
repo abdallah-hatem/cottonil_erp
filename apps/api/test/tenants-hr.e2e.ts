@@ -41,10 +41,10 @@ async function operator(tenantId: string) {
   return { agent, userId: user.id };
 }
 
-const department = async (agent: typeof a, nameEn = `Dept ${tag} ${randomUUID().slice(0, 6)}`) =>
-  (await agent.post(departments).send({ nameEn, nameAr: nameEn }).expect(201)).body.data as {
+const department = async (agent: typeof a, name = `Dept ${tag} ${randomUUID().slice(0, 6)}`) =>
+  (await agent.post(departments).send({ name }).expect(201)).body.data as {
     id: string;
-    nameEn: string;
+    name: string;
   };
 
 const hire = (agent: typeof a, departmentId: string, id = nationalId()) =>
@@ -62,7 +62,7 @@ const hire = (agent: typeof a, departmentId: string, id = nationalId()) =>
       scanIds: [],
     });
 
-let deptA: { id: string; nameEn: string };
+let deptA: { id: string; name: string };
 let employeeA: { id: string; code: string; nationalId: string };
 let payTypeA: string;
 
@@ -74,8 +74,7 @@ beforeAll(async () => {
   app = setup(await NestFactory.create(AppModule, { logger: false }));
   await app.init();
   db = app.get(DatabaseService);
-  tenantB = (await db.tenant.create({ data: { nameEn: 'Other ' + tag, nameAr: 'أخرى ' + tag } }))
-    .id;
+  tenantB = (await db.tenant.create({ data: { name: 'Other ' + tag } })).id;
   a = (await operator(TENANT)).agent;
   b = (await operator(tenantB)).agent;
   deptA = await department(a);
@@ -83,7 +82,7 @@ beforeAll(async () => {
   payTypeA = (
     await a
       .post(itemTypes)
-      .send({ kind: 'ADDITION', nameEn: `Bonus ${tag}`, nameAr: `مكافأة ${tag}` })
+      .send({ kind: 'ADDITION', name: `Bonus ${tag}` })
       .expect(201)
   ).body.data.id;
 });
@@ -153,16 +152,11 @@ test("lists are per tenant: another tenant's items are invisible and cannot be c
 });
 
 test('names and national IDs are unique within a tenant, not across tenants', async () => {
-  const sameName = await department(b, deptA.nameEn);
-  expect(sameName.nameEn).toBe(deptA.nameEn);
-  expect(
-    (
-      await a
-        .post(departments)
-        .send({ nameEn: deptA.nameEn, nameAr: 'x' + tag })
-        .expect(409)
-    ).body.error,
-  ).toBe('DEPARTMENT_NAME_EN_TAKEN');
+  const sameName = await department(b, deptA.name);
+  expect(sameName.name).toBe(deptA.name);
+  expect((await a.post(departments).send({ name: deptA.name }).expect(409)).body.error).toBe(
+    'DEPARTMENT_NAME_TAKEN',
+  );
   await hire(b, sameName.id, employeeA.nationalId).expect(201);
   expect((await hire(a, deptA.id, employeeA.nationalId).expect(409)).body.error).toBe(
     'DUPLICATE_ID',

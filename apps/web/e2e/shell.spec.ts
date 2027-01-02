@@ -42,7 +42,7 @@ const words = {
     departments: 'الأقسام',
     types: 'الإضافات والخصومات',
     hrRecords: [
-      'مستويات الموظفين',
+      'انواع الموظفين',
       'الحضور والانصراف',
       'الجزاءات',
       'لائحة الجزاءات',
@@ -260,6 +260,31 @@ test('a tablet shows an icon rail whose links keep their names', async ({ page }
   expect(await overflows(page)).toBe(false);
 });
 
+test('a menu group folds away, stays folded after a reload, and the rail still shows its pages', async ({
+  page,
+}) => {
+  await openAs(page, DEMO, '/en/hr/employees');
+  const menu = page.locator('aside');
+  const head = menu.getByRole('button', { name: 'Payroll' });
+  const link = menu.getByRole('link', { name: 'Monthly payroll' });
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(link).toBeHidden();
+  await expect(menu.getByRole('link', { name: 'Employees' })).toBeVisible();
+  await page.reload();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(link).toBeHidden();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(link).toBeVisible();
+  await page.setViewportSize(PHONE);
+  await openMenu(page, 'en');
+  const inDrawer = drawer(page, 'en');
+  await expect(inDrawer.getByRole('link', { name: 'Monthly payroll' })).toBeHidden();
+  await inDrawer.getByRole('button', { name: 'Payroll' }).click();
+  await expect(inDrawer.getByRole('link', { name: 'Monthly payroll' })).toBeVisible();
+});
+
 test('choosing Arabic then opening / stays Arabic', async ({ page }) => {
   await openAs(page, DEMO, '/en/hr/employees');
   await page.getByRole('button', { name: 'ع', exact: true }).click();
@@ -304,7 +329,7 @@ test('a page that crashes says so inside the shell, and Try again recovers', asy
           id,
           code: 'EMP-0000',
           fullName: 'Recovered Sample',
-          department: { id: randomUUID(), nameEn: 'Sewing', nameAr: 'الخياطة' },
+          department: { id: randomUUID(), name: 'الخياطة' },
           jobTitle: 'Operator',
           startDate: '2025-01-01',
           endDate: null,

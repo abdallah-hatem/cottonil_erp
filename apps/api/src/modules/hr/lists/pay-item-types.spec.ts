@@ -16,8 +16,7 @@ const refused = (work: () => unknown) => {
 const type = (id: string, kind: PayItemType['kind'], extra: Partial<PayItemType> = {}) => ({
   id,
   kind,
-  nameEn: id,
-  nameAr: 'ب' + id,
+  name: id,
   sortOrder: 1,
   isActive: true,
   defaultAmount: null,
@@ -29,13 +28,13 @@ describe('§4 pay item types', () => {
       Number.MAX_SAFE_INTEGER,
     );
     expect(payItemTypeFromRow({ id: 'a', defaultAmount: null }).defaultAmount).toBeNull();
-    expect(payItemTypeToData({ nameEn: 'X', defaultAmount: 12550 })).toEqual({
-      nameEn: 'X',
+    expect(payItemTypeToData({ name: 'X', defaultAmount: 12550 })).toEqual({
+      name: 'X',
       defaultAmount: 12550n,
     });
     // null clears the default; leaving it out leaves it as it is.
     expect(payItemTypeToData({ defaultAmount: null })).toEqual({ defaultAmount: null });
-    expect(payItemTypeToData({ nameEn: 'X' })).toEqual({ nameEn: 'X' });
+    expect(payItemTypeToData({ name: 'X' })).toEqual({ name: 'X' });
   });
 
   test('a PATCH carrying a kind is refused with its own code', () => {

@@ -507,7 +507,7 @@ describe('a run', () => {
     endDate: null,
     levelId: null,
     fingerprintId: null,
-    department: { id: 'd', nameEn: 'Sewing', nameAr: 'الخياطة' },
+    department: { id: 'd', name: 'Sewing' },
     basicSalary: salary,
     allowances: 0,
     insuranceStatus: insured ? 'INSURED' : 'NOT_INSURED',
@@ -515,7 +515,7 @@ describe('a run', () => {
     insuredWage: insured ? salary : null,
     insuranceStartDate: insured ? '2025-01-01' : null,
   });
-  const ref = { id: 'v', nameEn: 'Absence', nameAr: 'غياب' };
+  const ref = { id: 'v', name: 'Absence' };
   const record = {
     employee: { id: '1', code: 'EMP-1', fullName: 'E' },
     note: null,
@@ -558,8 +558,7 @@ describe('a run', () => {
   const automatic = [
     {
       id: 't',
-      nameEn: 'Perfect attendance',
-      nameAr: 'انتظام',
+      name: 'Perfect attendance',
       sortOrder: 1,
       isActive: true,
       basis: 'DAYS' as const,
@@ -596,9 +595,7 @@ describe('a run', () => {
     penalties,
     incentives,
     automatic,
-    adjustments: [
-      { employeeId: '2', kind: 'ADDITION', amount: 5_000, nameEn: 'Bonus', nameAr: 'مكافأة' },
-    ],
+    adjustments: [{ employeeId: '2', kind: 'ADDITION', amount: 5_000, name: 'Bonus' }],
     book: { defaults: pay, levels: {} },
     tax,
   });
@@ -621,9 +618,9 @@ describe('a run', () => {
     // One day of 6,000 = 200.00: 100.00 for each perfect half.
     const [both] = run(new Map([['2', full]]));
     expect(both!.incentiveAmount).toBe(20_000);
-    expect(both!.details.incentives.map((i) => [i.nameEn, i.amount])).toEqual([
-      ['Perfect attendance (1st–15th)', 10_000],
-      ['Perfect attendance (16th–end)', 10_000],
+    expect(both!.details.incentives.map((i) => [i.name, i.half, i.amount])).toEqual([
+      ['Perfect attendance', 0, 10_000],
+      ['Perfect attendance', 1, 10_000],
     ]);
     const [second] = run(new Map([['2', { ...full, lateEntries: [{ day: 3, minutes: 40 }] }]]));
     expect(second!.incentiveAmount).toBe(10_000);
@@ -765,7 +762,7 @@ describe('a run', () => {
       defaults: pay,
       levels: {
         L: {
-          ref: { id: 'L', nameEn: 'Worker', nameAr: 'عامل' },
+          ref: { id: 'L', name: 'Worker' },
           pay: { ...pay, absenceDayRate: 2 },
           scales: {},
           incentives: { t: 2 },
@@ -790,7 +787,7 @@ describe('a run', () => {
     const [absentL, absentDefault] = lines(withDatedCounts({ ...full, absentDates: [4] }));
     expect(absentL!.absenceAmount).toBe(40_000);
     expect(absentDefault!.absenceAmount).toBe(20_000);
-    expect(absentL!.employee.level).toEqual({ id: 'L', nameEn: 'Worker', nameAr: 'عامل' });
+    expect(absentL!.employee.level).toEqual({ id: 'L', name: 'Worker' });
     expect(absentDefault!.employee.level).toBeNull();
     const [fullL, fullDefault] = lines(full);
     expect(fullL!.incentiveAmount).toBe(40_000);

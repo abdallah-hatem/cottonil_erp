@@ -6,7 +6,7 @@ import { useSignedIn } from '@/core/session-context';
 import { changeAddress, pageFrom, pageValue } from '@/shared/address';
 import { Icon } from '@/shared/icon';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Pagination, pageSizes } from '@/shared/pagination';
 import { RowMenu, type RowMenuItem } from '@/shared/row-menu';
 import { SearchBox } from '@/shared/search-box';
@@ -24,7 +24,7 @@ type Open = { what: 'add' } | { what: 'edit' | 'password' | 'access'; user: User
  * may do, end or restore their access. Nobody ends, demotes or resets their own account here.
  */
 export function Users() {
-  const { t, ar } = useText();
+  const { t } = useText();
   const session = useSignedIn();
   const tab = useTab();
   const hydrated = useHydrated();
@@ -55,12 +55,11 @@ export function Users() {
     ? null
     : ([kept, session.actor.company, rows?.[0]?.company].find((c) => c?.id === companyId) ?? {
         id: companyId,
-        nameEn: 'One company',
-        nameAr: 'شركة واحدة',
+        name: t('One company', 'شركة واحدة'),
       });
 
   function filter(next: CompanyRef | null) {
-    tab.write(COMPANY_FILTER, next && { id: next.id, nameEn: next.nameEn, nameAr: next.nameAr });
+    tab.write(COMPANY_FILTER, next && { id: next.id, name: next.name });
     changeAddress({ company: next?.id ?? null, page: null }, 'replace');
   }
 
@@ -227,7 +226,7 @@ export function Users() {
                           <small dir="ltr">{user.email}</small>
                         </td>
                         <td className="adCompany">
-                          <bdi className="words">{localName(user.company, ar)}</bdi>
+                          <bdi className="words">{user.company.name}</bdi>
                         </td>
                         <td className="adAccess">{access(user)}</td>
                         <td className="lmStatus">

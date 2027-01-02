@@ -23,7 +23,7 @@ test('signing out clears a full profile in another tab', async ({ page, context 
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Second Tab Sample',
-      departmentId: await departmentId(page.request, 'Quality'),
+      departmentId: await departmentId(page.request, 'الجودة'),
       jobTitle: 'Inspector',
       startDate: '2025-01-01',
       birthDate: '1996-02-03',

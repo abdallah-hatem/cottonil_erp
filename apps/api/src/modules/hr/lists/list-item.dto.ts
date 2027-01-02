@@ -4,22 +4,20 @@ import { listNameMax, type ListItemInput, type ListItemUpdate } from '@cottonil/
 import { present, trim } from '../../../common/utils/dto.util';
 export { present };
 
-/** `POST` on a managed list (§4): both names, trimmed, required, ≤ 100 characters. */
+/** `POST` on a managed list (§4): the name, trimmed, required, ≤ 100 characters. */
 export class CreateListItemDto implements ListItemInput {
-  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameEn: string;
-  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameAr: string;
+  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) name: string;
   /** Without it the item goes last. */
   @present @IsInt() @Min(0) @Max(1000000) sortOrder?: number;
 }
 
 /**
- * `PATCH :id`: any of the names and the position, and `isActive` (hide / show — never delete). Each
+ * `PATCH :id`: the name and the position, and `isActive` (hide / show — never delete). Each
  * field present is checked as on create; `null` is refused (`@IsOptional` would let it through).
  * Hand-written rather than `PartialType`: the repo does not ship `@nestjs/mapped-types`.
  */
 export class UpdateListItemDto implements ListItemUpdate {
-  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameEn?: string;
-  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameAr?: string;
+  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) name?: string;
   @present @IsInt() @Min(0) @Max(1000000) sortOrder?: number;
   @present @IsBoolean() isActive?: boolean;
 }

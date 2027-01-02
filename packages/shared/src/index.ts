@@ -49,11 +49,11 @@ export const grants: readonly Grant[] = ['hr', 'payroll', 'accounting'];
 /** What a session may do. `admin` is a super admin (§5): it is never stored as a grant. */
 export type Permission = Grant | 'admin';
 /** A company as other records show it (§5). */
-export type CompanyRef = Pick<ListItem, 'id' | 'nameEn' | 'nameAr'>;
+export type CompanyRef = Pick<ListItem, 'id' | 'name'>;
 export interface Session {
   /** The company being worked in: every record the session sees or writes is that tenant's. */
   tenantId: Uuid;
-  /** The same company, with its names. */
+  /** The same company, with its name. */
   company: CompanyRef;
   userId: Uuid;
   displayName: string;
@@ -74,8 +74,7 @@ export interface Company extends CompanyRef {
   users: number;
 }
 export interface CompanyInput {
-  nameEn: string;
-  nameAr: string;
+  name: string;
 }
 /** One user in the super admin's list (§5). Never deleted: `isActive: false` ends their access. */
 export interface UserAccount {
@@ -117,21 +116,20 @@ export interface ScanResult {
 }
 /**
  * One item of a managed lookup list (§4): departments, and pay addition / deduction types.
- * Both names are required, ≤ `listNameMax` characters, unique per language after the §3 fold.
+ * One name for both interface languages: required, ≤ `listNameMax` characters, unique after the
+ * §3 fold.
  * Never deleted — `isActive: false` hides it from new choices.
  */
 export interface ListItem {
   id: Uuid;
-  nameEn: string;
-  nameAr: string;
-  /** Position in the list (ascending), ties broken by English name. */
+  name: string;
+  /** Position in the list (ascending), ties broken by name. */
   sortOrder: number;
   isActive: boolean;
 }
 /** `POST` body of a managed list. Without `sortOrder` the item goes last. */
 export interface ListItemInput {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   sortOrder?: number;
 }
 /** `PATCH` body of a managed list: rename, reorder, hide or show. */
@@ -140,7 +138,7 @@ export interface ListItemUpdate extends Partial<ListItemInput> {
 }
 export const listNameMax = 100;
 /** A list item as another record shows it (an employee's department). */
-export type ListItemRef = Pick<ListItem, 'id' | 'nameEn' | 'nameAr'>;
+export type ListItemRef = Pick<ListItem, 'id' | 'name'>;
 export type Department = ListItem;
 export type DepartmentRef = ListItemRef;
 
@@ -198,6 +196,7 @@ export interface PayItemTypeUpdate extends ListItemUpdate {
 }
 export * from './cairo-day';
 export * from './egyptian-id';
+export * from './employee-documents';
 export * from './employee-search';
 export * from './money';
 export * from './new-hire';
@@ -205,6 +204,7 @@ export * from './payroll';
 export * from './payroll-rules';
 export * from './search';
 import type { StartState } from './employee-search';
+import type { ExpiringDocument, FileKind } from './employee-documents';
 import type { IdentityField } from './new-hire';
 import type { EmployeePay } from './payroll';
 
@@ -213,7 +213,13 @@ export interface EmployeeCard extends EmployeeSummary {
   idSuffix: string;
   /** Their user number on the ZK machines, which their punches carry; null when not enrolled. */
   fingerprintId: string | null;
+  /** Their last working day; recording one archives them. */
+  endDate: IsoDate | null;
   status: StartState;
+  /** The needed papers HR does not have yet. */
+  missing: FileKind[];
+  /** Papers expired, or expiring within the days HR set. */
+  expiring: ExpiringDocument[];
 }
 export interface EmployeeProfile extends Employee {
   /** Their last working day; null while they stay. Payroll leaves them out from the next month. */

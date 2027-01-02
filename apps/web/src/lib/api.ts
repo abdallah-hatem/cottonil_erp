@@ -64,7 +64,8 @@ function send(
     ...(body ? { body: isFormData ? body : JSON.stringify(body) } : {}),
   });
 }
-export async function api<T>(
+/** Sends a request, renewing an expired session once; throws `ApiError` for a refusal. */
+async function request(
   path: string,
   body?: object | FormData,
   signal?: AbortSignal,
@@ -100,5 +101,18 @@ export async function api<T>(
     if (code === 'FORBIDDEN' && !signal?.aborted) window.dispatchEvent(new Event('access-changed'));
     throw new ApiError(res.status, code);
   }
+  return res;
+}
+export async function api<T>(
+  path: string,
+  body?: object | FormData,
+  signal?: AbortSignal,
+  options?: ApiOptions,
+) {
+  const res = await request(path, body, signal, options);
   return (await res.json()) as ApiResponse<T> & { data: T };
+}
+/** A file the API keeps, with its type. */
+export async function apiFile(path: string, signal?: AbortSignal) {
+  return (await request(path, undefined, signal)).blob();
 }

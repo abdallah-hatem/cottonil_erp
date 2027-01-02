@@ -9,12 +9,16 @@ import { Injectable, HttpException } from '@nestjs/common';
 import { EmployeeDto, EmployeeQuery } from './employee.dto';
 import type { TenantActor } from '../../../core/audit';
 import { checkedSearch } from './employee-search';
+import { DocumentsRepository } from '../documents/documents.repository';
 import { EmployeesRepository } from './employees.repository';
 import type { LookupQuery } from '../payroll/lookup.dto';
 
 @Injectable()
 export class EmployeesService {
-  constructor(private readonly employees: EmployeesRepository) {}
+  constructor(
+    private readonly employees: EmployeesRepository,
+    private readonly documents: DocumentsRepository,
+  ) {}
 
   create(actor: TenantActor, key: string, input: EmployeeDto) {
     if (input.birthDate.startsWith('0000') || input.idExpiryDate?.startsWith('0000'))
@@ -34,8 +38,10 @@ export class EmployeesService {
     return this.employees.lookup(tenantId, { q, page, limit });
   }
 
-  search(tenantId: string, input: EmployeeSearch) {
-    return this.employees.search(tenantId, checkedSearch(input));
+  async search(tenantId: string, input: EmployeeSearch) {
+    const search = checkedSearch(input);
+    const { expiringDays } = await this.documents.settings(tenantId);
+    return this.employees.search(tenantId, search, expiringDays);
   }
   /** Pay and insurance (HR): the insurance fields must agree with the status. */
   changePay(actor: TenantActor, id: string, input: EmployeePayDto) {

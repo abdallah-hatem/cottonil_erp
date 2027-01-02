@@ -50,7 +50,7 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   await expect(page).toHaveURL('/en/hr/employees/' + person.id);
   await expect(page.getByRole('heading', { name: person.fullName, level: 1 })).toBeVisible();
   await expect(page.locator('.edLine')).toHaveText(
-    new RegExp(`${person.code}\\s*·\\s*Machine Operator\\s*·\\s*Sewing`),
+    new RegExp(`${person.code}\\s*·\\s*Machine Operator\\s*·\\s*الخياطة`),
   );
   await expect(page.locator('.edHead .status')).toHaveText('Started');
   await expect(value(page, 'Full name')).toHaveText(person.fullName);
@@ -66,7 +66,7 @@ test('View opens the details page: full profile on the page, masked ID on the ca
   await expect(value(page, "Mother's name")).toHaveText('Hala Mounir Sadek');
   await expect(value(page, 'ID expiry date')).toHaveText('24 Aug 2031');
   await expect(value(page, 'Employee code')).toHaveText(person.code);
-  await expect(value(page, 'Department')).toHaveText('Sewing');
+  await expect(value(page, 'Department')).toHaveText('الخياطة');
   await expect(value(page, 'Job title')).toHaveText('Machine Operator');
   await expect(value(page, 'Hire date')).toHaveText('1 Jan 2025');
   await expect(value(page, 'Status')).toHaveText('Started');
@@ -177,4 +177,39 @@ test('HR records the last working day, which cannot be before the hire date, and
   await save.click();
   await expect(page.locator('.edHead .status')).toHaveText('Started');
   await expect(value(page, 'Last working day')).toHaveCount(0);
+});
+
+test('recording a last working day moves an employee to Archived; clearing it brings them back', async ({
+  page,
+}, info) => {
+  await signIn(page, HR, '/en/hr/employees');
+  const person = await createEmployee(page.request, `Archive Sample ${tag()}`);
+  const end = (endDate: string | null) =>
+    page.request.put(`/api/v1/hr/employees/${person.id}/end-date`, { data: { endDate } });
+  const current = page.getByRole('tab', { name: 'Current' });
+  const archived = page.getByRole('tab', { name: 'Archived' });
+  const card = page.getByRole('article', { name: person.fullName });
+  // A day still to come archives them too.
+  expect((await end('2999-01-31')).status()).toBe(200);
+  await page.getByLabel('Search employees').fill(person.code);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByText('No matching employees')).toBeVisible();
+  await archived.click();
+  await expect(archived).toHaveAttribute('aria-selected', 'true');
+  await expect(card).toContainText('Last working day');
+  await expect(card).toContainText('31 Jan 2999');
+  await page.screenshot({ path: info.outputPath('archived.jpg') });
+  await page.reload();
+  await expect(card).toBeVisible();
+  // The record leads back to the tab it was opened from.
+  await card.getByRole('link', { name: 'View ' + person.fullName }).click();
+  await page.getByRole('button', { name: 'Last working day' }).click();
+  await page.locator('#end-date').fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(value(page, 'Last working day')).toHaveCount(0);
+  await page.locator('.crumb').getByRole('link', { name: 'Employees' }).click();
+  await page.getByLabel('Search employees').fill(person.code);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(current).toHaveAttribute('aria-selected', 'true');
+  await expect(card).toBeVisible();
 });

@@ -1,5 +1,6 @@
-import type { EmployeeSearch, EmployeeCard, EmployeeProfile } from '@cottonil/shared';
-import { ageOn, cairoDay, searchWhere, startState, textSearch } from './employee-search';
+import { expiringKinds, isMaleId, missingKinds } from '@cottonil/shared';
+import type { EmployeeSearch, EmployeeCard, EmployeeProfile, ExpiringKind } from '@cottonil/shared';
+import { ageOn, cairoDay, searchWhere, startState, textSearch, viewWhere } from './employee-search';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -101,8 +102,14 @@ export interface RosterEmployee extends EmployeePay {
   /** Their last working day, or null while they stay. */
   endDate: string | null;
   jobTitle: string;
-  department: { id: string; nameEn: string; nameAr: string };
+  department: { id: string; name: string };
 }
+/** The papers whose last day is `until` or earlier. */
+const expiringBy = (until: Date, today: Date, dates: Record<ExpiringKind, Date | null>) =>
+  expiringKinds.flatMap((kind) => {
+    const date = dates[kind];
+    return date && date <= until ? [{ kind, expiryDate: iso(date), expired: date < today }] : [];
+  });
 /** A stored row with its dates as `YYYY-MM-DD`. */
 const dated = <R extends { birthDate: Date; startDate: Date; idExpiryDate: Date | null }>(
   row: R,
@@ -170,8 +177,14 @@ export class EmployeesRepository {
       });
       return dated(row);
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
-        throw new HttpException('DUPLICATE_ID', 409);
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        // Someone who left comes back on their own record, so HR is told to look in Archived.
+        const holder = await this.db.employee.findUnique({
+          where: { tenantId_nationalId: { tenantId, nationalId } },
+          select: { endDate: true },
+        });
+        throw new HttpException(holder?.endDate ? 'DUPLICATE_ID_ARCHIVED' : 'DUPLICATE_ID', 409);
+      }
       throw err;
     }
   }
@@ -233,16 +246,33 @@ export class EmployeesRepository {
     };
   }
 
-  async search(tenantId: string, input: EmployeeSearch): Promise<Paginated<EmployeeCard>> {
+  /** `expiringDays`: how far ahead an expiry counts as soon; null, only what has expired. */
+  async search(
+    tenantId: string,
+    input: EmployeeSearch,
+    expiringDays: number | null,
+  ): Promise<Paginated<EmployeeCard>> {
     const { page, limit } = input;
     const today = cairoDay();
-    const where: Prisma.EmployeeWhereInput = { AND: [{ tenantId }, searchWhere(input, today)] };
+    const until = new Date(today.getTime() + (expiringDays ?? -1) * 86_400_000);
+    const where: Prisma.EmployeeWhereInput = {
+      AND: [{ tenantId }, viewWhere(input.view, until), searchWhere(input, today)],
+    };
     const [total, rows] = await this.db.$transaction(
       [
         this.db.employee.count({ where }),
         this.db.employee.findMany({
           where,
-          select: { ...summary, endDate: true, code: true, nationalId: true, fingerprintId: true },
+          select: {
+            ...summary,
+            endDate: true,
+            code: true,
+            nationalId: true,
+            fingerprintId: true,
+            idExpiryDate: true,
+            militaryExpiryDate: true,
+            files: { where: { replacedAt: null }, select: { kind: true } },
+          },
           take: limit,
           skip: (page - 1) * limit,
           orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
@@ -256,12 +286,23 @@ export class EmployeesRepository {
       limit,
       hasNextPage: page * limit < total,
       hasPreviousPage: page > 1,
-      data: rows.map(({ nationalId, endDate, ...row }) => ({
-        ...row,
-        idSuffix: nationalId.slice(-4),
-        startDate: iso(row.startDate),
-        status: startState(row.startDate, today, endDate),
-      })),
+      data: rows.map(
+        ({ nationalId, endDate, idExpiryDate, militaryExpiryDate, files, ...row }) => ({
+          ...row,
+          missing: missingKinds(
+            isMaleId(nationalId),
+            files.map(({ kind }) => kind),
+          ),
+          expiring: expiringBy(until, today, {
+            idCardBack: idExpiryDate,
+            militaryCertificate: militaryExpiryDate,
+          }),
+          idSuffix: nationalId.slice(-4),
+          startDate: iso(row.startDate),
+          endDate: endDate && iso(endDate),
+          status: startState(row.startDate, today, endDate),
+        }),
+      ),
     };
   }
   /**

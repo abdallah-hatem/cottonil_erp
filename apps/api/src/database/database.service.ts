@@ -15,7 +15,7 @@ export const SEARCH_OMIT = {
     codeNumber: true,
   },
   user: { foldName: true },
-  tenant: { foldEn: true, foldAr: true, compactEn: true, compactAr: true },
+  tenant: { fold: true, compact: true },
 } as const;
 
 @Injectable()

@@ -48,7 +48,7 @@ test('HR signs in, searches explicitly, reviews a masked card and switches to Ar
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Directory Sample',
-      departmentId: await departmentId(page.request, 'Sewing'),
+      departmentId: await departmentId(page.request, 'الخياطة'),
       jobTitle: 'Operator',
       startDate: '2025-01-01',
       birthDate: '1996-02-03',
@@ -269,7 +269,7 @@ test.describe('directory search', () => {
 
   test('hidden department filter finds its employees', async () => {
     const name = 'Dyeing ' + tag;
-    const id = await departmentId(page.request, name, 'الصباغة ' + tag);
+    const id = await departmentId(page.request, name);
     const dyer = await createEmployee(page.request, 'Dyer ' + tag, { department: id });
     const hidden = await page.request.patch('/api/v1/hr/departments/' + id, {
       data: { isActive: false },
@@ -452,7 +452,7 @@ test('Arabic phone: the name filter, the department list and the pages work at 3
 }, info) => {
   const tag = letters();
   await signIn(page, '/ar/hr/employees');
-  const id = await departmentId(page.request, 'Weaving ' + tag, 'النسيج ' + tag);
+  const id = await departmentId(page.request, 'النسيج ' + tag);
   for (let i = 1; i <= 13; i++)
     await createEmployee(page.request, `أحمد ${tag} ${String(i).padStart(2, '0')}`, {
       department: id,

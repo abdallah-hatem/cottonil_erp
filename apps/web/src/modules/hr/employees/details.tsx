@@ -4,10 +4,10 @@ import Link from 'next/link';
 import type { EmployeeProfile } from '@cottonil/shared';
 import { ApiError } from '@/lib/api';
 import { Icon } from '@/shared/icon';
-import { localName } from '@/shared/locale';
 import { NotFound } from '@/shared/not-found';
 import { usePageTitle } from '@/shared/page-title';
 import { useDirectoryAddress } from './directory-search';
+import { Documents } from './documents';
 import { EndDateDialog, type EndDate } from './end-date';
 import { useLabels } from './labels';
 import { employeesPath, Failure, initials, StartPill, useRecord } from './parts';
@@ -84,9 +84,10 @@ export function DetailsSkeleton() {
 }
 
 function Profile({ person: p }: { person: EmployeeProfile }) {
-  const { t, ar, fields, states, date, dateTime } = useLabels();
-  const department = localName(p.department, ar);
+  const { t, fields, states, date, dateTime } = useLabels();
+  const department = p.department.name;
   const [end, setEnd] = useState<EndDate>({ endDate: p.endDate, status: p.status });
+  const [idExpiry, setIdExpiry] = useState(p.idExpiryDate);
   const [editingEnd, setEditingEnd] = useState(false);
   return (
     <>
@@ -123,7 +124,7 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
             { label: t("Mother's name", 'اسم الأم'), value: p.motherName, kind: 'words' },
             {
               label: t('ID expiry date', 'تاريخ انتهاء البطاقة'),
-              value: p.idExpiryDate && date(p.idExpiryDate),
+              value: idExpiry && date(idExpiry),
             },
           ]}
         />
@@ -153,6 +154,14 @@ function Profile({ person: p }: { person: EmployeeProfile }) {
         />
         <PayCard employeeId={p.id} pay={p.pay} level={p.level} />
       </div>
+      <section className="box edCard edDocs" aria-labelledby="ed-docs">
+        <h2 id="ed-docs">{t('Documents', 'المستندات')}</h2>
+        <Documents
+          employeeId={p.id}
+          code={p.code}
+          onChange={(next) => setIdExpiry(next.expiry.idCardBack)}
+        />
+      </section>
       {editingEnd ? (
         <EndDateDialog
           employeeId={p.id}

@@ -152,7 +152,7 @@ body {
   line-height: 1.6;
 }
 
-/* Arabic text in the English screens (a list's Arabic names, their inputs) is all in the Arabic face. */
+/* Arabic text in the English screens (a list's Arabic names, its input) is all in the Arabic face. */
 [lang='ar'] {
   font-family: var(--font-arabic), var(--font-sans), sans-serif;
 }
@@ -796,6 +796,32 @@ textarea::placeholder {
   min-height: 226px;
 }
 
+.viewTabs {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.viewTabs button {
+  min-height: 36px;
+  padding: 6px 18px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.viewTabs button.on,
+.viewTabs button.on:hover {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
 .results {
   scroll-margin-top: 12px;
 }
@@ -962,8 +988,130 @@ article.card {
   align-items: end;
   gap: 10px 12px;
 }
-.facts .cardView {
+.facts .cardWays {
+  display: flex;
   justify-self: end;
+}
+
+.papers {
+  margin: 10px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.docExpired {
+  color: var(--danger);
+}
+
+/* An employee's papers: a row each, its buttons under its name when there is no room beside it. */
+.docList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docList > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.docList > li:last-child {
+  border-bottom: 0;
+}
+
+.docList p[role='alert'] {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.docList .nhField,
+.docList details {
+  margin-top: 10px;
+}
+
+.docList summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--primary-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.docRow,
+.docActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.docRow > .grow {
+  flex-basis: 150px;
+}
+
+.docRow small {
+  overflow-wrap: anywhere;
+}
+
+.edDocs {
+  margin-top: 16px;
+}
+
+.moreDocs {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.moreDocs h3,
+.moreDocs > p {
+  margin: 0;
+}
+
+.moreDocs > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.docPreview {
+  width: min(960px, 94vw);
+}
+
+.docPreview img {
+  display: block;
+  max-width: 100%;
+  max-height: 74dvh;
+  margin: 12px auto 0;
+  object-fit: contain;
+}
+
+.docPreview iframe {
+  width: 100%;
+  height: 74dvh;
+  margin-top: 12px;
+  border: 0;
+}
+
+.docDays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+  padding: 12px 18px;
+}
+
+.docDays .numInput {
+  width: 90px;
+}
+
+.docDays p {
+  margin: 0;
+}
+
+.bannerWarn {
+  display: block;
+  color: var(--danger);
 }
 
 .cardName {
@@ -2887,7 +3035,7 @@ article.card {
 }
 
 /*
- * A narrow list: each row is a card, both names stacked, status and the ⋯ menu beside them. By the
+ * A narrow list: each row is a card, its name, status and the ⋯ menu beside them. By the
  * list's own width, since the menu beside it is a rail, a sidebar or nothing.
  */
 @container lm-list (max-width: 680px) {
@@ -2897,9 +3045,7 @@ article.card {
   .lmTable tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'en status actions'
-      'ar status actions';
+    grid-template-areas: 'name status actions';
     align-items: center;
     column-gap: 8px;
     padding: 10px 14px;
@@ -2912,36 +3058,17 @@ article.card {
     padding: 2px 0;
     border: 0;
   }
-  .lmTable td.lmEn {
-    grid-area: en;
+  .lmTable td.lmName {
+    grid-area: name;
   }
-  .lmTable td.lmAr {
-    grid-area: ar;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  /* A list's own columns (a pay item type's kind and default) share a line under the names. */
+  /* A list's own columns (a pay item type's kind and default) share a line under the name. */
   .lmTable td.lmExtra {
-    grid-row: 3;
+    grid-row: 2;
     padding-block-start: 6px;
   }
   .lmTable td.lmExtra ~ td.lmExtra {
     grid-column: 2 / -1;
     text-align: end;
-  }
-  /* The screen's language reads first; the other name sits under it, muted. */
-  [dir='rtl'] .lmTable tbody tr {
-    grid-template-areas:
-      'ar status actions'
-      'en status actions';
-  }
-  [dir='rtl'] .lmTable td.lmEn {
-    font-weight: 600;
-    color: var(--muted);
-  }
-  [dir='rtl'] .lmTable td.lmAr {
-    font-weight: 700;
-    color: var(--fg);
   }
   .lmTable td.lmStatus {
     grid-area: status;
@@ -2998,7 +3125,7 @@ article.card {
     flex-wrap: wrap;
     gap: 2px 8px;
   }
-  /* The ⋯ menu keeps its corner, beside both names. */
+  /* The ⋯ menu keeps its corner, beside the name. */
   .lmTable td.lmActions {
     position: absolute;
     inset-block-start: 10px;
@@ -3014,10 +3141,6 @@ article.card {
   }
   [dir='rtl'] .lmTable td.lmName {
     padding-left: 44px;
-  }
-  [dir='ltr'] .lmTable td.lmAr,
-  [dir='rtl'] .lmTable td.lmEn {
-    order: 2;
   }
   .lmTable td.lmExtra,
   .lmTable td.lmStatus {
@@ -3164,10 +3287,37 @@ article.card {
   padding: 0;
 }
 
+/* The longest area name fits beside its arrow, on one line. */
 .groupHead {
-  padding: 12px 14px;
+  width: 100%;
+  gap: 8px;
+  padding: 12px 6px;
+  padding-inline-start: 14px;
   color: var(--sidebar-muted);
   font-weight: 600;
+  text-align: start;
+  white-space: normal;
+}
+
+.groupHead:hover {
+  background: none;
+  color: var(--sidebar-fg);
+}
+
+.groupCaret {
+  transition: transform 150ms ease-out;
+}
+
+.group.closed .groupCaret {
+  transform: rotate(-90deg);
+}
+
+[dir='rtl'] .group.closed .groupCaret {
+  transform: rotate(90deg);
+}
+
+.group.closed .groupPages {
+  display: none;
 }
 
 .groupHead.on {
@@ -3224,7 +3374,13 @@ aside *:focus-visible,
   aside .navLink .dot {
     display: none;
   }
-  aside .groupHead,
+  /* No headings here to unfold a group with, so every page shows. */
+  aside .groupHead {
+    display: none;
+  }
+  aside .group.closed .groupPages {
+    display: block;
+  }
   aside .navText,
   aside .account b {
     position: absolute;

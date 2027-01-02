@@ -20,9 +20,9 @@ async function signIn(page: Page) {
 }
 
 async function seed(page: Page, group: string, count: number) {
-  // Hires point at departments (§4): this group's own, and the seeded Packing.
-  const spinning = await departmentId(page.request, 'Spinning ' + group, 'الغزل ' + group);
-  const packing = await departmentId(page.request, 'Packing');
+  // Hires point at departments (§4): this group's own, and the seeded packing department.
+  const spinning = await departmentId(page.request, 'الغزل ' + group);
+  const packing = await departmentId(page.request, 'التعبئة');
   for (let i = 0; i < count; i++) {
     const result = await page.request.post(employees, {
       headers: { 'Idempotency-Key': randomUUID() },
@@ -81,7 +81,7 @@ for (const ar of [false, true]) {
         if (r.url().includes(employees + '/search')) requests++;
       });
       await choose(page, column, ar ? 'القسم' : 'Department');
-      await chooseDepartment(page, (ar ? 'الغزل ' : 'Spinning ') + group, ar);
+      await chooseDepartment(page, 'الغزل ' + group, ar);
       await search(page, apply);
       await expect(names(page)).toHaveText(people.slice(0, 2));
       await button(page, ar ? 'إضافة شرط' : 'Add filter').click();

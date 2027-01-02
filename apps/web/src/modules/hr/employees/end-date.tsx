@@ -69,8 +69,8 @@ export function EndDateDialog({
         label={t('Last working day', 'آخر يوم عمل')}
         htmlFor="end-date"
         hint={t(
-          'Pay stops after this day, and payroll leaves them out from the next month. Leave it empty if they stay.',
-          'يتوقف الأجر بعد هذا اليوم، ولا يدخل الموظف في المسير من الشهر التالي. اتركه فارغًا إن كان مستمرًا.',
+          'Saving a date moves them to Archived. Pay stops after this day, and payroll leaves them out from the next month. Leave it empty if they stay or come back.',
+          'حفظ التاريخ ينقل الموظف إلى الأرشيف. يتوقف الأجر بعد هذا اليوم، ولا يدخل الموظف في المسير من الشهر التالي. اتركه فارغًا إن كان مستمرًا أو عاد للعمل.',
         )}
       >
         <DatePicker

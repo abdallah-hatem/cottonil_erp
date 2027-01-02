@@ -26,9 +26,7 @@ async function openForm(page: Page) {
 }
 
 async function choosePdf(page: Page, buffer: Buffer, name = 'scan.pdf') {
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({ name, mimeType: 'application/pdf', buffer });
+  await page.locator('#nh-scan').setInputFiles({ name, mimeType: 'application/pdf', buffer });
 }
 
 /** The card at its printed size on an A4 page, `y` units from the top. */

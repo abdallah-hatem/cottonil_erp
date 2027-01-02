@@ -38,11 +38,11 @@ const hire = {
   scanIds: [] as string[],
 };
 // Synthetic departments written straight to the table (§4), by English name.
-const departments: Record<string, { id: string; nameEn: string; nameAr: string }> = {};
-const department = async (nameEn: string, nameAr: string = nameEn) =>
-  (departments[nameEn] = await db.department.create({
-    data: { tenantId: TENANT, nameEn, nameAr, sortOrder: Object.keys(departments).length + 1 },
-    select: { id: true, nameEn: true, nameAr: true },
+const departments: Record<string, { id: string; name: string }> = {};
+const department = async (name: string) =>
+  (departments[name] = await db.department.create({
+    data: { tenantId: TENANT, name, sortOrder: Object.keys(departments).length + 1 },
+    select: { id: true, name: true },
   }));
 const post = (data: object, key: string = randomUUID()) =>
   api.post(people).set('Idempotency-Key', key).send(data);
@@ -82,9 +82,9 @@ beforeAll(async () => {
       hr = agent;
     } else payroll = agent;
   }
-  await department('QA', 'الجودة');
-  await department('Embroidery', 'التطريز');
-  await department('Sewing', 'الخياطة');
+  await department('QA');
+  await department('Embroidery');
+  await department('Sewing');
   await department('خط ٢');
   hire.departmentId = departments.QA.id;
   const initial = await post({ ...hire, nationalId: '00000000000000' }).expect(201);
@@ -207,7 +207,7 @@ test('reject bad uploads and cross-origin writes', async () => {
   await api
     .post(itemTypes)
     .set('Origin', 'https://other.example')
-    .send({ kind: 'ADDITION', nameEn: 'Elsewhere', nameAr: 'من مكان آخر' })
+    .send({ kind: 'ADDITION', name: 'Elsewhere' })
     .expect(403);
 });
 // ID card back (§2, amended 2026-12-17). Synthetic IDs only, built with the 14th-digit check.
@@ -558,7 +558,7 @@ test('employee details: the full profile names who created the record and when, 
     code: created.body.data.code,
     fullName: 'Details Sample',
     nationalId: '00000000007301',
-    department: { id: departments.QA.id, nameEn: 'QA', nameAr: 'الجودة' },
+    department: { id: departments.QA.id, name: 'QA' },
     createdBy: 'hr',
   });
   const at = Date.parse(profile.createdAt);
@@ -744,7 +744,7 @@ describe('payroll employee lookup', () => {
     id: string;
     code: string;
     fullName: string;
-    department: { id: string; nameEn: string; nameAr: string };
+    department: { id: string; name: string };
   };
   let none: typeof api, mona: Option, arabic: Option, future: Option;
   const ahmeds: Option[] = [];
@@ -771,7 +771,7 @@ describe('payroll employee lookup', () => {
         id: true,
         code: true,
         fullName: true,
-        department: { select: { id: true, nameEn: true, nameAr: true } },
+        department: { select: { id: true, name: true } },
       },
     });
   const find = (query: string) => payroll.get(lookup + query);
@@ -829,7 +829,7 @@ describe('payroll employee lookup', () => {
       expect(body.data[0]).toEqual({
         ...mona,
         fullName: 'Mona Adel Farouk',
-        department: { id: departments.Sewing.id, nameEn: 'Sewing', nameAr: 'الخياطة' },
+        department: { id: departments.Sewing.id, name: 'Sewing' },
       });
       const text = JSON.stringify(body);
       for (const leak of [
@@ -1052,14 +1052,14 @@ describe('departments list', () => {
       .set('Idempotency-Key', key)
       .send({ ...hire, fullName: 'Department Fixture ' + nationalId, departmentId, nationalId });
 
-  test('D1 HR adds a department: both names trimmed, shown, last in order, audited', async () => {
+  test('D1 HR adds a department: its name trimmed, shown, last in order, audited', async () => {
     const before = (await hr.get(list + '?includeHidden=true').expect(200)).body.data as {
       sortOrder: number;
     }[];
-    const res = await hr.post(list).send({ nameEn: '  Cutting ', nameAr: ' القص ' }).expect(201);
+    const res = await hr.post(list).send({ name: '  Cutting ' }).expect(201);
     const item = res.body.data;
-    expect(Object.keys(item).sort()).toEqual(['id', 'isActive', 'nameAr', 'nameEn', 'sortOrder']);
-    expect(item).toMatchObject({ nameEn: 'Cutting', nameAr: 'القص', isActive: true });
+    expect(Object.keys(item).sort()).toEqual(['id', 'isActive', 'name', 'sortOrder']);
+    expect(item).toMatchObject({ name: 'Cutting', isActive: true });
     expect(item.sortOrder).toBe(Math.max(0, ...before.map((d) => d.sortOrder)) + 1);
     expect(await audits(item.id, 'hr.department.created')).toBe(1);
     const all = (await hr.get(list).expect(200)).body;
@@ -1068,60 +1068,57 @@ describe('departments list', () => {
     const page = (await hr.get(list + '?q=' + encodeURIComponent('cutt')).expect(200)).body;
     expect(page.meta).toMatchObject({ total: 1, page: 1, limit: 20 });
     expect(page.data).toEqual([item]);
-    const arabicPage = await hr.get(list + '?q=' + encodeURIComponent('الْقَص') + '&limit=5');
-    expect(arabicPage.body.data).toEqual([item]);
+    const limited = await hr.get(list + '?q=' + encodeURIComponent(' CUTTING') + '&limit=5');
+    expect(limited.body.data).toEqual([item]);
   });
 
-  test('D2 names are unique per language after the fold, across shown and hidden departments', async () => {
-    const taken = (await hr.post(list).send({ nameEn: 'Finishing', nameAr: 'التشطيب' }).expect(201))
-      .body.data;
+  test('D2 names are unique after the fold, across shown and hidden departments', async () => {
+    const taken = (await hr.post(list).send({ name: 'Finishing' }).expect(201)).body.data;
     const clash = async (body: object, code: string) =>
       expect((await hr.post(list).send(body).expect(409)).body.error).toBe(code);
-    await clash({ nameEn: '  FINISHING ', nameAr: 'جديد' }, 'DEPARTMENT_NAME_EN_TAKEN');
-    await clash({ nameEn: 'Brand new', nameAr: 'التَّشْطِيب' }, 'DEPARTMENT_NAME_AR_TAKEN');
-    // Same text in the other language is no clash: each language is compared on its own.
-    await hr.post(list).send({ nameEn: 'التشطيب', nameAr: 'Finishing' }).expect(201);
+    await clash({ name: '  FINISHING ' }, 'DEPARTMENT_NAME_TAKEN');
+    await hr.post(list).send({ name: 'التشطيب' }).expect(201);
+    await clash({ name: 'التَّشْطِيب' }, 'DEPARTMENT_NAME_TAKEN');
     await hr
       .patch(list + '/' + taken.id)
       .send({ isActive: false })
       .expect(200);
-    await clash({ nameEn: 'finishing', nameAr: 'جديد ٢' }, 'DEPARTMENT_NAME_EN_TAKEN');
-    const other = (await hr.post(list).send({ nameEn: 'Dyeing', nameAr: 'الصباغة' }).expect(201))
-      .body.data;
+    await clash({ name: 'finishing' }, 'DEPARTMENT_NAME_TAKEN');
+    const other = (await hr.post(list).send({ name: 'Dyeing' }).expect(201)).body.data;
     const rename = await hr
       .patch(list + '/' + other.id)
-      .send({ nameAr: 'التشطيب' })
+      .send({ name: 'التشطيب' })
       .expect(409);
-    expect(rename.body.error).toBe('DEPARTMENT_NAME_AR_TAKEN');
+    expect(rename.body.error).toBe('DEPARTMENT_NAME_TAKEN');
     // Renaming to its own name in another case is no clash.
     await hr
       .patch(list + '/' + other.id)
-      .send({ nameEn: 'DYEING' })
+      .send({ name: 'DYEING' })
       .expect(200);
     expect(
       await db.department.count({
-        where: { nameEn: { equals: 'finishing', mode: 'insensitive' } },
+        where: { name: { equals: 'finishing', mode: 'insensitive' } },
       }),
     ).toBe(1);
   });
 
   test('D2 names are required, trimmed and at most 100 characters', async () => {
     for (const body of [
-      { nameEn: '   ', nameAr: 'اسم' },
-      { nameEn: 'Name' },
-      { nameEn: 'Name', nameAr: '' },
-      { nameEn: 'a'.repeat(101), nameAr: 'اسم' },
-      { nameEn: 'Name', nameAr: null },
-      { nameEn: '\u200b', nameAr: 'اسم صفري' },
-      { nameEn: 'Name', nameAr: 'اسم', isActive: false },
-      { nameEn: 'Name', nameAr: 'اسم', sortOrder: -1 },
+      {},
+      { name: '   ' },
+      { name: 'a'.repeat(101) },
+      { name: null },
+      { name: '\u200b' },
+      { nameEn: 'Name', nameAr: 'اسم' },
+      { name: 'Name', isActive: false },
+      { name: 'Name', sortOrder: -1 },
     ])
       expect((await hr.post(list).send(body).expect(400)).body.error).toBe('INVALID_INPUT');
     const longest = await hr
       .post(list)
-      .send({ nameEn: 'L'.repeat(100), nameAr: 'ل'.repeat(100) })
+      .send({ name: 'L'.repeat(100) })
       .expect(201);
-    for (const body of [{ nameEn: '' }, { nameAr: null }, { isActive: 'no' }, { id: randomUUID() }])
+    for (const body of [{ name: '' }, { name: null }, { isActive: 'no' }, { id: randomUUID() }])
       await hr
         .patch(list + '/' + longest.body.data.id)
         .send(body)
@@ -1129,15 +1126,14 @@ describe('departments list', () => {
   });
 
   test('D3 a rename shows on every employee at once; a save that changes nothing is not audited', async () => {
-    const dept = (await hr.post(list).send({ nameEn: 'Ironing', nameAr: 'الكي' }).expect(201)).body
-      .data;
+    const dept = (await hr.post(list).send({ name: 'Ironing' }).expect(201)).body.data;
     const created = (await hireInto(dept.id, '00000000007001').expect(201)).body.data;
-    expect(created.department).toEqual({ id: dept.id, nameEn: 'Ironing', nameAr: 'الكي' });
+    expect(created.department).toEqual({ id: dept.id, name: 'Ironing' });
     await hr
       .patch(list + '/' + dept.id)
-      .send({ nameEn: 'Pressing', nameAr: 'الكَيّ والتغليف' })
+      .send({ name: 'Pressing' })
       .expect(200);
-    const renamed = { id: dept.id, nameEn: 'Pressing', nameAr: 'الكَيّ والتغليف' };
+    const renamed = { id: dept.id, name: 'Pressing' };
     expect((await hr.get(people + '/' + created.id).expect(200)).body.data.department).toEqual(
       renamed,
     );
@@ -1158,11 +1154,11 @@ describe('departments list', () => {
     expect(await audits(dept.id, 'hr.department.updated')).toBe(1);
     await hr
       .patch(list + '/' + dept.id)
-      .send({ nameEn: 'Pressing', isActive: true })
+      .send({ name: 'Pressing', isActive: true })
       .expect(200);
     expect(await audits(dept.id, 'hr.department.updated')).toBe(1);
-    // The directory's department filter matches either name, folded.
-    for (const value of ['pressing', 'الكي والتغليف'])
+    // The directory's department filter matches the name, folded.
+    for (const value of ['pressing', ' PRESSING '])
       expect(
         (
           await hr
@@ -1180,8 +1176,7 @@ describe('departments list', () => {
   });
 
   test('D4 a hidden department cannot be chosen for a hire; employees who have it keep it', async () => {
-    const dept = (await hr.post(list).send({ nameEn: 'Knitting', nameAr: 'التريكو' }).expect(201))
-      .body.data;
+    const dept = (await hr.post(list).send({ name: 'Knitting' }).expect(201)).body.data;
     const key = randomUUID();
     const kept = (await hireInto(dept.id, '00000000007002', key).expect(201)).body.data;
     const hidden = await hr
@@ -1196,8 +1191,7 @@ describe('departments list', () => {
     expect((await hireInto(dept.id, '00000000007002', key).expect(201)).body.data.id).toBe(kept.id);
     expect((await hr.get(people + '/' + kept.id).expect(200)).body.data.department).toEqual({
       id: dept.id,
-      nameEn: 'Knitting',
-      nameAr: 'التريكو',
+      name: 'Knitting',
     });
     const shown = (await hr.get(list).expect(200)).body.data as { id: string }[];
     expect(shown.map((d) => d.id)).not.toContain(dept.id);
@@ -1216,36 +1210,34 @@ describe('departments list', () => {
   });
 
   test('D5 a department is never deleted, and an unknown one is 404', async () => {
-    const dept = (await hr.post(list).send({ nameEn: 'Laundry', nameAr: 'الغسيل' }).expect(201))
-      .body.data;
+    const dept = (await hr.post(list).send({ name: 'Laundry' }).expect(201)).body.data;
     await hr.delete(list + '/' + dept.id).expect(404);
     await api.delete(list + '/' + dept.id).expect(404);
     expect(await db.department.count({ where: { id: dept.id } })).toBe(1);
     await hr
       .patch(list + '/' + randomUUID())
-      .send({ nameEn: 'Ghost' })
+      .send({ name: 'Ghost' })
       .expect(404);
     await hr
       .patch(list + '/not-a-uuid')
-      .send({ nameEn: 'Ghost' })
+      .send({ name: 'Ghost' })
       .expect(400);
     // An employee holds its department: the database refuses deleting one in use.
     await expect(db.department.delete({ where: { id: departments.QA.id } })).rejects.toThrow();
   });
 
   test('D6 only HR access manages departments; payroll-only and anonymous are refused', async () => {
-    const dept = (await hr.post(list).send({ nameEn: 'Printing', nameAr: 'الطباعة' }).expect(201))
-      .body.data;
+    const dept = (await hr.post(list).send({ name: 'Printing' }).expect(201)).body.data;
     const anon = request(app.getHttpServer());
     for (const res of [
       await anon.get(list).expect(401),
-      await anon.post(list).send({ nameEn: 'X', nameAr: 'س' }).expect(401),
+      await anon.post(list).send({ name: 'X' }).expect(401),
     ])
       expect(res.body.error).toBe('SESSION_REQUIRED');
     for (const res of [
       await payroll.get(list).expect(403),
       await payroll.get(list + '?includeHidden=true&page=1').expect(403),
-      await payroll.post(list).send({ nameEn: 'Payroll dept', nameAr: 'قسم الرواتب' }).expect(403),
+      await payroll.post(list).send({ name: 'Payroll dept' }).expect(403),
       await payroll
         .patch(list + '/' + dept.id)
         .send({ isActive: false })
@@ -1254,7 +1246,7 @@ describe('departments list', () => {
       expect(res.body.error).toBe('FORBIDDEN');
       expect(JSON.stringify(res.body)).not.toContain('Printing');
     }
-    expect(await db.department.count({ where: { nameEn: 'Payroll dept' } })).toBe(0);
+    expect(await db.department.count({ where: { name: 'Payroll dept' } })).toBe(0);
     expect((await db.department.findUnique({ where: { id: dept.id } }))?.isActive).toBe(true);
   });
 
@@ -1284,8 +1276,7 @@ describe('pay item types list', () => {
   type Type = {
     id: string;
     kind: 'ADDITION' | 'DEDUCTION';
-    nameEn: string;
-    nameAr: string;
+    name: string;
     defaultAmount: number | null;
     sortOrder: number;
     isActive: boolean;
@@ -1298,28 +1289,25 @@ describe('pay item types list', () => {
   test('T1 payroll adds both kinds: names trimmed, default kept, last in order, audited', async () => {
     const before = (await payroll.get(list + '?includeHidden=true').expect(200)).body
       .data as Type[];
-    const bonus = await add({ kind: 'ADDITION', nameEn: '  Bonus ', nameAr: ' مكافأة ' });
+    const bonus = await add({ kind: 'ADDITION', name: '  Bonus ' });
     expect(Object.keys(bonus).sort()).toEqual([
       'defaultAmount',
       'id',
       'isActive',
       'kind',
-      'nameAr',
-      'nameEn',
+      'name',
       'sortOrder',
     ]);
     expect(bonus).toMatchObject({
       kind: 'ADDITION',
-      nameEn: 'Bonus',
-      nameAr: 'مكافأة',
+      name: 'Bonus',
       defaultAmount: null,
       isActive: true,
     });
     expect(bonus.sortOrder).toBe(Math.max(0, ...before.map((t) => t.sortOrder)) + 1);
     const absence = await add({
       kind: 'DEDUCTION',
-      nameEn: 'Absence',
-      nameAr: 'غياب',
+      name: 'Absence',
       defaultAmount: 40000,
     });
     expect(absence).toMatchObject({ kind: 'DEDUCTION', defaultAmount: 40000 });
@@ -1334,7 +1322,7 @@ describe('pay item types list', () => {
     expect(deductions.map((t) => t.id)).toContain(absence.id);
     expect(deductions.map((t) => t.id)).not.toContain(bonus.id);
     const page = (
-      await payroll.get(list + '?kind=ADDITION&q=' + encodeURIComponent('مكافاه')).expect(200)
+      await payroll.get(list + '?kind=ADDITION&q=' + encodeURIComponent('BONUS')).expect(200)
     ).body;
     expect(page.meta).toMatchObject({ total: 1, page: 1, limit: 20 });
     expect(page.data).toEqual([bonus]);
@@ -1342,47 +1330,39 @@ describe('pay item types list', () => {
       await payroll.get(list + query).expect(400);
   });
 
-  test('T2 names are unique per language within a kind after the fold, hidden ones included; the other kind may share them', async () => {
-    const taken = await add({ kind: 'ADDITION', nameEn: 'Night shift', nameAr: 'وردية ليلية' });
+  test('T2 names are unique within a kind after the fold, hidden ones included; the other kind may share them', async () => {
+    const taken = await add({ kind: 'ADDITION', name: 'Night shift' });
     const clash = async (body: object, code: string) =>
       expect((await payroll.post(list).send(body).expect(409)).body.error).toBe(code);
-    await clash(
-      { kind: 'ADDITION', nameEn: ' NIGHT   shift', nameAr: 'جديد' },
-      'PAY_ITEM_TYPE_NAME_EN_TAKEN',
-    );
-    await clash(
-      { kind: 'ADDITION', nameEn: 'Fresh', nameAr: 'وَرْدِيَّة ليليه' },
-      'PAY_ITEM_TYPE_NAME_AR_TAKEN',
-    );
-    // The same names as a deduction are no clash.
-    const other = await add({ kind: 'DEDUCTION', nameEn: 'Night shift', nameAr: 'وردية ليلية' });
+    await clash({ kind: 'ADDITION', name: ' NIGHT   shift' }, 'PAY_ITEM_TYPE_NAME_TAKEN');
+    await add({ kind: 'ADDITION', name: 'وردية ليلية' });
+    await clash({ kind: 'ADDITION', name: 'وَرْدِيَّة ليليه' }, 'PAY_ITEM_TYPE_NAME_TAKEN');
+    // The same name as a deduction is no clash.
+    const other = await add({ kind: 'DEDUCTION', name: 'Night shift' });
     expect(other.kind).toBe('DEDUCTION');
     await payroll
       .patch(list + '/' + taken.id)
       .send({ isActive: false })
       .expect(200);
-    await clash(
-      { kind: 'ADDITION', nameEn: 'night shift', nameAr: 'جديد ٢' },
-      'PAY_ITEM_TYPE_NAME_EN_TAKEN',
-    );
-    const rename = await add({ kind: 'ADDITION', nameEn: 'Holiday', nameAr: 'عطلة' });
+    await clash({ kind: 'ADDITION', name: 'night shift' }, 'PAY_ITEM_TYPE_NAME_TAKEN');
+    const rename = await add({ kind: 'ADDITION', name: 'Holiday' });
     expect(
       (
         await payroll
           .patch(list + '/' + rename.id)
-          .send({ nameEn: 'Night Shift' })
+          .send({ name: 'Night Shift' })
           .expect(409)
       ).body.error,
-    ).toBe('PAY_ITEM_TYPE_NAME_EN_TAKEN');
+    ).toBe('PAY_ITEM_TYPE_NAME_TAKEN');
     // Renaming to its own name in another case is no clash.
     await payroll
       .patch(list + '/' + rename.id)
-      .send({ nameEn: 'HOLIDAY' })
+      .send({ name: 'HOLIDAY' })
       .expect(200);
   });
 
   test('T3 the kind never changes, and a save that changes nothing is not audited', async () => {
-    const type = await add({ kind: 'ADDITION', nameEn: 'Meal allowance', nameAr: 'بدل وجبة' });
+    const type = await add({ kind: 'ADDITION', name: 'Meal allowance' });
     for (const kind of ['DEDUCTION', 'ADDITION']) {
       const res = await payroll
         .patch(list + '/' + type.id)
@@ -1397,7 +1377,7 @@ describe('pay item types list', () => {
     expect((await db.payItemType.findUnique({ where: { id: type.id } }))?.kind).toBe('ADDITION');
     await payroll
       .patch(list + '/' + type.id)
-      .send({ nameEn: 'Meal allowance', defaultAmount: null })
+      .send({ name: 'Meal allowance', defaultAmount: null })
       .expect(200);
     expect(await audits(type.id, 'payroll.item_type.updated')).toBe(0);
     await payroll
@@ -1415,32 +1395,29 @@ describe('pay item types list', () => {
             .post(list)
             .send({
               kind: 'ADDITION',
-              nameEn: 'Bad default',
-              nameAr: 'افتراضي خاطئ',
+              name: 'Bad default',
               defaultAmount,
             })
             .expect(400)
         ).body.error,
       ).toBe('INVALID_INPUT');
     for (const body of [
-      { nameEn: 'No kind', nameAr: 'بلا نوع' },
-      { kind: 'OTHER', nameEn: 'Odd kind', nameAr: 'نوع غريب' },
-      { kind: 'ADDITION', nameEn: '   ', nameAr: 'اسم' },
-      { kind: 'ADDITION', nameEn: 'L'.repeat(101), nameAr: 'اسم' },
-      { kind: 'ADDITION', nameEn: 'Shown', nameAr: 'ظاهر', isActive: false },
+      { name: 'No kind' },
+      { kind: 'OTHER', name: 'Odd kind' },
+      { kind: 'ADDITION', name: '   ' },
+      { kind: 'ADDITION', name: 'L'.repeat(101) },
+      { kind: 'ADDITION', name: 'Shown', isActive: false },
     ])
       await payroll.post(list).send(body).expect(400);
     const zero = await add({
       kind: 'ADDITION',
-      nameEn: 'Zero default',
-      nameAr: 'صفر',
+      name: 'Zero default',
       defaultAmount: 0,
     });
     expect(zero.defaultAmount).toBe(0);
     const max = await add({
       kind: 'DEDUCTION',
-      nameEn: 'Largest default',
-      nameAr: 'أكبر افتراضي',
+      name: 'Largest default',
       defaultAmount: Number.MAX_SAFE_INTEGER,
     });
     expect(max.defaultAmount).toBe(Number.MAX_SAFE_INTEGER);
@@ -1452,7 +1429,7 @@ describe('pay item types list', () => {
     // Leaving it out of a PATCH keeps it.
     const kept = await payroll
       .patch(list + '/' + zero.id)
-      .send({ nameAr: 'صفر جنيه' })
+      .send({ name: 'صفر جنيه' })
       .expect(200);
     expect(kept.body.data.defaultAmount).toBe(0);
     for (const defaultAmount of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1])
@@ -1463,7 +1440,7 @@ describe('pay item types list', () => {
   });
 
   test('T5 a one-off payroll line refuses a hidden or unknown type and a wrong amount', async () => {
-    const tip = await add({ kind: 'ADDITION', nameEn: 'Tip', nameAr: 'إكرامية' });
+    const tip = await add({ kind: 'ADDITION', name: 'Tip' });
     // No payroll was calculated for this month, so a line that passes every check is a 404.
     const error = async (typeId: string, status: number, amount: unknown = 100) =>
       (
@@ -1489,26 +1466,26 @@ describe('pay item types list', () => {
   });
 
   test('T7 a type is never deleted, and an unknown one is 404', async () => {
-    const type = await add({ kind: 'DEDUCTION', nameEn: 'Damage', nameAr: 'تلفيات' });
+    const type = await add({ kind: 'DEDUCTION', name: 'Damage' });
     await payroll.delete(list + '/' + type.id).expect(404);
     await api.delete(list + '/' + type.id).expect(404);
     expect(await db.payItemType.count({ where: { id: type.id } })).toBe(1);
     await payroll
       .patch(list + '/' + randomUUID())
-      .send({ nameEn: 'Ghost' })
+      .send({ name: 'Ghost' })
       .expect(404);
     await payroll
       .patch(list + '/not-a-uuid')
-      .send({ nameEn: 'Ghost' })
+      .send({ name: 'Ghost' })
       .expect(400);
   });
 
   test('T8 only payroll access manages types; HR-only and anonymous are refused', async () => {
-    const type = await add({ kind: 'ADDITION', nameEn: 'Attendance bonus', nameAr: 'حافز انتظام' });
+    const type = await add({ kind: 'ADDITION', name: 'Attendance bonus' });
     const anon = request(app.getHttpServer());
     for (const res of [
       await anon.get(list).expect(401),
-      await anon.post(list).send({ kind: 'ADDITION', nameEn: 'X', nameAr: 'س' }).expect(401),
+      await anon.post(list).send({ kind: 'ADDITION', name: 'X' }).expect(401),
       await anon
         .patch(list + '/' + type.id)
         .send({ isActive: false })
@@ -1518,10 +1495,7 @@ describe('pay item types list', () => {
     for (const res of [
       await hr.get(list).expect(403),
       await hr.get(list + '?kind=ADDITION&page=1').expect(403),
-      await hr
-        .post(list)
-        .send({ kind: 'ADDITION', nameEn: 'HR type', nameAr: 'نوع الموارد' })
-        .expect(403),
+      await hr.post(list).send({ kind: 'ADDITION', name: 'HR type' }).expect(403),
       await hr
         .patch(list + '/' + type.id)
         .send({ isActive: false })
@@ -1530,7 +1504,7 @@ describe('pay item types list', () => {
       expect(res.body.error).toBe('FORBIDDEN');
       expect(JSON.stringify(res.body)).not.toContain('Attendance bonus');
     }
-    expect(await db.payItemType.count({ where: { nameEn: 'HR type' } })).toBe(0);
+    expect(await db.payItemType.count({ where: { name: 'HR type' } })).toBe(0);
     expect((await db.payItemType.findUnique({ where: { id: type.id } }))?.isActive).toBe(true);
     // Both grants together work, as payroll does. (The shared demo agent signed out in an
     // earlier session test, so sign the demo operator in afresh.)
@@ -1544,17 +1518,17 @@ describe('pay item types list', () => {
 });
 
 describe('departments list: ordering and the migration', () => {
-  test('D8 departments at the same position are ordered by English name', async () => {
+  test('D8 departments at the same position are ordered by name', async () => {
     const tag = randomUUID().slice(0, 6);
     const names = [`Zeta ${tag}`, `Alpha ${tag}`, `Mid ${tag}`];
-    for (const nameEn of names)
+    for (const name of names)
       await hr
         .post(route + '/hr/departments')
-        .send({ nameEn, nameAr: `${nameEn} ع`, sortOrder: 9000 })
+        .send({ name, sortOrder: 9000 })
         .expect(201);
     const whole = (await hr.get(route + '/hr/departments?includeHidden=true').expect(200)).body
-      .data as { nameEn: string; sortOrder: number }[];
-    const mine = whole.filter((d) => d.nameEn.endsWith(tag)).map((d) => d.nameEn);
+      .data as { name: string; sortOrder: number }[];
+    const mine = whole.filter((d) => d.name.endsWith(tag)).map((d) => d.name);
     expect(mine).toEqual([`Alpha ${tag}`, `Mid ${tag}`, `Zeta ${tag}`]);
   });
 

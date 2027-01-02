@@ -13,7 +13,7 @@ import { DatePicker } from '@/shared/date-picker';
 import { Field, FormDialog } from '@/shared/form-dialog';
 import { shortDate } from '@/shared/format';
 import { Icon } from '@/shared/icon';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
 import { Choice } from '@/shared/select';
@@ -44,7 +44,7 @@ export function PayCard({
       t('Level', 'المستوى'),
       level ? (
         <bdi key="l" className="words">
-          {localName(level, ar)}
+          {level.name}
         </bdi>
       ) : (
         <span key="l" className="muted">
@@ -146,7 +146,7 @@ function PayDialog({
   onClose: () => void;
   onSaved: (pay: EmployeePay, level: ListItemRef | null) => void;
 }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   // Shown levels to choose from, and the employee's own even if it was hidden since.
   const levels = useData<EmployeeLevel[]>('hr/levels');
   const choices: ListItemRef[] = [
@@ -224,7 +224,7 @@ function PayDialog({
           onChange={(next) => set({ levelId: next || null })}
           options={[
             ['', t('None — company rules', 'بدون — قواعد الشركة')],
-            ...choices.map((l) => [l.id, localName(l, ar)] as const),
+            ...choices.map((l) => [l.id, l.name] as const),
           ]}
         />
       </Field>

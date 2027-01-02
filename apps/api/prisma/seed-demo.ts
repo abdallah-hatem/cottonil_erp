@@ -120,19 +120,19 @@ const families = [
   'إسماعيل',
 ];
 const titles: Record<string, string[]> = {
-  Sewing: ['Sewing machine operator', 'Overlock operator', 'Line leader'],
-  Cutting: ['Cutter', 'Spreader', 'Cutting supervisor'],
-  Quality: ['Quality inspector', 'Quality controller'],
-  Embroidery: ['Embroidery operator', 'Designer'],
-  Packing: ['Packer', 'Folding operator'],
-  Warehouse: ['Storekeeper', 'Forklift driver', 'Warehouse clerk'],
+  الخياطة: ['Sewing machine operator', 'Overlock operator', 'Line leader'],
+  القص: ['Cutter', 'Spreader', 'Cutting supervisor'],
+  الجودة: ['Quality inspector', 'Quality controller'],
+  التطريز: ['Embroidery operator', 'Designer'],
+  التعبئة: ['Packer', 'Folding operator'],
+  المخزن: ['Storekeeper', 'Forklift driver', 'Warehouse clerk'],
 };
 // Basic salary range (EGP) and share of the employees, by level.
 const levelPay: Record<string, { share: number; lo: number; hi: number }> = {
-  Worker: { share: 0.62, lo: 7000, hi: 10000 },
-  'Skilled worker': { share: 0.25, lo: 9500, hi: 15000 },
-  Supervisor: { share: 0.1, lo: 14000, hi: 22000 },
-  Management: { share: 0.03, lo: 25000, hi: 45000 },
+  عامل: { share: 0.62, lo: 7000, hi: 10000 },
+  'عامل ماهر': { share: 0.25, lo: 9500, hi: 15000 },
+  مشرف: { share: 0.1, lo: 14000, hi: 22000 },
+  الإدارة: { share: 0.03, lo: 25000, hi: 45000 },
 };
 
 /** A well-formed synthetic national ID for a birth date (Cairo, governorate 01). */
@@ -167,7 +167,7 @@ async function seed() {
   const scales = await db.levelPenaltyScale.findMany({ where: { tenantId } });
   const values = await db.levelIncentiveValue.findMany({ where: { tenantId } });
   if (!departments.length || !levels.length) throw Error('Run the base seed first');
-  const levelByName = new Map(levels.map((l) => [l.nameEn, l]));
+  const levelByName = new Map(levels.map((l) => [l.name, l]));
 
   if ((await db.employee.count({ where: { tenantId, fingerprint: MARK } })) >= COUNT) {
     console.log('Demo employees already exist.');
@@ -192,7 +192,7 @@ async function seed() {
     const roll = random();
     let acc = 0;
     const levelName =
-      Object.entries(levelPay).find(([, v]) => (acc += v.share) >= roll)?.[0] ?? 'Worker';
+      Object.entries(levelPay).find(([, v]) => (acc += v.share) >= roll)?.[0] ?? 'عامل';
     const band = levelPay[levelName]!;
     const department = pick(departments);
     const basic = int(band.lo, band.hi) * 100;
@@ -208,7 +208,7 @@ async function seed() {
       nationalId: id,
       birthDate: birth,
       departmentId: department.id,
-      jobTitle: pick(titles[department.nameEn] ?? ['Operator']),
+      jobTitle: pick(titles[department.name] ?? ['Operator']),
       startDate: start,
       createdBy: hr.id,
       requestKey: randomUUID(),

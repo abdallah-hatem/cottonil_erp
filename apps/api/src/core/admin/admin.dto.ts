@@ -36,12 +36,10 @@ export class UsersQuery extends PageQuery {
 }
 
 export class CreateCompanyDto implements CompanyInput {
-  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameEn: string;
-  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameAr: string;
+  @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) name: string;
 }
 export class UpdateCompanyDto implements Partial<CompanyInput> {
-  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameEn?: string;
-  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) nameAr?: string;
+  @present @trim() @IsString() @Matches(/\S/) @MaxLength(listNameMax) name?: string;
 }
 
 export class CreateUserDto implements UserInput {

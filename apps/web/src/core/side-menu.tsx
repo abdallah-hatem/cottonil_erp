@@ -1,64 +1,105 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Dialog } from 'radix-ui';
-import type { Session } from '@cottonil/shared';
+import type { Permission, Session } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
 import { useText } from '@/shared/locale';
-import { Brand } from './display-controls';
+import { Brand, remember } from './display-controls';
 import { areas, locate } from './navigation';
+
+export interface MenuGroups {
+  closed: readonly string[];
+  toggle: (grant: Permission) => void;
+}
+
+/**
+ * Which groups are folded away, remembered in a cookie so the server draws the menu as it was left.
+ * One state for the sidebar and the drawer.
+ */
+export function useMenuGroups(initial: string): MenuGroups {
+  const [closed, setClosed] = useState<readonly string[]>(() => initial.split('.').filter(Boolean));
+  function toggle(grant: Permission) {
+    const next = closed.includes(grant) ? closed.filter((g) => g !== grant) : [...closed, grant];
+    setClosed(next);
+    remember('cottonil_menu', next.join('.'));
+  }
+  return { closed, toggle };
+}
 
 interface MenuProps {
   actor: Session;
+  groups: MenuGroups;
   busy: boolean;
   onSignOut: () => void;
 }
 
 /**
  * The menu: the areas the operator may use, then who they are and sign out. One markup for all
- * three places it shows; the stylesheet ("Shell") turns it into an icon rail on tablets.
+ * three places it shows; the stylesheet ("Shell") turns it into an icon rail on tablets, where the
+ * group headings are gone and every page shows, folded or not.
  */
 export function SideMenu({
   actor,
+  groups,
   busy,
   onSignOut,
   onNavigate,
 }: MenuProps & { onNavigate?: () => void }) {
   const { t, ar } = useText();
   const here = locate(usePathname());
+  const id = useId();
   const lang = ar ? 'ar' : 'en';
   const usable = areas.filter((area) => actor.permissions.includes(area.grant));
   return (
     <>
       {usable.length ? <small className="menuTitle">{t('Workspace', 'مساحة العمل')}</small> : null}
       <nav className="menuNav scrollbar-clean" aria-label={t('Main menu', 'القائمة الرئيسية')}>
-        {usable.map((area) => (
-          <div className="group" key={area.grant}>
-            <div className={'flex groupHead' + (area === here?.area ? ' on' : '')}>
-              <Icon name={area.icon} />
-              <div className="grow">{area.label[lang]}</div>
+        {usable.map((area) => {
+          const open = !groups.closed.includes(area.grant);
+          const pagesId = `${id}-${area.grant}`;
+          return (
+            <div
+              className={'group' + (open ? '' : ' closed')}
+              key={area.grant}
+              role="group"
+              aria-label={area.label[lang]}
+            >
+              <button
+                type="button"
+                className={'groupHead' + (area === here?.area ? ' on' : '')}
+                aria-expanded={open}
+                aria-controls={pagesId}
+                onClick={() => groups.toggle(area.grant)}
+              >
+                <Icon name={area.icon} />
+                <span className="grow">{area.label[lang]}</span>
+                <Icon name="caretDown" className="groupCaret" />
+              </button>
+              <div className="groupPages" id={pagesId}>
+                {area.pages.map((page) => {
+                  const on = page === here?.page;
+                  const label = page.label[lang];
+                  return (
+                    <Link
+                      key={page.path}
+                      className={'navLink sub' + (on ? ' active' : '')}
+                      href={`/${lang}${page.path}`}
+                      title={label}
+                      aria-current={on ? 'page' : undefined}
+                      onClick={onNavigate}
+                    >
+                      <Icon name={page.icon} className="navIcon" />
+                      <span className="navText">{label}</span>
+                      {on && <i className="dot" />}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-            {area.pages.map((page) => {
-              const on = page === here?.page;
-              const label = page.label[lang];
-              return (
-                <Link
-                  key={page.path}
-                  className={'navLink sub' + (on ? ' active' : '')}
-                  href={`/${lang}${page.path}`}
-                  title={label}
-                  aria-current={on ? 'page' : undefined}
-                  onClick={onNavigate}
-                >
-                  <Icon name={page.icon} className="navIcon" />
-                  <span className="navText">{label}</span>
-                  {on && <i className="dot" />}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
+          );
+        })}
       </nav>
       <div className="flex account">
         <div className="avatar" aria-hidden="true">

@@ -6,8 +6,8 @@ import { api, ApiError } from '@/lib/api';
 import { changeAddress, pageFrom, pageValue } from './address';
 import { Icon } from './icon';
 import { LoadFailure } from './load-failure';
-import { localName, useText } from './locale';
-import { NamesDialog, type Names, type NamesDialogFields, type NamesResult } from './names-dialog';
+import { useText } from './locale';
+import { NameDialog, type Named, type NameDialogFields, type NameResult } from './name-dialog';
 import { Pagination, pageSizes, type PageSize } from './pagination';
 import { RowMenu, type RowMenuItem } from './row-menu';
 import { SearchBox } from './search-box';
@@ -32,7 +32,8 @@ export interface ListCopy {
   emptyBody: string;
   /** "Another department already has this name." */
   taken: string;
-  placeholders: { en: string; ar: string };
+  /** A name it could have. */
+  placeholder: string;
   /** "Could not load departments." */
   failed: string;
 }
@@ -47,28 +48,28 @@ export interface ListColumn<T> {
 }
 
 /**
- * What a list's add / edit dialog holds beyond the two names (a pay item type's kind and default
+ * What a list's add / edit dialog holds beyond the name (a pay item type's kind and default
  * amount): the blank value, an item's value, the extra fields, and the body each save sends.
  */
-export interface ListForm<T, V extends Names> {
+export interface ListForm<T, V extends Named> {
   blank: V;
   fromItem: (item: T) => V;
-  fields?: NamesDialogFields<V>;
+  fields?: NameDialogFields<V>;
   /** The request body; by default the whole value. `isNew` is false on edit. */
   body?: (value: V, isNew: boolean) => object;
 }
 
-/** What every list here has: two names, and whether it is shown when the list can hide items. */
+/** What every list here has: a name, and whether it is shown when the list can hide items. */
 export type ListRow = ListItemRef & { isActive?: boolean };
 
 /**
  * One managed list (§4) — departments, pay addition / deduction types: a page of the list in its
- * order (English name, Arabic name, shown or hidden, plus the list's own columns), Add, and per
+ * order (name, shown or hidden, plus the list's own columns), Add, and per
  * row Edit and Hide / Show. Nothing is ever deleted. The API searches and pages the list (`?q=`,
  * `page` and `size` in the address); the browser only shows that page. `path` is the list's API route, `code` its error-code
  * prefix (`DEPARTMENT`).
  */
-export function ListManager<T extends ListRow = ListRow, V extends Names = Names>({
+export function ListManager<T extends ListRow = ListRow, V extends Named = Named>({
   path,
   code,
   copy,
@@ -86,7 +87,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
   copy: ListCopy;
   /** Extra header links (e.g. back to Employees). */
   actions?: ReactNode;
-  /** Columns before the names and after them (before the status). */
+  /** Columns before the name and after it (before the status). */
   columns?: { leading?: ListColumn<T>[]; trailing?: ListColumn<T>[] };
   form?: ListForm<T, V>;
   /** False for a list whose items are never hidden (the companies, §5): no status, no Hide. */
@@ -100,7 +101,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
   /** After an item was added or changed. */
   onSaved?: (item: T) => void;
 }) {
-  const { ar, t } = useText();
+  const { t } = useText();
   const params = useSearchParams();
   const page = pageFrom(params);
   const urlSize = Number(params.get('size'));
@@ -130,8 +131,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
   // The skeleton's cells take the real cells' places (phones lay rows out by these classes).
   const skeletonCells = [
     ...leading.map(() => 'lmExtra'),
-    'lmName lmEn',
-    'lmName lmAr',
+    'lmName',
     ...trailing.map((column) => 'lmExtra' + (column.money ? ' lmMoney' : '')),
     ...(hides ? ['lmStatus'] : []),
     'lmActions',
@@ -153,7 +153,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
     }
   }
 
-  async function save(value: V): Promise<NamesResult> {
+  async function save(value: V): Promise<NameResult> {
     const isNew = editing === 'new';
     const body = form?.body ? form.body(value, isNew) : value;
     try {
@@ -161,7 +161,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
         const { data } = await api<T>(path, body, undefined, { method: 'POST' });
         if (byName) {
           // On one page it is in sight; on more, a search for it shows it.
-          if (q || total === null || total >= size) setText(data.nameEn);
+          if (q || total === null || total >= size) setText(data.name);
           list.reload();
           onSaved?.(data);
           return 'saved';
@@ -181,8 +181,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
       }
       return 'saved';
     } catch (err) {
-      if (err instanceof ApiError && err.code === `${code}_NAME_EN_TAKEN`) return 'takenEn';
-      if (err instanceof ApiError && err.code === `${code}_NAME_AR_TAKEN`) return 'takenAr';
+      if (err instanceof ApiError && err.code === `${code}_NAME_TAKEN`) return 'taken';
       return 'failed';
     }
   }
@@ -225,12 +224,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
           q ? (
             <div className="empty">
               <h3>{copy.noMatch}</h3>
-              <p>
-                {t(
-                  'Try part of the English or the Arabic name.',
-                  'جرّب جزءًا من الاسم بالعربية أو بالإنجليزية.',
-                )}
-              </p>
+              <p>{t('Try part of the name.', 'جرّب جزءًا من الاسم.')}</p>
               <button type="button" onClick={() => clear()}>
                 {t('Clear search', 'مسح البحث')}
               </button>
@@ -253,8 +247,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
                       {column.header}
                     </th>
                   ))}
-                  <th scope="col">{t('English name', 'الاسم بالإنجليزية')}</th>
-                  <th scope="col">{t('Arabic name', 'الاسم بالعربية')}</th>
+                  <th scope="col">{t('Name', 'الاسم')}</th>
                   {trailing.map((column) => (
                     <th
                       key={column.key}
@@ -283,11 +276,8 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
                             {column.cell(item)}
                           </td>
                         ))}
-                        <td className="lmName lmEn" dir="ltr" lang="en">
-                          <bdi className="words">{item.nameEn}</bdi>
-                        </td>
-                        <td className="lmName lmAr" dir="rtl" lang="ar">
-                          <bdi className="words">{item.nameAr}</bdi>
+                        <td className="lmName">
+                          <bdi className="words">{item.name}</bdi>
                         </td>
                         {trailing.map((column) => (
                           <td
@@ -307,10 +297,7 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
                         ) : null}
                         <td className="lmActionsCol lmActions">
                           <RowMenu
-                            label={t(
-                              `Actions for ${localName(item, ar)}`,
-                              `إجراءات ${localName(item, ar)}`,
-                            )}
+                            label={t(`Actions for ${item.name}`, `إجراءات ${item.name}`)}
                             busy={toggling === item.id}
                             disabled={toggling !== null && toggling !== item.id}
                             items={[
@@ -362,19 +349,19 @@ export function ListManager<T extends ListRow = ListRow, V extends Names = Names
         )}
       </section>
       {editing ? (
-        <NamesDialog<V>
+        <NameDialog<V>
           key={editing === 'new' ? 'new' : editing.id}
-          title={editing === 'new' ? copy.add : copy.edit(localName(editing, ar))}
+          title={editing === 'new' ? copy.add : copy.edit(editing.name)}
           blank={form?.blank}
           initial={
             editing === 'new'
               ? undefined
               : form
                 ? form.fromItem(editing)
-                : ({ nameEn: editing.nameEn, nameAr: editing.nameAr } as V)
+                : ({ name: editing.name } as V)
           }
           fields={form?.fields}
-          placeholders={copy.placeholders}
+          placeholder={copy.placeholder}
           submitLabel={editing === 'new' ? t('Add', 'إضافة') : t('Save', 'حفظ')}
           takenText={copy.taken}
           onSubmit={save}

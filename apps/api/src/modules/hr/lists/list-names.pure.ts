@@ -2,22 +2,21 @@ import { HttpException } from '@nestjs/common';
 
 export {
   changes,
-  eitherName,
   listItemRef,
-  nameKeys,
+  nameKey,
+  nameSearch,
   nameTaken,
 } from '../../../common/utils/names.pure';
 
 /**
  * The managed lists' rules that need no database (§4). `code` names the list in error codes:
- * `DEPARTMENT` → `DEPARTMENT_NAME_EN_TAKEN`, `DEPARTMENT_HIDDEN`, `DEPARTMENT_NOT_FOUND`.
+ * `DEPARTMENT` → `DEPARTMENT_NAME_TAKEN`, `DEPARTMENT_HIDDEN`, `DEPARTMENT_NOT_FOUND`.
  */
 
 /** The columns of a list item that reach a response (`ListItem`). */
 export const listItemSelect = {
   id: true,
-  nameEn: true,
-  nameAr: true,
+  name: true,
   sortOrder: true,
   isActive: true,
 } as const;

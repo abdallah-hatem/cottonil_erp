@@ -1,4 +1,4 @@
-import type { Condition, FilterField, StartState } from '@cottonil/shared';
+import type { Condition, FileKind, FilterField, StartState } from '@cottonil/shared';
 import { useText } from '@/shared/locale';
 export function useLabels() {
   const { t, ar } = useText();
@@ -66,4 +66,20 @@ export function useLabels() {
   /** The employee details page. */
   const employeeHref = (id: string) => '/' + (ar ? 'ar' : 'en') + '/hr/employees/' + id;
   return { ar, t, fields, ops, states, date, dateTime, employeeHref };
+}
+
+/** What each paper HR keeps is called. */
+export function useFileLabels() {
+  const { t } = useText();
+  const kinds: Record<FileKind, string> = {
+    idCardFront: t('ID card · front', 'البطاقة · الأمام'),
+    idCardBack: t('ID card · back', 'البطاقة · الخلف'),
+    birthCertificate: t('Birth certificate', 'شهادة الميلاد'),
+    militaryCertificate: t('Military certificate', 'شهادة الخدمة العسكرية'),
+    workPermit: t('Work permit', 'تصريح العمل'),
+    insurancePrint: t('Insurance print', 'برنت التأمينات'),
+    proofOfResidence: t('Proof of residence', 'إثبات محل الإقامة'),
+    healthCertificate: t('Health certificate', 'الشهادة الصحية'),
+  };
+  return { kinds };
 }

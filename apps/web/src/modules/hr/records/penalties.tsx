@@ -18,8 +18,8 @@ import { Field, FormDialog, NumberInput } from '@/shared/form-dialog';
 import { daysText, today } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { ListManager, type ListForm } from '@/shared/list-manager';
-import { localName, useText } from '@/shared/locale';
-import type { NamesFieldProps } from '@/shared/names-dialog';
+import { useText } from '@/shared/locale';
+import type { NameFieldProps } from '@/shared/name-dialog';
 import { Choice } from '@/shared/select';
 import { errorCode, useData } from '@/shared/use-data';
 import { useRecordText } from './labels';
@@ -44,7 +44,7 @@ export function Penalties() {
       columns={[
         {
           header: t('Violation', 'المخالفة'),
-          cell: (row) => <bdi className="words">{localName(row.violation, ar)}</bdi>,
+          cell: (row) => <bdi className="words">{row.violation.name}</bdi>,
         },
         {
           header: t('Penalty', 'الجزاء'),
@@ -123,7 +123,7 @@ function NewPenalty({
     }
   }
 
-  const options = (violations.data ?? []).map((v) => [v.id, localName(v, ar)] as const);
+  const options = (violations.data ?? []).map((v) => [v.id, v.name] as const);
   return (
     <FormDialog
       title={t('Record penalty', 'تسجيل جزاء')}
@@ -195,8 +195,7 @@ function NewPenalty({
 // ── Penalty rules ───────────────────────────────────────────────────────────
 
 interface ViolationValue {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   note: string;
   levels: ViolationLevel[];
 }
@@ -208,14 +207,12 @@ export function Violations() {
   const { ar } = useText();
   const form: ListForm<Violation, ViolationValue> = {
     blank: {
-      nameEn: '',
-      nameAr: '',
+      name: '',
       note: '',
       levels: [{ level: 1, action: 'WARNING', days: null }],
     },
     fromItem: (item) => ({
-      nameEn: item.nameEn,
-      nameAr: item.nameAr,
+      name: item.name,
       note: item.note ?? '',
       levels: item.levels,
     }),
@@ -265,14 +262,14 @@ export function Violations() {
           'أضف أول مخالفة لتتمكن الموارد البشرية من تسجيل الجزاءات.',
         ),
         taken: t('Another violation already has this name.', 'توجد مخالفة أخرى بهذا الاسم.'),
-        placeholders: { en: 'Unexcused absence', ar: 'الغياب بدون إذن' },
+        placeholder: t('Unexcused absence', 'الغياب بدون إذن'),
         failed: t('Could not load the violations.', 'تعذر تحميل المخالفات.'),
       }}
     />
   );
 }
 
-function LevelsField({ value, set, disabled, id }: NamesFieldProps<ViolationValue>) {
+function LevelsField({ value, set, disabled, id }: NameFieldProps<ViolationValue>) {
   const { t } = useText();
   return (
     <>

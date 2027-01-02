@@ -55,7 +55,7 @@ export const areas: readonly Area[] = [
       {
         path: '/hr/levels',
         icon: 'users',
-        label: { en: 'Employee levels', ar: 'مستويات الموظفين' },
+        label: { en: 'Employee levels', ar: 'انواع الموظفين' },
         under: [
           { match: /^\/[^/]+$/, label: { en: 'Level rules', ar: 'قواعد المستوى' }, record: true },
         ],

@@ -2,7 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { searchKey, searchTerms } from '@cottonil/shared';
 
 /**
- * Rules for records named in both languages: a managed list's items (§4) and the companies (§5).
+ * Rules for records with a name: a managed list's items (§4) and the companies (§5).
  * They need no database. `code` names the record in error codes (`DEPARTMENT`, `COMPANY`).
  */
 
@@ -10,24 +10,23 @@ import { searchKey, searchTerms } from '@cottonil/shared';
 export const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 
 /** How another record shows a list item (`ListItemRef`): an employee's department. */
-export const listItemRef = { select: { id: true, nameEn: true, nameAr: true } } as const;
+export const listItemRef = { select: { id: true, name: true } } as const;
 
 /**
- * The fold keys a name is compared by — the JS twin of the generated `fold_en` / `fold_ar` columns.
+ * The fold key a name is compared by — the JS twin of the generated `fold` column.
  * A name that folds to nothing (only marks or zero-width characters) is refused with 400.
  */
-export function nameKeys(names: { nameEn?: string; nameAr?: string }) {
-  const keys = {
-    en: names.nameEn === undefined ? undefined : searchKey(names.nameEn),
-    ar: names.nameAr === undefined ? undefined : searchKey(names.nameAr),
-  };
-  if (keys.en === '' || keys.ar === '') throw new HttpException('INVALID_INPUT', 400);
-  return keys;
+export function nameKey(name: string): string;
+export function nameKey(name: string | undefined): string | undefined;
+export function nameKey(name: string | undefined) {
+  const key = name === undefined ? undefined : searchKey(name);
+  if (key === '') throw new HttpException('INVALID_INPUT', 400);
+  return key;
 }
 
-/** 409 naming the language whose name another item (shown or hidden) already has. */
-export function nameTaken(code: string, language: 'en' | 'ar') {
-  return new HttpException(`${code}_NAME_${language.toUpperCase()}_TAKEN`, 409);
+/** 409 for a name another item (shown or hidden) already has. */
+export function nameTaken(code: string) {
+  return new HttpException(`${code}_NAME_TAKEN`, 409);
 }
 
 /** True when `update` would change something on `item`. A save that changes nothing is not audited. */
@@ -38,17 +37,16 @@ export function changes<T extends object>(item: T, update: Partial<T>): boolean 
 }
 
 /**
- * A list's search (§4), by the §3 rule: every typed word is in one of the two names, in any order,
- * or the text without spaces is in that name without spaces. Undefined when nothing is left to search for.
+ * A list's search (§4), by the §3 rule: every typed word is in the name, in any order, or the text
+ * without spaces is in the name without spaces. Undefined when nothing is left to search for.
  */
-export function eitherName(query: string | undefined): { OR: object[] } | undefined {
+export function nameSearch(query: string | undefined): { OR: object[] } | undefined {
   const terms = searchTerms(query);
   if (!terms) return undefined;
-  const every = (fold: 'foldEn' | 'foldAr') => ({
-    AND: terms.words.map((word) => ({ [fold]: { contains: literal(word) } })),
-  });
-  const compact = { contains: literal(terms.compact) };
   return {
-    OR: [every('foldEn'), { compactEn: compact }, every('foldAr'), { compactAr: compact }],
+    OR: [
+      { AND: terms.words.map((word) => ({ fold: { contains: literal(word) } })) },
+      { compact: { contains: literal(terms.compact) } },
+    ],
   };
 }

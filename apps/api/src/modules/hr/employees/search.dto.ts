@@ -14,11 +14,13 @@ import {
 } from 'class-validator';
 import {
   dayFields,
+  directoryViews,
   employeeFields,
   employeesPageSize,
   maxRules,
   maxValues,
   searchQueryMax,
+  type DirectoryView,
   type EmployeeRule,
   type EmployeeSearch,
   type EmployeeField,
@@ -53,6 +55,7 @@ export class SearchPageDto {
 }
 
 export class SearchDto extends SearchPageDto implements EmployeeSearch {
+  @ValidateIf((_, v) => v !== undefined) @IsIn(directoryViews) view?: DirectoryView;
   @IsArray()
   @ArrayMaxSize(maxRules)
   @IsObject({ each: true })

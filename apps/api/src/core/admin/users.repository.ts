@@ -20,7 +20,7 @@ const select = {
   isSuperAdmin: true,
   isActive: true,
   mustChangePassword: true,
-  tenant: { select: { id: true, nameEn: true, nameAr: true } },
+  tenant: { select: { id: true, name: true } },
 } as const;
 type Row = Prisma.UserGetPayload<{ select: typeof select }>;
 const toAccount = ({ tenant, isSuperAdmin, permissions, ...row }: Row): UserAccount => ({

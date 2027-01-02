@@ -5,6 +5,7 @@ import {
   cleanRule,
   conditions,
   maxRules,
+  startStates,
   typedQuery,
   validRule,
   type Condition,
@@ -12,6 +13,7 @@ import {
   type FilterRule,
   type ListItem,
   type SearchFilters,
+  type StartState,
   isDayFlag,
   isDayMinutes,
 } from '@cottonil/shared';
@@ -130,12 +132,12 @@ function LevelValue({ id, list, onChange }: ValueProps) {
       }
       searchPlaceholder={t('Name, like Supervisor', 'الاسم، مثل مشرف')}
       copy={{
-        failed: t('Could not load the levels.', 'تعذر تحميل المستويات.'),
-        noMatch: t('No levels found', 'لم يتم العثور على مستويات'),
-        emptyTitle: t('No levels yet', 'لا توجد مستويات بعد'),
+        failed: t('Could not load the levels.', 'تعذر تحميل انواع.'),
+        noMatch: t('No levels found', 'لم يتم العثور على انواع'),
+        emptyTitle: t('No levels yet', 'لا توجد انواع بعد'),
         emptyBody: (
           <Link href={'/' + (ar ? 'ar' : 'en') + '/hr/levels'}>
-            {t('Open Employee levels', 'فتح مستويات الموظفين')}
+            {t('Open Employee levels', 'فتح انواع الموظفين')}
           </Link>
         ),
       }}
@@ -150,6 +152,7 @@ function Filter<F extends FilterField>({
   error,
   departments,
   levels,
+  statuses,
   update,
   remove,
 }: {
@@ -160,6 +163,7 @@ function Filter<F extends FilterField>({
   error: string | null;
   departments: readonly ListItem[] | null | undefined;
   levels: readonly ListItem[] | null | undefined;
+  statuses: readonly StartState[];
   update: (r: FilterRule<F>) => void;
   remove: () => void;
 }) {
@@ -277,7 +281,10 @@ function Filter<F extends FilterField>({
             <Choice
               label={title}
               value={values[0]}
-              options={Object.entries(states)}
+              // One chosen on the other tab is still shown.
+              options={startStates
+                .filter((s) => statuses.includes(s) || s === values[0])
+                .map((s) => [s, states[s]] as const)}
               onChange={(s) => update({ ...item, values: [s] })}
             />
           ) : (
@@ -315,6 +322,7 @@ function Filter<F extends FilterField>({
 export function Filters<F extends FilterField>({
   columns,
   first,
+  statuses = startStates,
   applied,
   apply,
 }: {
@@ -322,6 +330,8 @@ export function Filters<F extends FilterField>({
   columns: readonly F[];
   /** The column a new filter starts on. */
   first: F;
+  /** The statuses this list can hold. */
+  statuses?: readonly StartState[];
   applied: SearchFilters<F>;
   apply: (next: SearchFilters<F>) => void;
 }) {
@@ -422,6 +432,7 @@ export function Filters<F extends FilterField>({
           columns={columns}
           departments={departments}
           levels={levels}
+          statuses={statuses}
           update={(r) => edit({ rules: rules.map((old, j) => (i === j ? r : old)) })}
           remove={() => edit({ rules: rules.filter((_, j) => i !== j) })}
         />

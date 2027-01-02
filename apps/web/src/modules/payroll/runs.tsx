@@ -7,7 +7,7 @@ import { Field, FormDialog } from '@/shared/form-dialog';
 import { monthName, shortDate, thisMonth } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
 import { usePayrollWords } from '@/shared/payroll-words';
@@ -367,7 +367,7 @@ export function PayrollRunScreen({ month }: { month: string }) {
                       <span className="grow">
                         <bdi className="words prName">{who?.fullName ?? '—'}</bdi>{' '}
                         <span className="prSub">
-                          {localName(a.type, ar)}
+                          {a.type.name}
                           {a.note ? ` · ${a.note}` : ''}
                         </span>
                       </span>
@@ -430,7 +430,7 @@ export function PayrollRunScreen({ month }: { month: string }) {
 }
 
 function LineRow({ line: l, href }: { line: PayrollLine; href: string }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const words = usePayrollWords();
   const deductions =
     l.beforeStartAmount +
@@ -448,8 +448,8 @@ function LineRow({ line: l, href }: { line: PayrollLine; href: string }) {
         </Link>
         <span className="prSub">
           <bdi dir="ltr">{l.employee.code}</bdi> ·{' '}
-          <bdi className="words">{localName(l.employee.department, ar)}</bdi>
-          {l.employee.level ? ` · ${localName(l.employee.level, ar)}` : ''}
+          <bdi className="words">{l.employee.department.name}</bdi>
+          {l.employee.level ? ` · ${l.employee.level.name}` : ''}
           {l.insuranceStatus === 'INSURED' ? '' : ` · ${t('not insured', 'غير مؤمن')}`}
         </span>
         {l.flags.length ? (
@@ -499,7 +499,7 @@ function AdjustmentDialog({
   onClose: () => void;
   onSaved: (run: PayrollRun) => void;
 }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const types = useData<PayItemType[]>('hr/payroll/item-types');
   const [employeeId, setEmployeeId] = useState('');
   const [typeId, setTypeId] = useState('');
@@ -562,9 +562,7 @@ function AdjustmentDialog({
           }}
           options={[
             ['', t('Choose a type', 'اختر نوعًا')],
-            ...(types.data ?? []).map(
-              (x) => [x.id, `${kindWord(x.kind)} · ${localName(x, ar)}`] as const,
-            ),
+            ...(types.data ?? []).map((x) => [x.id, `${kindWord(x.kind)} · ${x.name}`] as const),
           ]}
         />
       </Field>

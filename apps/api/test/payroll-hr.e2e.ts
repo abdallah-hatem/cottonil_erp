@@ -104,7 +104,7 @@ beforeAll(async () => {
   db = app.get(DatabaseService);
   company = (
     await db.tenant.create({
-      data: { nameEn: `Payroll ${tag}`, nameAr: `رواتب ${tag}` },
+      data: { name: `Payroll ${tag}` },
       select: { id: true },
     })
   ).id;
@@ -113,7 +113,7 @@ beforeAll(async () => {
   accounting = await signIn(['accounting']);
   departmentId = (
     await db.department.create({
-      data: { tenantId: company, nameEn: `Sewing ${tag}`, nameAr: `الخياطة ${tag}`, sortOrder: 1 },
+      data: { tenantId: company, name: `Sewing ${tag}`, sortOrder: 1 },
       select: { id: true },
     })
   ).id;
@@ -121,8 +121,7 @@ beforeAll(async () => {
     await hr
       .post(route + '/hr/violations')
       .send({
-        nameEn: `Absence ${tag}`,
-        nameAr: `غياب ${tag}`,
+        name: `Absence ${tag}`,
         levels: [
           { level: 1, action: 'DEDUCT_DAYS', days: 1 },
           { level: 2, action: 'DEDUCT_DAYS', days: 2 },
@@ -133,15 +132,14 @@ beforeAll(async () => {
   incentiveTypeId = (
     await hr
       .post(route + '/hr/incentive-types')
-      .send({ nameEn: `Quality ${tag}`, nameAr: `جودة ${tag}`, basis: 'FIXED', value: 50000 })
+      .send({ name: `Quality ${tag}`, basis: 'FIXED', value: 50000 })
       .expect(201)
   ).body.data.id;
   perfectTypeId = (
     await hr
       .post(route + '/hr/incentive-types')
       .send({
-        nameEn: `Perfect ${tag}`,
-        nameAr: `انتظام ${tag}`,
+        name: `Perfect ${tag}`,
         basis: 'DAYS',
         value: 1,
         trigger: 'PERFECT_ATTENDANCE',
@@ -153,8 +151,7 @@ beforeAll(async () => {
       data: {
         tenantId: company,
         kind: 'DEDUCTION',
-        nameEn: `Advance ${tag}`,
-        nameAr: `سلفة ${tag}`,
+        name: `Advance ${tag}`,
         sortOrder: 1,
       },
       select: { id: true },
@@ -375,7 +372,7 @@ test('approval locks the month; accounting returns it or marks it paid', async (
 test('an employee’s level brings its own attendance rules, penalty scale and incentive value', async () => {
   const level = await hr
     .post(route + '/hr/levels')
-    .send({ nameEn: `Worker ${tag}`, nameAr: `عامل ${tag}` })
+    .send({ name: `Worker ${tag}` })
     .expect(201);
   levelId = level.body.data.id;
   const defaults = (await hr.get(route + '/hr/pay-rules').expect(200)).body.data;
@@ -933,7 +930,7 @@ test('someone who left is paid to the last working day, then is off attendance a
 test('another company sees none of it, and its own month stays open', async () => {
   otherCompany = (
     await db.tenant.create({
-      data: { nameEn: `Other ${tag}`, nameAr: `أخرى ${tag}` },
+      data: { name: `Other ${tag}` },
       select: { id: true },
     })
   ).id;
@@ -967,7 +964,7 @@ test('another company sees none of it, and its own month stays open', async () =
   // The lock is this company's: the other company records the same month.
   const department = (
     await db.department.create({
-      data: { tenantId: otherCompany, nameEn: `Other ${tag}`, nameAr: `أخرى ${tag}`, sortOrder: 1 },
+      data: { tenantId: otherCompany, name: `Other ${tag}`, sortOrder: 1 },
       select: { id: true },
     })
   ).id;

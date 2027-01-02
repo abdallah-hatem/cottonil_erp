@@ -1,5 +1,5 @@
 'use client';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import {
   documentKinds,
   fieldsRead,
@@ -37,6 +37,8 @@ interface DocumentPaneProps {
   onRetry: (kind: DocumentKind) => void;
   onRemove: (kind: DocumentKind) => void;
   hiddenMobile: boolean;
+  /** Below the scanned documents. */
+  children?: ReactNode;
 }
 
 export function DocumentPane({
@@ -48,6 +50,7 @@ export function DocumentPane({
   onRetry,
   onRemove,
   hiddenMobile,
+  children,
 }: DocumentPaneProps) {
   const { t, docs, docHints, scanError } = useNewHireLabels();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +102,7 @@ export function DocumentPane({
 
       <input
         ref={inputRef}
+        id="nh-scan"
         type="file"
         accept="image/jpeg,image/png,application/pdf,.pdf"
         className="srOnly"
@@ -191,6 +195,7 @@ export function DocumentPane({
           </button>
         </div>
       )}
+      {children}
     </section>
   );
 }

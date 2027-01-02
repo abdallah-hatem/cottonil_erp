@@ -58,9 +58,8 @@ const me = async (agent: Agent) =>
 const enter = (agent: Agent, companyId: string) =>
   agent.post(route + '/auth/company').send({ companyId });
 const department = async (agent: Agent) => {
-  const nameEn = `Dept ${tag} ${randomUUID().slice(0, 6)}`;
-  return (await agent.post(departments).send({ nameEn, nameAr: nameEn }).expect(201)).body.data
-    .id as string;
+  const name = `Dept ${tag} ${randomUUID().slice(0, 6)}`;
+  return (await agent.post(departments).send({ name }).expect(201)).body.data.id as string;
 };
 const hire = (agent: Agent, departmentId: string, extra: object = {}, key = randomUUID()) =>
   agent
@@ -79,11 +78,10 @@ const hire = (agent: Agent, departmentId: string, extra: object = {}, key = rand
     });
 const company = async (agent: Agent) => {
   const name = randomUUID().slice(0, 8);
-  const body = { nameEn: `Company ${name}`, nameAr: `شركة ${name}` };
+  const body = { name: `شركة Company ${name}` };
   return (await agent.post(companies).send(body).expect(201)).body.data as {
     id: string;
-    nameEn: string;
-    nameAr: string;
+    name: string;
     users: number;
   };
 };
@@ -100,7 +98,7 @@ const errorOf = async (sent: request.Test, status: number) =>
   (await sent.expect(status)).body.error as string;
 
 let admin: Person;
-let other: { id: string; nameEn: string; nameAr: string };
+let other: { id: string; name: string };
 
 beforeAll(async () => {
   if (
@@ -130,7 +128,7 @@ describe('working in another company', () => {
     const home = (await hire(agent, homeDepartment).expect(201)).body.data.id as string;
 
     const moved = (await enter(agent, other.id).expect(200)).body.data as Session;
-    expect(moved.company).toEqual({ id: other.id, nameEn: other.nameEn, nameAr: other.nameAr });
+    expect(moved.company).toEqual({ id: other.id, name: other.name });
     expect(await me(agent)).toEqual(moved);
     expect(await errorOf(agent.get(`${people}/${home}`), 404)).toBe('NOT_FOUND');
     expect(await errorOf(hire(agent, homeDepartment), 400)).toBe('DEPARTMENT_NOT_FOUND');
@@ -193,16 +191,16 @@ describe('working in another company', () => {
   test('a page still showing the old company is refused and writes nothing', async () => {
     const { agent } = await person({ isSuperAdmin: true });
     await enter(agent, other.id).expect(200);
-    const nameEn = `Stale ${randomUUID()}`;
+    const name = `Stale ${randomUUID()}`;
     const save = (shown?: string) => {
       const sent = agent.post(departments);
       if (shown !== undefined) sent.set('X-Company', shown);
-      return sent.send({ nameEn, nameAr: nameEn });
+      return sent.send({ name });
     };
     expect(await errorOf(save(TENANT), 409)).toBe('COMPANY_CHANGED');
-    expect(await db.department.count({ where: { nameEn } })).toBe(0);
+    expect(await db.department.count({ where: { name } })).toBe(0);
     await save(other.id).expect(201);
-    const [saved] = await db.department.findMany({ where: { nameEn } });
+    const [saved] = await db.department.findMany({ where: { name } });
     expect(saved.tenantId).toBe(other.id);
     // Choosing a company works from any page, or a tab left behind could never catch up.
     await enter(agent, TENANT).set('X-Company', TENANT).expect(200);
@@ -294,8 +292,8 @@ test('nobody but a super admin reaches companies or users, whatever their stored
     const refused = [
       enter(agent, other.id),
       agent.get(companies),
-      agent.post(companies).send({ nameEn: 'x' + tag, nameAr: 'x' + tag }),
-      agent.patch(`${companies}/${other.id}`).send({ nameEn: 'x' + tag }),
+      agent.post(companies).send({ name: 'x' + tag }),
+      agent.patch(`${companies}/${other.id}`).send({ name: 'x' + tag }),
       agent.get(accounts),
       agent.post(accounts).send(newUser(TENANT, { superAdmin: true })),
       agent.patch(`${accounts}/${id}`).send({ superAdmin: true }),
@@ -307,34 +305,34 @@ test('nobody but a super admin reaches companies or users, whatever their stored
 });
 
 describe('companies', () => {
-  test('are listed by page, searched in both languages, and count their active users', async () => {
+  test('are listed by page, searched by folded name, and count their active users', async () => {
     const made = await company(admin.agent);
     expect(made.users).toBe(0);
     const { id } = await person({ tenantId: made.id });
     const find = async (q: string) =>
       (await admin.agent.get(`${companies}?q=${encodeURIComponent(q)}`).expect(200)).body;
-    expect((await find(made.nameEn.toUpperCase())).data).toEqual([{ ...made, users: 1 }]);
-    expect((await find(made.nameAr.replace('ة', 'ه'))).meta.total).toBe(1);
+    expect((await find(made.name.toUpperCase())).data).toEqual([{ ...made, users: 1 }]);
+    expect((await find(made.name.replace('ة', 'ه'))).meta.total).toBe(1);
     await admin.agent.patch(`${accounts}/${id}`).send({ isActive: false }).expect(200);
-    expect((await find(made.nameEn)).data[0].users).toBe(0);
+    expect((await find(made.name)).data[0].users).toBe(0);
     const page = (await admin.agent.get(companies + '?limit=1').expect(200)).body;
     expect(page.data).toHaveLength(1);
     expect(page.meta).toMatchObject({ page: 1, limit: 1, hasNextPage: true });
   });
 
-  test('a name another company has, folded, is refused in either language; its own is fine', async () => {
+  test('a name another company has, folded, is refused; its own is fine', async () => {
     const a = await company(admin.agent);
     const b = await company(admin.agent);
     const rename = (body: object) => admin.agent.patch(`${companies}/${b.id}`).send(body);
-    expect(await errorOf(rename({ nameEn: ` ${a.nameEn.toUpperCase()} ` }), 409)).toBe(
-      'COMPANY_NAME_EN_TAKEN',
+    expect(await errorOf(rename({ name: ` ${a.name.toUpperCase()} ` }), 409)).toBe(
+      'COMPANY_NAME_TAKEN',
     );
-    expect(await errorOf(rename({ nameAr: a.nameAr.replace('ة', 'ه') }), 409)).toBe(
-      'COMPANY_NAME_AR_TAKEN',
+    expect(await errorOf(rename({ name: a.name.replace('ة', 'ه') }), 409)).toBe(
+      'COMPANY_NAME_TAKEN',
     );
-    await rename({ nameEn: b.nameEn.toUpperCase() }).expect(200);
+    await rename({ name: b.name.toUpperCase() }).expect(200);
     // Saving it again changes nothing, so the history has one entry.
-    await rename({ nameEn: b.nameEn.toUpperCase() }).expect(200);
+    await rename({ name: b.name.toUpperCase() }).expect(200);
     const changes = await db.audit.findMany({
       where: { recordId: b.id, action: 'admin.company.updated' },
       select: { tenantId: true, userId: true, changes: true },
@@ -343,12 +341,12 @@ describe('companies', () => {
       {
         tenantId: b.id,
         userId: admin.id,
-        changes: [{ field: 'nameEn', before: b.nameEn, after: b.nameEn.toUpperCase() }],
+        changes: [{ field: 'name', before: b.name, after: b.name.toUpperCase() }],
       },
     ]);
-    await rename({ nameEn: ' ' }).expect(400);
-    await rename({ nameEn: null }).expect(400);
-    await admin.agent.patch(`${companies}/${randomUUID()}`).send({ nameEn: 'x' }).expect(404);
+    await rename({ name: ' ' }).expect(400);
+    await rename({ name: null }).expect(400);
+    await admin.agent.patch(`${companies}/${randomUUID()}`).send({ name: 'x' }).expect(404);
     await admin.agent.delete(`${companies}/${b.id}`).expect(404);
   });
 });
@@ -365,7 +363,7 @@ describe('users', () => {
       id: expect.any(String),
       email: body.email,
       displayName: body.displayName,
-      company: { id: made.id, nameEn: made.nameEn, nameAr: made.nameAr },
+      company: { id: made.id, name: made.name },
       permissions: ['hr', 'payroll'],
       superAdmin: false,
       isActive: true,
