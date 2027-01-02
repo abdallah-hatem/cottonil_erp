@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v graphify >/dev/null 2>&1 || echo 'graphify is not installed, so this project has no code graph. Tell the user they can install it with: uv tool install \"graphifyy[sql]==0.9.45\"'"
+          },
+          {
+            "type": "command",
+            "command": "if command -v graphify >/dev/null 2>&1; then cd \"$CLAUDE_PROJECT_DIR\" && graphify update . >/dev/null 2>&1; fi",
+            "async": true,
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v graphify >/dev/null 2>&1; then graphify hook-guard search; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v graphify >/dev/null 2>&1; then graphify hook-guard read; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

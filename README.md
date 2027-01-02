@@ -88,6 +88,18 @@ Run `pnpm ci:local` for type checking, ESLint, dependency-cruiser and formatting
 
 To reserve tests for GitHub Actions across all clones and worktrees on one machine, create `~/.config/cottonil-erp/ci-only`. For a single clone, set `git config --local ci.skipUnitTests true`. Either setting blocks both suites before Jest loads or the integration runner accesses the database. These settings stay local.
 
+## Code graph for Claude Code
+
+The repository shares a [graphify](https://github.com/Graphify-Labs/graphify) setup, so Claude Code can query a map of the code instead of searching file by file. Install the command once per machine (needs [uv](https://docs.astral.sh/uv/)):
+
+```sh
+uv tool install "graphifyy[sql]==0.9.45"
+```
+
+The skill, instructions and hooks in `.claude/` arrive with `git pull`. The graph is built on each machine in `graphify-out/`, which is not committed. It refreshes in the background when a Claude Code session starts; run `graphify update .` to refresh it at any other time, for example after a pull. Without the command, the hooks do nothing and Claude suggests installing it.
+
+To upgrade for everyone, install the new version, run `graphify install --project`, then `git restore .claude/settings.json .claude/CLAUDE.md` (the installer writes paths from your own machine). Change the version here and in `.claude/settings.json`, and commit.
+
 ## Tenants
 
 The app is multi-tenant: a tenant is a company of the group. Every table has a `tenantId` pointing at `Tenant`. Existing data and the seed belong to the default tenant Cottonil (id `00000000-0000-4000-8000-000000000001`). A user belongs to one tenant, and emails stay unique across tenants, so signing in finds the tenant. National IDs, insurance numbers, fingerprint IDs and list names (levels, violations and incentive rules included) are unique within a tenant. Composite foreign keys stop a row from pointing at another tenant's department, employee, level, rule or payroll run. Each company has its own pay rules, tax rules, payroll runs and month locks. A ZK machine's serial number is unique across tenants: the machine names itself by it alone, and its punches belong to the company that registered it. Employee codes come from one shared sequence and stay globally unique.
