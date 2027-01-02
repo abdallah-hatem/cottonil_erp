@@ -1030,7 +1030,7 @@ export function monthlyIncomeTax(taxableMonthly: Piastres, rules: TaxRules): Pia
 
 /** One level's overrides; anything missing follows the company default. */
 export interface LevelBook {
-  ref: { id: string; nameEn: string; nameAr: string };
+  ref: { id: string; name: string };
   /** Its own attendance rules, or null for the company default. */
   pay: PayRules | null;
   /** Violation id → its own penalty scale. */

@@ -18,7 +18,7 @@ import { daysText } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { ListManager } from '@/shared/list-manager';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
 import { NotFound } from '@/shared/not-found';
@@ -53,24 +53,24 @@ export function Levels() {
         ],
       }}
       copy={{
-        title: t('Employee levels', 'مستويات الموظفين'),
+        title: t('Employee levels', 'انواع الموظفين'),
         description: t(
           'Each employee is set to a level, and each level can have its own attendance rules, penalty for each violation and value for each incentive. Anything a level leaves unset follows the company rules.',
           'يُحدد لكل موظف مستوى، ويمكن أن يكون لكل مستوى قواعد حضور خاصة وجزاء خاص لكل مخالفة وقيمة خاصة لكل حافز. ما لا يحدده المستوى يتبع قواعد الشركة.',
         ),
         add: t('Add level', 'إضافة مستوى'),
         edit: (name) => t(`Edit ${name}`, `تعديل ${name}`),
-        search: t('Search levels', 'البحث في المستويات'),
+        search: t('Search levels', 'البحث في الانواع'),
         searchPlaceholder: t('Name, like Supervisor', 'الاسم، مثل مشرف'),
-        noMatch: t('No matching levels', 'لا توجد مستويات مطابقة'),
-        emptyTitle: t('No levels yet', 'لا توجد مستويات بعد'),
+        noMatch: t('No matching levels', 'لا توجد انواع مطابقة'),
+        emptyTitle: t('No levels yet', 'لا توجد انواع بعد'),
         emptyBody: t(
           'Add the first level, then give it its own rules.',
           'أضف أول مستوى ثم حدد قواعده الخاصة.',
         ),
         taken: t('Another level already has this name.', 'يوجد مستوى آخر بهذا الاسم.'),
-        placeholders: { en: 'Skilled worker', ar: 'عامل ماهر' },
-        failed: t('Could not load the levels.', 'تعذر تحميل المستويات.'),
+        placeholder: t('Skilled worker', 'عامل ماهر'),
+        failed: t('Could not load the levels.', 'تعذر تحميل اانواع.'),
       }}
     />
   );
@@ -113,7 +113,7 @@ export function LevelRulesScreen({ id }: { id: string }) {
   const [scaleFor, setScaleFor] = useState<Violation | null>(null);
   const [valueFor, setValueFor] = useState<IncentiveType | null>(null);
   const rules = data.data;
-  usePageTitle(rules ? localName(rules.level, ar) : undefined);
+  usePageTitle(rules ? rules.level.name : undefined);
 
   if (data.status === 404) return <NotFound />;
   if (data.failed)
@@ -168,10 +168,10 @@ export function LevelRulesScreen({ id }: { id: string }) {
         <div className="grow">
           <Link className="prBack" href={`${lang}/hr/levels`}>
             <Icon name={ar ? 'caretRight' : 'caretLeft'} />
-            {t('Employee levels', 'مستويات الموظفين')}
+            {t('Employee levels', 'انوا الموظفين')}
           </Link>
           <h1>
-            <bdi className="words">{localName(rules.level, ar)}</bdi>
+            <bdi className="words">{rules.level.name}</bdi>
           </h1>
           <p>
             {t(
@@ -269,7 +269,7 @@ export function LevelRulesScreen({ id }: { id: string }) {
                   return (
                     <tr key={v.id}>
                       <td>
-                        <bdi className="words prName">{localName(v, ar)}</bdi>
+                        <bdi className="words prName">{v.name}</bdi>
                       </td>
                       <td>
                         <ScaleSummary levels={v.levels} />
@@ -335,7 +335,7 @@ export function LevelRulesScreen({ id }: { id: string }) {
                   return (
                     <tr key={type.id}>
                       <td>
-                        <bdi className="words prName">{localName(type, ar)}</bdi>
+                        <bdi className="words prName">{type.name}</bdi>
                       </td>
                       <td>
                         <Worth basis={type.basis} value={type.value} />
@@ -375,8 +375,8 @@ export function LevelRulesScreen({ id }: { id: string }) {
       {scaleFor ? (
         <ScaleDialog
           title={t(
-            `${localName(scaleFor, false)} at ${localName(rules.level, false)}`,
-            `${localName(scaleFor, true)} في مستوى ${localName(rules.level, true)}`,
+            `${scaleFor.name} at ${rules.level.name}`,
+            `${scaleFor.name} في مستوى ${rules.level.name}`,
           )}
           initial={scales.get(scaleFor.id) ?? scaleFor.levels}
           onClose={() => setScaleFor(null)}
@@ -388,7 +388,7 @@ export function LevelRulesScreen({ id }: { id: string }) {
       {valueFor ? (
         <ValueDialog
           type={valueFor}
-          level={localName(rules.level, ar)}
+          level={rules.level.name}
           initial={values.get(valueFor.id) ?? valueFor.value}
           onClose={() => setValueFor(null)}
           onSave={async (value) => {
@@ -457,10 +457,7 @@ function ValueDialog({
   const [busy, setBusy] = useState(false);
   return (
     <FormDialog
-      title={t(
-        `${localName(type, false)} at ${level}`,
-        `${localName(type, true)} في مستوى ${level}`,
-      )}
+      title={t(`${type.name} at ${level}`, `${type.name} في مستوى ${level}`)}
       onClose={onClose}
       onSubmit={async () => {
         setBusy(true);

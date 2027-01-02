@@ -20,15 +20,27 @@ The API listens at http://127.0.0.1:4201/api/v1. Sign in through POST /auth/logi
 
 Run `pnpm --filter web start --hostname 127.0.0.1` in a second terminal after setup. Open http://127.0.0.1:3000/en/hr/employees or /ar/hr/employees. Use the demo account described above. The web server forwards /api/v1 to the API. For an alternate API location, set API_ORIGIN before building the web app. APP_ORIGIN must match the browser origin exactly.
 
-The seed creates the operator only. Register a synthetic employee through the API below to populate a fresh directory. The server assigns a stable EMP- code. Start status and age use the calendar date in Cairo. The directory uses POST /hr/employees/search with the EmployeeSearch contract from @cottonil/shared. Add up to 12 filters, combine with all or any, and press Search. Use commas for up to 50 choices. Date and age ranges include both endpoints. Clear all followed by Search returns all records. Only HR can search or open the full profile via GET /hr/employees/:id.
+The seed creates the operator only. Register a synthetic employee through the API below to populate a fresh directory. The server assigns a stable EMP- code. Start status and age use the calendar date in Cairo. The directory uses POST /hr/employees/search with the EmployeeSearch contract from @cottonil/shared. Add up to 12 filters, combine with all or any, and press Search. Use commas for up to 50 choices. Date and age ranges include both endpoints. Clear all followed by Search returns all records of the open tab. Recording a last working day moves an employee from Current to Archived at once, even for a day still to come; clearing it moves them back. The search's optional `view` picks a tab (`current`, `missingDocs`, `expiringDocs`, `archived`); without it, everyone is searched. Only HR can search or open the full profile via GET /hr/employees/:id.
 
 The local wordmark comes from [Cottonil’s official store](https://www.cottonilonline.com/). No remote image request is needed at sign-in.
+
+## Names
+
+Departments, levels, violations, incentives, addition and deduction types and companies have one `name`, in whatever language it was typed; the Arabic and the English screens both show it. A name another item has is refused with 409 `<LIST>_NAME_TAKEN`. Migration `202701020002_one_name` keeps the Arabic name of what was there and removes the English one.
+
+## Employee documents
+
+HR keeps each employee's papers with their record: ID card front and back, birth certificate, military certificate (men only, by the 13th digit of the national ID), work permit and insurance print. Proof of residence and the health certificate are optional. None of them ever blocks a hire. New hire keeps the files chosen there once the record is saved; **Files** on a directory card and **Documents** on the record preview, download, add and replace them. Files are JPEG, PNG or PDF up to 8 MiB and are stored in the database (`EmployeeFile`), so its backups hold them and grow with them. A replaced file stays as an earlier version.
+
+**Missing docs** lists the current employees without one of the needed papers. **Expiring soon** lists those whose ID card or military certificate has expired or will within the number of days HR sets on that tab, one number per company; until it is set, only what has expired.
+
+API, all behind HR's permission: GET and POST `/hr/employees/:id/documents` (multipart `kind` and `file`), GET `/hr/employees/:id/documents/:fileId` for the file, PUT `/hr/employees/:id/documents/expiry`, GET and PUT `/hr/document-settings`.
 
 ## Walkthrough
 
 1. POST /hr/scans once per synthetic document. Send multipart image and kind (nationalId or birthCertificate). Use a PNG or JPEG up to 8 MiB with clear, separate lines for name, national ID and date of birth. Use `National ID` or `الرقم القومي` on a card. Certificates need an explicit child label such as `Child ID` or `الرقم القومي للمولود`. Conflicting candidates leave the number blank for manual review. See the [sample generator in the tests](apps/api/src/modules/hr/scans/ocr.spec.ts). English and Arabic language data is installed with the project. No OCR service or system Tesseract installation is needed.
-2. Inspect the suggestions, reconcile discrepancies manually and confirm the employee. A scan reference belongs to its creator and lasts 15 minutes. The server keeps no image or OCR transcript. DELETE /hr/scans/:scanId cancels an unused scan. Two images can run concurrently per API process. Retry SCAN_BUSY when a slot opens. OCR startup and recognition share a 30-second deadline.
-3. POST /hr/employees with a new UUID v4 Idempotency-Key header. Reuse that key and payload on retries. The confirmed record persists and the scan references are consumed. GET /hr/employees lists summaries.
+2. Inspect the suggestions, reconcile discrepancies manually and confirm the employee. A scan reference belongs to its creator and lasts 15 minutes. Scanning keeps no image or OCR transcript; the files are kept only with the saved record (Employee documents). DELETE /hr/scans/:scanId cancels an unused scan. Two images can run concurrently per API process. Retry SCAN_BUSY when a slot opens. OCR startup and recognition share a 30-second deadline.
+3. POST /hr/employees with a new UUID v4 Idempotency-Key header. Reuse that key and payload on retries. The confirmed record persists and the scan references are consumed. A national ID already in the company is refused with 409 DUPLICATE_ID, or DUPLICATE_ID_ARCHIVED when its holder is archived: clear the last working day on their record to bring them back. GET /hr/employees lists summaries.
 4. Sign out via POST /auth/logout. It clears both cookies, supports expired access with a valid refresh cookie and is safe to repeat.
 
 Extraction is tuned to labeled synthetic input. Accuracy on real card layouts, photographs and unfamiliar templates has not been established.

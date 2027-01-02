@@ -77,11 +77,19 @@ export interface FilterRule<F extends FilterField = FilterField> {
   values: string[];
 }
 export type EmployeeRule = FilterRule<EmployeeField>;
+/**
+ * The directory's tabs: the current employees, those of them with papers missing or expiring, and the
+ * archived, who have a last working day recorded.
+ */
+export const directoryViews = ['current', 'missingDocs', 'expiringDocs', 'archived'] as const;
+export type DirectoryView = (typeof directoryViews)[number];
 export interface EmployeeSearch {
   /** Name or code, matched as the payroll lookup does (§3); an employee must match the rules too. */
   q?: string;
   match: 'all' | 'any';
   rules: EmployeeRule[];
+  /** One tab of the directory; left out, everyone. */
+  view?: DirectoryView;
   page: number;
   limit: number;
 }

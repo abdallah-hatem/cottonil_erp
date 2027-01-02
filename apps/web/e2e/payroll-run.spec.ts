@@ -133,7 +133,7 @@ test('A month is calculated, approved, returned by accounting, approved again an
   await page.getByRole('button', { name: 'Add line' }).click();
   const line = page.getByRole('dialog', { name: 'One-off line' });
   await choose(page, 'Employee', `${mona.fullName} · ${mona.code}`);
-  await choose(page, 'Type', 'Deduction · Advance repayment');
+  await choose(page, 'Type', 'Deduction · سداد سلفة');
   await line.getByLabel('Amount').fill('500');
   await line.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(line).toBeHidden();
@@ -162,7 +162,7 @@ test('A month is calculated, approved, returned by accounting, approved again an
     ['Absence · 1 day', 'EGP 300.00'],
     ['Social insurance (employee share)', 'EGP 858.00'],
     ['Martyrs’ fund', 'EGP 4.25'],
-    ['Advance repayment', 'EGP 500.00'],
+    ['سداد سلفة', 'EGP 500.00'],
     ['Total deductions', 'EGP 1,662.25'],
   ] as const)
     await expect(slipRow(page, label)).toContainText(amount);

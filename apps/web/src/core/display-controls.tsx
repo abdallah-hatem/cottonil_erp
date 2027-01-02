@@ -21,7 +21,8 @@ export function Brand() {
   );
 }
 
-function remember(cookie: string, value: string) {
+/** Keeps a display choice for a year, where the server reads it for the first paint. */
+export function remember(cookie: string, value: string) {
   document.cookie = `${cookie}=${value}; path=/; max-age=31536000; samesite=lax`;
 }
 

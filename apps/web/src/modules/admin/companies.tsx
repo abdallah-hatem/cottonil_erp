@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import type { Company } from '@cottonil/shared';
 import { useSignedIn } from '@/core/session-context';
 import { ListManager } from '@/shared/list-manager';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { useTab } from '@/shared/tab-store';
 import { COMPANY_FILTER } from './company-picker';
 
@@ -25,7 +25,7 @@ export function Companies() {
       byName
       notice={
         <p role="status" className={saved ? 'adDone' : 'srOnly'}>
-          {saved ? t(`Saved ${localName(saved, ar)}.`, `تم حفظ ${localName(saved, ar)}.`) : null}
+          {saved ? t(`Saved ${saved.name}.`, `تم حفظ ${saved.name}.`) : null}
         </p>
       }
       columns={{
@@ -52,8 +52,7 @@ export function Companies() {
           onSelect: () => {
             tab.write(COMPANY_FILTER, {
               id: company.id,
-              nameEn: company.nameEn,
-              nameAr: company.nameAr,
+              name: company.name,
             });
             router.push(`/${lang}/admin/users?company=${company.id}`);
           },
@@ -87,7 +86,7 @@ export function Companies() {
         emptyTitle: t('No companies yet', 'لا توجد شركات بعد'),
         emptyBody: t('Add the first company.', 'أضف أول شركة.'),
         taken: t('Another company already has this name.', 'توجد شركة أخرى بهذا الاسم.'),
-        placeholders: { en: 'Cottonil', ar: 'قطونيل' },
+        placeholder: t('Cottonil', 'قطونيل'),
         failed: t('Could not load companies.', 'تعذر تحميل الشركات.'),
       }}
     />

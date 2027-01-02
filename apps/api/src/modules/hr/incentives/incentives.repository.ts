@@ -18,7 +18,7 @@ import { INCENTIVE_TYPE } from './incentive-types.repository';
 const select = {
   id: true,
   employee: { select: { id: true, code: true, fullName: true } },
-  type: { select: { id: true, nameEn: true, nameAr: true } },
+  type: { select: { id: true, name: true } },
   date: true,
   status: true,
   basis: true,

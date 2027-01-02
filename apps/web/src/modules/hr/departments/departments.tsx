@@ -34,7 +34,7 @@ export function Departments() {
           'أضف أول قسم ليمكن تعيين الموظفين الجدد به.',
         ),
         taken: t('Another department already has this name.', 'يوجد قسم آخر بهذا الاسم.'),
-        placeholders: { en: t('Sewing', 'Sewing'), ar: t('الخياطة', 'الخياطة') },
+        placeholder: t('Sewing', 'الخياطة'),
         failed: t('Could not load departments.', 'تعذر تحميل الأقسام.'),
       }}
     />

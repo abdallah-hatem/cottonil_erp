@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import type { PayItemType } from '@cottonil/shared';
 
-/** Error-code prefix of the pay item types list: `PAY_ITEM_TYPE_NAME_EN_TAKEN`, `…_HIDDEN`. */
+/** Error-code prefix of the pay item types list: `PAY_ITEM_TYPE_NAME_TAKEN`, `…_HIDDEN`. */
 export const PAY_ITEM_TYPE = 'PAY_ITEM_TYPE';
 
 /** A row as Prisma reads it: the default amount is a BigInt (piastres up to 2^53 − 1). */

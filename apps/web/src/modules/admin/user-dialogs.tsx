@@ -13,7 +13,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { Checkbox } from '@/shared/checkbox';
 import { FormDialog } from '@/shared/form-dialog';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { passwordProblem, passwordProblemText } from '@/shared/password-rules';
 import { CompanyPicker } from './company-picker';
 
@@ -186,7 +186,7 @@ export function UserDialog({
   onSaved,
   onClose,
 }: Saved & { user?: UserAccount; company: CompanyRef | null; own: boolean }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const id = useId();
   const { saving, wrong, setWrong, send, dialog } = useSaving();
   const [company, setCompany] = useState(start);
@@ -271,7 +271,7 @@ export function UserDialog({
           <div>
             <dt>{t('Company', 'الشركة')}</dt>
             <dd>
-              <bdi className="words">{localName(user.company, ar)}</bdi>
+              <bdi className="words">{user.company.name}</bdi>
             </dd>
           </div>
           <div>

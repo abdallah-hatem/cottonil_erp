@@ -44,7 +44,7 @@ test('age and start state change at Cairo midnight before the UTC day changes', 
   expect(startState(start, midnight)).toBe('started');
 });
 
-test('§4 the department filter matches either name, folded, with wildcards kept literal', () => {
+test('§4 the department filter matches the name, folded, with wildcards kept literal', () => {
   const where = (condition: 'equals' | 'contains' | 'startsWith', value: string) =>
     searchWhere(
       {
@@ -56,23 +56,19 @@ test('§4 the department filter matches either name, folded, with wildcards kept
       today,
     );
   expect(where('equals', '  SEWING ')).toEqual({
-    AND: [{ department: { OR: [{ foldEn: 'sewing' }, { foldAr: 'sewing' }] } }],
+    AND: [{ department: { fold: 'sewing' } }],
   });
   expect(where('contains', 'الجودة')).toEqual({
     AND: [
       {
-        department: {
-          OR: [{ foldEn: { contains: 'الجوده' } }, { foldAr: { contains: 'الجوده' } }],
-        },
+        department: { fold: { contains: 'الجوده' } },
       },
     ],
   });
   expect(where('startsWith', '50%_')).toEqual({
     AND: [
       {
-        department: {
-          OR: [{ foldEn: { startsWith: '50\\%\\_' } }, { foldAr: { startsWith: '50\\%\\_' } }],
-        },
+        department: { fold: { startsWith: '50\\%\\_' } },
       },
     ],
   });
@@ -86,7 +82,7 @@ test('§4 the department filter matches either name, folded, with wildcards kept
       },
       today,
     ),
-  ).toEqual({ OR: [{ NOT: { department: { OR: [{ foldEn: 'qa' }, { foldAr: 'qa' }] } } }] });
+  ).toEqual({ OR: [{ NOT: { department: { fold: 'qa' } } }] });
 });
 
 const search = (extra: Partial<EmployeeSearch>): EmployeeSearch => ({

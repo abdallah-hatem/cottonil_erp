@@ -6,7 +6,11 @@ import { getServerSession } from '@/lib/server-session';
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const [session, store] = await Promise.all([getServerSession(), cookies()]);
   return (
-    <Workspace initialActor={session} initialDark={store.get('cottonil_theme')?.value === 'dark'}>
+    <Workspace
+      initialActor={session}
+      initialDark={store.get('cottonil_theme')?.value === 'dark'}
+      initialClosed={store.get('cottonil_menu')?.value}
+    >
       {children}
     </Workspace>
   );

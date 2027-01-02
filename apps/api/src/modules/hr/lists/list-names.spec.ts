@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { assertSelectable, changes, eitherName, nameKeys, nameTaken } from './list-names.pure';
+import { assertSelectable, changes, nameKey, nameSearch, nameTaken } from './list-names.pure';
 import { wantsPage } from './list-item.dto';
 import { DepartmentsService } from './departments.service';
 import type { DepartmentsRepository } from './departments.repository';
@@ -15,27 +15,19 @@ const refused = (work: () => unknown) => {
 
 describe('§4 managed list names', () => {
   test('names fold like the search: case, marks, Arabic letter variants and spaces', () => {
-    expect(nameKeys({ nameEn: '  Quality   CONTROL ', nameAr: 'الْجَوْدَة' })).toEqual({
-      en: 'quality control',
-      ar: 'الجوده',
-    });
-    expect(nameKeys({ nameEn: 'Sewing' })).toEqual({ en: 'sewing', ar: undefined });
+    expect(nameKey('  Quality   CONTROL ')).toBe('quality control');
+    expect(nameKey('الْجَوْدَة')).toBe('الجوده');
+    expect(nameKey(undefined)).toBeUndefined();
   });
 
   test('a name that folds to nothing is refused with 400', () => {
-    expect(refused(() => nameKeys({ nameEn: '\u200b', nameAr: 'القص' }))).toEqual([
-      400,
-      'INVALID_INPUT',
-    ]);
-    expect(refused(() => nameKeys({ nameAr: 'ًٌ' }))).toEqual([400, 'INVALID_INPUT']);
+    for (const name of ['\u200b', 'ًٌ'])
+      expect(refused(() => nameKey(name))).toEqual([400, 'INVALID_INPUT']);
   });
 
-  test('a taken name is a 409 naming its language', () => {
-    expect([
-      nameTaken('DEPARTMENT', 'en').getStatus(),
-      nameTaken('DEPARTMENT', 'en').message,
-    ]).toEqual([409, 'DEPARTMENT_NAME_EN_TAKEN']);
-    expect(nameTaken('DEPARTMENT', 'ar').message).toBe('DEPARTMENT_NAME_AR_TAKEN');
+  test('a taken name is a 409', () => {
+    const taken = nameTaken('DEPARTMENT');
+    expect([taken.getStatus(), taken.message]).toEqual([409, 'DEPARTMENT_NAME_TAKEN']);
   });
 
   test('a new record may point only at a shown item', () => {
@@ -51,30 +43,28 @@ describe('§4 managed list names', () => {
   });
 
   test('a save that changes nothing is recognised (and so not audited)', () => {
-    const item = { nameEn: 'Sewing', nameAr: 'الخياطة', sortOrder: 1, isActive: true };
+    const item = { name: 'Sewing', sortOrder: 1, isActive: true };
     expect(changes(item, {})).toBe(false);
-    expect(changes(item, { nameEn: 'Sewing', isActive: true })).toBe(false);
-    expect(changes(item, { nameEn: 'Sewing line' })).toBe(true);
+    expect(changes(item, { name: 'Sewing', isActive: true })).toBe(false);
+    expect(changes(item, { name: 'Sewing line' })).toBe(true);
     expect(changes(item, { isActive: false })).toBe(true);
     expect(changes(item, { sortOrder: 2 })).toBe(true);
   });
 });
 
 describe('§4 searching a list', () => {
-  test('every word in one of the names, or the text without spaces in it', () => {
-    expect(eitherName(' Allowance  TRANSPORT ')).toEqual({
+  test('every word in the name, or the text without spaces in it', () => {
+    expect(nameSearch(' Allowance  TRANSPORT ')).toEqual({
       OR: [
-        { AND: [{ foldEn: { contains: 'allowance' } }, { foldEn: { contains: 'transport' } }] },
-        { compactEn: { contains: 'allowancetransport' } },
-        { AND: [{ foldAr: { contains: 'allowance' } }, { foldAr: { contains: 'transport' } }] },
-        { compactAr: { contains: 'allowancetransport' } },
+        { AND: [{ fold: { contains: 'allowance' } }, { fold: { contains: 'transport' } }] },
+        { compact: { contains: 'allowancetransport' } },
       ],
     });
   });
 
   test('nothing left to search for is no search, and % is a plain character', () => {
-    for (const query of [undefined, '', '  ', '\u200b']) expect(eitherName(query)).toBeUndefined();
-    expect(JSON.stringify(eitherName('5%'))).toContain(JSON.stringify('5\\%'));
+    for (const query of [undefined, '', '  ', '\u200b']) expect(nameSearch(query)).toBeUndefined();
+    expect(JSON.stringify(nameSearch('5%'))).toContain(JSON.stringify('5\\%'));
   });
 });
 

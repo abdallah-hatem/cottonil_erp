@@ -83,7 +83,7 @@ export async function routeScanDeletes(page: Page) {
 
 /** Uploads a sample image into the document tab that is open. */
 export async function upload(page: Page, name: string) {
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name,
     mimeType: 'image/png',
     buffer: await syntheticDocumentPng(page, ['Sample']),

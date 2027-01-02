@@ -2,7 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { audit, type TenantActor } from '../audit';
 
-const company = { select: { id: true, nameEn: true, nameAr: true } } as const;
+const company = { select: { id: true, name: true } } as const;
 const sessionUser = {
   id: true,
   displayName: true,

@@ -32,6 +32,9 @@ import { IncentiveTypesService } from './incentives/incentive-types.service';
 import { IncentivesController } from './incentives/incentives.controller';
 import { IncentivesRepository } from './incentives/incentives.repository';
 import { IncentivesService } from './incentives/incentives.service';
+import { DocumentSettingsController, DocumentsController } from './documents/documents.controller';
+import { DocumentsRepository } from './documents/documents.repository';
+import { DocumentsService } from './documents/documents.service';
 import { LevelsController } from './levels/levels.controller';
 import { AdmsController, DevicesController } from './devices/devices.controller';
 import { DevicesRepository } from './devices/devices.repository';
@@ -55,6 +58,8 @@ import { LevelsService } from './levels/levels.service';
     LevelsController,
     DevicesController,
     AdmsController,
+    DocumentsController,
+    DocumentSettingsController,
   ],
   providers: [
     EmployeesService,
@@ -83,6 +88,8 @@ import { LevelsService } from './levels/levels.service';
     LevelsRepository,
     DevicesService,
     DevicesRepository,
+    DocumentsService,
+    DocumentsRepository,
   ],
   exports: [
     EmployeesService,

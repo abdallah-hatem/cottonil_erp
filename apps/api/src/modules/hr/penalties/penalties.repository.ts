@@ -22,7 +22,7 @@ import { VIOLATION } from './violations.repository';
 const select = {
   id: true,
   employee: { select: { id: true, code: true, fullName: true } },
-  violation: { select: { id: true, nameEn: true, nameAr: true } },
+  violation: { select: { id: true, name: true } },
   date: true,
   status: true,
   level: true,

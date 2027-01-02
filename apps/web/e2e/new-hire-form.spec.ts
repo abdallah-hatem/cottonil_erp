@@ -83,7 +83,7 @@ const confirm = (page: Page) =>
 
 /** Types the parts of the record no scan reads. */
 async function fillEmployment(page: Page, ar = false) {
-  await chooseDepartment(page, ar ? 'الخياطة' : 'Sewing', ar);
+  await chooseDepartment(page, 'الخياطة', ar);
   await page.locator('#nh-jobTitle').fill(ar ? 'مشغل ماكينة' : 'Machine Operator');
   await startDate(page).fill(isoDay(cairoDay()));
 }
@@ -159,7 +159,7 @@ test('a message under Job title leaves the Department box as tall as its neighbo
   await page.getByRole('button', { name: 'Confirm hire' }).click();
   await expect(page.locator('#nh-jobTitle-problem')).toBeVisible();
   await department.click();
-  await page.getByRole('option', { name: 'Sewing' }).first().click();
+  await page.getByRole('option', { name: 'الخياطة' }).first().click();
   await expect(page.locator('#nh-departmentId-problem')).toHaveCount(0);
   await expect(page.locator('#nh-jobTitle-problem')).toBeVisible();
   expect((await box(department)).height).toBeCloseTo(before, 0);
@@ -365,6 +365,19 @@ test('Arabic phone: duplicate ID is shown under its field, above the sticky bar'
   // It is about that ID only: another one is not a duplicate until the API says so.
   await nationalId(page).fill('29806170104521');
   await expect(problem).toHaveCount(0);
+});
+
+test('a hire whose ID belongs to an archived employee points HR to Archived', async ({ page }) => {
+  await openNewHire(page, 'en');
+  await routeHires(page, refusal(409, 'DUPLICATE_ID_ARCHIVED'));
+  await name(page).fill('Laila Samir Fahmy');
+  await nationalId(page).fill(idB);
+  await birthDate(page).fill('1998-06-17');
+  await fillEmployment(page);
+  await page.getByRole('checkbox').check();
+  await confirm(page).click();
+  await expect(page.locator('#nh-nationalId-problem')).toContainText('Employees › Archived');
+  await expect(nationalId(page)).toBeFocused();
 });
 
 test('Arabic phone: a refusal that arrives on the Documents tab opens the form at its field', async ({

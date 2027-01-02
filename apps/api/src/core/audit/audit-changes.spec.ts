@@ -1,11 +1,11 @@
 import { auditChanges, type AuditedRecord } from './audit-changes';
 
-const item = { nameEn: 'Sewing', nameAr: 'الخياطة', sortOrder: 1, isActive: true };
+const item = { name: 'Sewing', sortOrder: 1, isActive: true };
 
 test('only the fields that changed are kept, each with its old and new value', () => {
   expect(auditChanges(item, { ...item })).toEqual([]);
-  expect(auditChanges(item, { ...item, nameEn: 'Sewing line', isActive: false })).toEqual([
-    { field: 'nameEn', before: 'Sewing', after: 'Sewing line' },
+  expect(auditChanges(item, { ...item, name: 'Sewing line', isActive: false })).toEqual([
+    { field: 'name', before: 'Sewing', after: 'Sewing line' },
     { field: 'isActive', before: true, after: false },
   ]);
   expect(auditChanges({ ...item, defaultAmount: null }, { ...item, defaultAmount: 30000 })).toEqual(

@@ -7,13 +7,12 @@ import { ListManager, type ListForm } from '@/shared/list-manager';
 import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
-import type { NamesFieldProps } from '@/shared/names-dialog';
+import type { NameFieldProps } from '@/shared/name-dialog';
 import { useKindText } from './labels';
 
 /** The dialog's value: the names, the kind (chosen once, on add) and the optional default. */
 interface TypeValue {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   kind: PayItemKind | null;
   defaultAmount: number | null;
 }
@@ -26,10 +25,9 @@ export function PayItemTypes() {
   const { t, ar } = useText();
   const kindText = useKindText();
   const form: ListForm<PayItemType, TypeValue> = {
-    blank: { nameEn: '', nameAr: '', kind: null, defaultAmount: null },
+    blank: { name: '', kind: null, defaultAmount: null },
     fromItem: (item) => ({
-      nameEn: item.nameEn,
-      nameAr: item.nameAr,
+      name: item.name,
       kind: item.kind,
       defaultAmount: item.defaultAmount,
     }),
@@ -93,7 +91,7 @@ export function PayItemTypes() {
           'Another type of this kind already has this name.',
           'يوجد نوع آخر من النوع نفسه بهذا الاسم.',
         ),
-        placeholders: { en: 'Transport allowance', ar: 'بدل انتقال' },
+        placeholder: t('Transport allowance', 'بدل انتقال'),
         failed: t('Could not load the types.', 'تعذر تحميل الأنواع.'),
       }}
     />
@@ -101,7 +99,7 @@ export function PayItemTypes() {
 }
 
 /** Addition or deduction: two radio buttons on add, the fixed kind on edit. */
-function KindField({ value, set, isNew, disabled, id }: NamesFieldProps<TypeValue>) {
+function KindField({ value, set, isNew, disabled, id }: NameFieldProps<TypeValue>) {
   const { t } = useText();
   const kindText = useKindText();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -178,7 +176,7 @@ function KindField({ value, set, isNew, disabled, id }: NamesFieldProps<TypeValu
 }
 
 /** The optional default amount, through the app's only money field. */
-function DefaultField({ value, set, disabled, id }: NamesFieldProps<TypeValue>) {
+function DefaultField({ value, set, disabled, id }: NameFieldProps<TypeValue>) {
   const { t } = useText();
   return (
     <div className="nhField">

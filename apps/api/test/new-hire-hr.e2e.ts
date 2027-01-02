@@ -79,7 +79,7 @@ beforeAll(async () => {
   const name = 'Rules ' + randomUUID();
   departmentId = (
     await db.department.create({
-      data: { tenantId: TENANT, nameEn: name, nameAr: name, sortOrder: 1 },
+      data: { tenantId: TENANT, name: name, sortOrder: 1 },
     })
   ).id;
   hr = request.agent(app.getHttpServer());
@@ -169,4 +169,29 @@ test('duplicate ID refused without saying whose it is', async () => {
   expect(body.error).toBe('DUPLICATE_ID');
   expect(JSON.stringify(body)).not.toContain(fullName);
   expect(JSON.stringify(body)).not.toContain(nationalId);
+});
+
+test('a last working day archives them at once; their ID is then refused naming Archived', async () => {
+  const nationalId = '9' + digits(13);
+  const { body: hired } = await post({ nationalId }).expect(201);
+  const { id, code } = hired.data;
+  const found = async (view?: unknown) =>
+    hr
+      .post(people + '/search')
+      .send({ q: code, match: 'all', rules: [], view })
+      .then(({ status, body }) => [status, body.data?.map((p: { id: string }) => p.id)]);
+  const end = (endDate: string | null) =>
+    hr.put(`${people}/${id}/end-date`).send({ endDate }).expect(200);
+  expect(await found('current')).toEqual([200, [id]]);
+  expect(await found('archived')).toEqual([200, []]);
+  // Still to come, and archived all the same.
+  await end(isoDay(daysFrom(today, 30)));
+  expect(await found('current')).toEqual([200, []]);
+  expect(await found('archived')).toEqual([200, [id]]);
+  expect(await found()).toEqual([200, [id]]);
+  expect((await found('yes'))[0]).toBe(400);
+  expect((await post({ nationalId }).expect(409)).body.error).toBe('DUPLICATE_ID_ARCHIVED');
+  await end(null);
+  expect(await found('current')).toEqual([200, [id]]);
+  expect((await post({ nationalId }).expect(409)).body.error).toBe('DUPLICATE_ID');
 });

@@ -1,7 +1,6 @@
 /** The fields an audit entry may describe, and how each is stored (an amount is in piastres). */
 export interface AuditedFields {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   sortOrder: number;
   isActive: boolean;
   defaultAmount: number | null;
@@ -24,8 +23,7 @@ export interface AuditedFields {
   note: string | null;
 }
 const audited: readonly (keyof AuditedFields)[] = [
-  'nameEn',
-  'nameAr',
+  'name',
   'sortOrder',
   'isActive',
   'defaultAmount',

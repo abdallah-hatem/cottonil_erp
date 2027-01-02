@@ -54,12 +54,11 @@ async function department(name: string, isActive = true) {
   const row = await db.department.create({
     data: {
       tenantId: TENANT,
-      nameEn: `${name} ${tag}`,
-      nameAr: `${name} ع ${tag}`,
+      name: `${name} ${tag}`,
       sortOrder: 9999,
       isActive,
     },
-    select: { id: true, nameEn: true },
+    select: { id: true, name: true },
   });
   departments.push(row.id);
   return row;
@@ -201,11 +200,14 @@ test('the box needs HR access and its cards stay masked', async () => {
   expect(Object.keys(body.data[0]).sort()).toEqual([
     'code',
     'department',
+    'endDate',
+    'expiring',
     'fingerprintId',
     'fullName',
     'id',
     'idSuffix',
     'jobTitle',
+    'missing',
     'startDate',
     'status',
   ]);
@@ -220,7 +222,7 @@ test('hidden department filter finds its employees; text conditions on departmen
   expect(others).toContain(outside.id);
   expect(others).not.toContain(inside.id);
   for (const rule of [
-    ['department', 'equals', hidden.nameEn.toUpperCase()],
+    ['department', 'equals', hidden.name.toUpperCase()],
     ['department', 'startsWith', 'dyeing ' + tag],
   ] as Rule[])
     expect(await ids(undefined, [rule])).toEqual(only(inside));

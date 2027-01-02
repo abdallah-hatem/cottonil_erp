@@ -1,7 +1,14 @@
 import { HttpException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { normalizeValue, searchKey, searchTerms, validRule } from '@cottonil/shared';
-import type { EmployeeRule, EmployeeSearch, FilterRule, StartState } from '@cottonil/shared';
+import { neededKinds, normalizeValue, searchKey, searchTerms, validRule } from '@cottonil/shared';
+import type {
+  DirectoryView,
+  EmployeeRule,
+  EmployeeSearch,
+  FileKind,
+  FilterRule,
+  StartState,
+} from '@cottonil/shared';
 
 // The Cairo day and the age rule live in `packages/shared`: the new-hire screen uses them too (§2).
 import { yearsBefore as cutoff } from '@cottonil/shared';
@@ -77,12 +84,12 @@ function clause({ field, condition, values }: EmployeeRule, today: Date): Where 
             : { equals: date };
     return { [field]: filter };
   }
-  // The department itself, chosen from the list; or its either name as text (§4).
+  // The department itself, chosen from the list; or its name as text (§4).
   if (field === 'departmentId') return { departmentId: first };
   if (field === 'levelId') return { levelId: first };
   if (field === 'department') {
     const fold = foldedText(condition, first);
-    return { department: { OR: [{ foldEn: fold }, { foldAr: fold }] } };
+    return { department: { fold } };
   }
   if (field === 'fullName' || field === 'jobTitle')
     return { [foldColumn[field]]: foldedText(condition, first) };
@@ -98,6 +105,27 @@ export function checkedSearch<S extends { rules: FilterRule[] }>(input: S): S {
   }));
   if (!rules.every(validRule)) throw new HttpException('INVALID_INPUT', 400);
   return { ...input, rules };
+}
+/** Who has a last working day is archived, even while it is still to come. */
+const working: Where = { endDate: null };
+/**
+ * Who a tab of the directory lists. `until` is the last expiry day that counts as soon. Must agree
+ * with `missingKinds`, which names the papers on the card.
+ */
+export function viewWhere(view: DirectoryView | undefined, until: Date): Where {
+  if (view === undefined) return {};
+  if (view === 'archived') return { endDate: { not: null } };
+  if (view === 'current') return working;
+  if (view === 'expiringDocs')
+    return {
+      ...working,
+      OR: [{ idExpiryDate: { lte: until } }, { militaryExpiryDate: { lte: until } }],
+    };
+  const lacks = (kind: FileKind): Where => ({ files: { none: { kind } } });
+  return {
+    ...working,
+    OR: [...neededKinds(false).map(lacks), { AND: [{ male: true }, lacks('militaryCertificate')] }],
+  };
 }
 /** The directory's search: the typed name or code (`textSearch`) and the filters, both (§1). */
 export function searchWhere({ q, match, rules }: EmployeeSearch, today: Date): Where {

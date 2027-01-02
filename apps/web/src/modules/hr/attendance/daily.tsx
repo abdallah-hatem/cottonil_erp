@@ -11,7 +11,7 @@ import { DatePicker } from '@/shared/date-picker';
 import { minutesText, shortDate, today, weekdayName } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Pagination } from '@/shared/pagination';
 import { useData } from '@/shared/use-data';
 import { Filters } from '../employees/filters';
@@ -184,7 +184,7 @@ export function DailyAttendance() {
                         </bdi>
                       </td>
                       <td>
-                        <bdi className="words">{localName(employee.department, ar)}</bdi>
+                        <bdi className="words">{employee.department.name}</bdi>
                       </td>
                       {reason ? (
                         <td colSpan={2} className="num muted">

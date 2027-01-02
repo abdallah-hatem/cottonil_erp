@@ -11,6 +11,8 @@ export interface Created {
   id?: string;
   code: string;
   fullName: string;
+  /** Files that could not be kept after the hire was saved. */
+  unsaved?: number;
 }
 
 /** "Employee … registered", once, after a hire: only the browser knows of it, never the server. */
@@ -39,6 +41,14 @@ function Banner() {
             Employee {name} registered ({code}).
           </>
         )}
+        {created.unsaved ? (
+          <strong className="bannerWarn">
+            {t(
+              `Files not saved: ${created.unsaved}. Open the record to upload them again.`,
+              `ملفات لم تُحفظ: ${created.unsaved}. افتح السجل لرفعها مرة أخرى.`,
+            )}
+          </strong>
+        ) : null}
       </span>
       {created.id ? (
         <Link className="bannerLink" href={employeeHref(created.id)}>

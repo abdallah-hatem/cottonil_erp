@@ -134,7 +134,7 @@ test('Employee picker: searches the server as you type, Arabic letter variants, 
   for (const typed of [`فاطمه ${tag}`, `فَاطِمَة ${tag}`, `عبدالرحمن ${tag}`, `${tag} فاطمة`]) {
     await panel.getByRole('combobox').fill(typed);
     await expect(option).toBeVisible();
-    await expect(option).toContainText('Sewing');
+    await expect(option).toContainText('الخياطة');
   }
   await panel.getByRole('combobox').fill(`No such person ${randomUUID()}`);
   await expect(panel.getByText('No employees found')).toBeVisible();

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { Permission, Session } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
-import { Arabic, localName, useText } from '@/shared/locale';
+import { Arabic, useText } from '@/shared/locale';
 import { NotFound } from '@/shared/not-found';
 import { PageTitle } from '@/shared/page-title';
 import { TabOwner } from '@/shared/tab-store';
@@ -12,7 +12,7 @@ import { ChoosePassword } from './choose-password';
 import { CompanyName } from './company-name';
 import { Brand, DisplayControls, useAddressLanguage } from './display-controls';
 import { homeFor, locate, tabTitle } from './navigation';
-import { MenuDrawer, SideMenu } from './side-menu';
+import { MenuDrawer, SideMenu, useMenuGroups, type MenuGroups } from './side-menu';
 import { SessionContext } from './session-context';
 import { StatusPage } from './status-page';
 import { useSession, type SessionProblem } from './use-session';
@@ -25,10 +25,13 @@ import { useSession, type SessionProblem } from './use-session';
 export function Workspace({
   initialActor = null,
   initialDark = false,
+  initialClosed = '',
   children,
 }: {
   initialActor?: Session | null;
   initialDark?: boolean;
+  /** The `cottonil_menu` cookie: the menu groups folded away. */
+  initialClosed?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -38,6 +41,7 @@ export function Workspace({
   const { actor } = session;
   const here = locate(pathname);
   const home = actor && homeFor(actor.permissions, ar);
+  const groups = useMenuGroups(initialClosed);
   const locked = Boolean(actor?.mustChangePassword);
   const onward =
     actor && !here && !locked ? homeFor(actor.permissions, ar, pathname.split('/')[2]) : null;
@@ -79,7 +83,13 @@ export function Workspace({
     view = (
       // By person and company: nothing typed or filtered in one company is there in the next.
       <TabOwner key={actor.userId + actor.tenantId} id={`${actor.userId}:${actor.tenantId}`}>
-        <Shell actor={actor} session={session} home={home} initialDark={initialDark}>
+        <Shell
+          actor={actor}
+          session={session}
+          home={home}
+          groups={groups}
+          initialDark={initialDark}
+        >
           {children}
         </Shell>
       </TabOwner>
@@ -239,9 +249,7 @@ function NoAccess({
           >
             {t('Sign out', 'خروج')}
           </button>
-          {!needs && session.actor && (
-            <small className="words">{localName(session.actor.company, ar)}</small>
-          )}
+          {!needs && session.actor && <small className="words">{session.actor.company.name}</small>}
         </>
       )}
     </div>
@@ -252,12 +260,14 @@ function Shell({
   actor,
   session,
   home,
+  groups,
   initialDark,
   children,
 }: {
   actor: Session;
   session: SessionState;
   home: string | null;
+  groups: MenuGroups;
   initialDark: boolean;
   children: ReactNode;
 }) {
@@ -268,7 +278,7 @@ function Shell({
   const { area, page, under } = here;
   const lang = ar ? 'ar' : 'en';
   const allowed = actor.permissions.includes(area.grant);
-  const menu = { actor, busy: session.busy, onSignOut: () => void session.signOut() };
+  const menu = { actor, groups, busy: session.busy, onSignOut: () => void session.signOut() };
   const feedback = <Problem problem={session.problem} />;
   return (
     <>
@@ -308,8 +318,8 @@ function Shell({
           <div className="coMoved" role="status">
             <p>
               {t(
-                `You are now in ${localName(actor.company, ar)}. Anything you had not saved here was not saved.`,
-                `أنت الآن في ${localName(actor.company, ar)}. ما لم تحفظه هنا لم يُحفظ.`,
+                `You are now in ${actor.company.name}. Anything you had not saved here was not saved.`,
+                `أنت الآن في ${actor.company.name}. ما لم تحفظه هنا لم يُحفظ.`,
               )}
             </p>
             <button

@@ -16,7 +16,7 @@ async function seed() {
     throw Error('Local demo password required');
   await db.tenant.upsert({
     where: { id: tenantId },
-    create: { id: tenantId, nameEn: 'Cottonil', nameAr: 'قطونيل' },
+    create: { id: tenantId, name: 'قطونيل' },
     update: {},
   });
   const passwordHash = await hash(password, 12);
@@ -68,56 +68,49 @@ async function seed() {
       });
       await audit(tx, { tenantId, userId: user.id }, 'demo.user.created', user.id);
     });
-  // HR's departments (§4), in this order. A department whose English name (folded) is already
+  // HR's departments (§4), in this order. A department whose name (folded) is already
   // there is left as it is, so a rerun or a rename made in the app is kept.
-  const departments = [
-    ['Sewing', 'الخياطة'],
-    ['Cutting', 'القص'],
-    ['Quality', 'الجودة'],
-    ['Embroidery', 'التطريز'],
-    ['Packing', 'التعبئة'],
-    ['Warehouse', 'المخزن'],
-  ] as const;
+  const departments = ['الخياطة', 'القص', 'الجودة', 'التطريز', 'التعبئة', 'المخزن'] as const;
   const hr = await db.user.findUniqueOrThrow({ where: { email: 'hr@cottonil.example' } });
   const hrActor = { tenantId: hr.tenantId, userId: hr.id };
-  for (const [index, [nameEn, nameAr]] of departments.entries())
+  for (const [index, name] of departments.entries())
     await db.$transaction(async (tx) => {
       const taken = await tx.department.findFirst({
         where: {
           tenantId: hr.tenantId,
-          OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }],
+          fold: searchKey(name),
         },
         select: { id: true },
       });
       if (taken) return;
       const { id } = await tx.department.create({
-        data: { tenantId: hr.tenantId, nameEn, nameAr, sortOrder: index + 1 },
+        data: { tenantId: hr.tenantId, name, sortOrder: index + 1 },
         select: { id: true },
       });
       await audit(tx, hrActor, 'hr.department.created', id);
     });
   // Payroll's pay addition and deduction types (§4), in this order across both kinds. Kept like the
-  // departments: a type whose English or Arabic name (folded) its kind already has is left as it
+  // departments: a type whose name (folded) its kind already has is left as it
   // is. Transport allowance and Lateness reproduce the §3 worked example (300.00 + 200.00 of
   // overtime − 125.50 on 8,000.00 = 8,374.50).
   const payItemTypes = [
-    ['ADDITION', 'Transport allowance', 'بدل انتقال', 30000],
-    ['ADDITION', 'Overtime', 'عمل إضافي', null],
-    ['ADDITION', 'Bonus', 'مكافأة', null],
-    ['DEDUCTION', 'Lateness', 'تأخير', 12550],
-    ['DEDUCTION', 'Absence', 'غياب', null],
-    ['DEDUCTION', 'Advance repayment', 'سداد سلفة', null],
+    ['ADDITION', 'بدل انتقال', 30000],
+    ['ADDITION', 'عمل إضافي', null],
+    ['ADDITION', 'مكافأة', null],
+    ['DEDUCTION', 'تأخير', 12550],
+    ['DEDUCTION', 'غياب', null],
+    ['DEDUCTION', 'سداد سلفة', null],
   ] as const;
   const payroll = await db.user.findUniqueOrThrow({
     where: { email: 'payroll@cottonil.example' },
   });
-  for (const [index, [kind, nameEn, nameAr, amount]] of payItemTypes.entries())
+  for (const [index, [kind, name, amount]] of payItemTypes.entries())
     await db.$transaction(async (tx) => {
       const taken = await tx.payItemType.findFirst({
         where: {
           tenantId: payroll.tenantId,
           kind,
-          OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }],
+          fold: searchKey(name),
         },
         select: { id: true },
       });
@@ -126,8 +119,7 @@ async function seed() {
         data: {
           tenantId: payroll.tenantId,
           kind,
-          nameEn,
-          nameAr,
+          name,
           defaultAmount: amount === null ? null : BigInt(amount),
           sortOrder: index + 1,
         },
@@ -141,40 +133,35 @@ async function seed() {
       );
     });
   // Employee levels: names only (owner, 2026-12-30). Each follows the company rules until HR gives
-  // it its own; violations and incentive rules are HR's to add. A level already there (by either
+  // it its own; violations and incentive rules are HR's to add. A level already there (by
   // name) is left as it is.
-  const levels = [
-    ['Worker', 'عامل'],
-    ['Skilled worker', 'عامل ماهر'],
-    ['Supervisor', 'مشرف'],
-    ['Management', 'الإدارة'],
-  ] as const;
-  for (const [index, [nameEn, nameAr]] of levels.entries())
+  const levels = ['عامل', 'عامل ماهر', 'مشرف', 'الإدارة'] as const;
+  for (const [index, name] of levels.entries())
     await db.$transaction(async (tx) => {
       const taken = await tx.employeeLevel.findFirst({
         where: {
           tenantId: hr.tenantId,
-          OR: [{ foldEn: searchKey(nameEn) }, { foldAr: searchKey(nameAr) }],
+          fold: searchKey(name),
         },
         select: { id: true },
       });
       if (taken) return;
       const { id } = await tx.employeeLevel.create({
-        data: { tenantId: hr.tenantId, nameEn, nameAr, sortOrder: index + 1 },
+        data: { tenantId: hr.tenantId, name, sortOrder: index + 1 },
         select: { id: true },
       });
       await audit(tx, hrActor, 'hr.level.created', id);
     });
   // A second company (§5), so switching has somewhere to go. Left as it is once it exists.
   await db.$transaction(async (tx) => {
-    const foldEn = searchKey('Cottonil Two');
-    if (await tx.tenant.findUnique({ where: { foldEn }, select: { id: true } })) return;
+    const fold = searchKey('قطونيل تو');
+    if (await tx.tenant.findUnique({ where: { fold }, select: { id: true } })) return;
     const admin = await tx.user.findUniqueOrThrow({ where: { email: 'admin@cottonil.example' } });
-    const two = await tx.tenant.create({ data: { nameEn: 'Cottonil Two', nameAr: 'قطونيل تو' } });
+    const two = await tx.tenant.create({ data: { name: 'قطونيل تو' } });
     const actor = { tenantId: two.id, userId: admin.id };
     await audit(tx, actor, 'admin.company.created', two.id);
     const knitting = await tx.department.create({
-      data: { tenantId: two.id, nameEn: 'Knitting', nameAr: 'التريكو', sortOrder: 1 },
+      data: { tenantId: two.id, name: 'التريكو', sortOrder: 1 },
     });
     await audit(tx, actor, 'hr.department.created', knitting.id);
   });

@@ -14,8 +14,7 @@ datasource db {
 /// works in every company.
 model Tenant {
   id           String        @id @default(uuid()) @db.Uuid
-  nameEn       String
-  nameAr       String
+  name         String
   createdAt    DateTime      @default(now())
   users        User[]
   sessions     Session[]
@@ -43,13 +42,13 @@ model Tenant {
   payrollLines         PayrollLine[]
   payrollAdjustments   PayrollAdjustment[]
   taxSettings          TaxSettings?
+  employeeFiles        EmployeeFile[]
+  documentSettings     DocumentSettings?
 
-  /// The names folded, and folded without spaces, kept by the database: unique per language and
+  /// The name folded, and folded without spaces, kept by the database: unique and
   /// searched on, like a department's (§4). Read-only, never written or returned by the app.
-  foldEn    String? @unique(map: "Tenant_fold_en_key") @default(dbgenerated()) @map("fold_en")
-  foldAr    String? @unique(map: "Tenant_fold_ar_key") @default(dbgenerated()) @map("fold_ar")
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  fold String? @unique @default(dbgenerated())
+  compact String? @default(dbgenerated())
 }
 
 // ── core ──
@@ -71,6 +70,7 @@ model User {
   mustChangePassword Boolean             @default(false)
   sessions           Session[]
   scans              Scan[]
+  uploads      EmployeeFile[]
   hires              Employee[]
   events             Audit[]
   attendanceUpdated  AttendanceMonth[]
@@ -134,6 +134,8 @@ model Employee {
   motherName   String?
   /// The ID card's expiry date, from its back (§2).
   idExpiryDate DateTime?  @db.Date
+  /// When the military certificate expires, if it does.
+  militaryExpiryDate DateTime? @db.Date
   departmentId String     @db.Uuid
   department   Department @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
   jobTitle     String
@@ -167,6 +169,10 @@ model Employee {
   incentives  IncentiveRecord[]
   lines       PayrollLine[]
   adjustments PayrollAdjustment[]
+  files       EmployeeFile[]
+
+  /// From the national ID's 13th digit, kept by the database: who needs a military certificate.
+  male Boolean? @default(dbgenerated())
 
   /// Search text the database keeps up to date (search_fold of code and full name):
   /// read-only, never written or returned by the app (§3 payroll lookup).
@@ -201,27 +207,23 @@ model Department {
   id        String     @id @default(uuid()) @db.Uuid
   tenantId  String     @db.Uuid
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  nameEn    String
-  nameAr    String
+  name      String
   sortOrder Int
   isActive  Boolean    @default(true)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   employees Employee[]
 
-  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language within a
+  /// search_fold(name), kept by the database: unique within a
   /// tenant (§4) and the directory's department filter. Read-only, never written or returned by the app.
-  foldEn String? @default(dbgenerated()) @map("fold_en")
-  foldAr String? @default(dbgenerated()) @map("fold_ar")
+  fold String? @default(dbgenerated())
 
-  /// The folds with every space removed, for the list's search (عبد الرحمن finds عبدالرحمن).
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  /// The fold with every space removed, for the list's search (عبد الرحمن finds عبدالرحمن).
+  compact String? @default(dbgenerated())
 
   @@unique([tenantId, id])
-  @@unique([tenantId, foldEn], map: "Department_tenantId_fold_en_key")
-  @@unique([tenantId, foldAr], map: "Department_tenantId_fold_ar_key")
-  @@index([tenantId, sortOrder, nameEn])
+  @@unique([tenantId, fold])
+  @@index([tenantId, sortOrder, name])
 }
 
 // ── hr ──
@@ -238,8 +240,7 @@ model PayItemType {
   tenantId      String      @db.Uuid
   tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   kind          PayItemKind
-  nameEn        String
-  nameAr        String
+  name          String
   /// Piastres, 0 to a line's limit (Number.MAX_SAFE_INTEGER), or null for no default.
   defaultAmount BigInt?
   sortOrder     Int
@@ -247,21 +248,18 @@ model PayItemType {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  /// search_fold(nameEn) / search_fold(nameAr), kept by the database: unique per language within a
+  /// search_fold(name), kept by the database: unique within a
   /// tenant's kind (§4). Read-only, never written or returned by the app.
-  foldEn String? @default(dbgenerated()) @map("fold_en")
-  foldAr String? @default(dbgenerated()) @map("fold_ar")
+  fold String? @default(dbgenerated())
 
-  /// The folds with every space removed, for the list's search.
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  /// The fold with every space removed, for the list's search.
+  compact String? @default(dbgenerated())
 
   adjustments PayrollAdjustment[]
 
   @@unique([tenantId, id])
-  @@unique([tenantId, kind, foldEn], map: "PayItemType_tenantId_kind_fold_en_key")
-  @@unique([tenantId, kind, foldAr], map: "PayItemType_tenantId_kind_fold_ar_key")
-  @@index([tenantId, sortOrder, nameEn])
+  @@unique([tenantId, kind, fold])
+  @@index([tenantId, sortOrder, name])
 }
 
 // ── hr ──
@@ -320,8 +318,7 @@ model EmployeeLevel {
   id         String                @id @default(uuid()) @db.Uuid
   tenantId   String                @db.Uuid
   tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  nameEn     String
-  nameAr     String
+  name       String
   sortOrder  Int
   isActive   Boolean               @default(true)
   /// `PayRules`, or null to follow the company's default rules.
@@ -332,15 +329,12 @@ model EmployeeLevel {
   scales     LevelPenaltyScale[]
   incentives LevelIncentiveValue[]
 
-  foldEn    String? @default(dbgenerated()) @map("fold_en")
-  foldAr    String? @default(dbgenerated()) @map("fold_ar")
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  fold String? @default(dbgenerated())
+  compact String? @default(dbgenerated())
 
   @@unique([tenantId, id])
-  @@unique([tenantId, foldEn], map: "EmployeeLevel_tenantId_fold_en_key")
-  @@unique([tenantId, foldAr], map: "EmployeeLevel_tenantId_fold_ar_key")
-  @@index([tenantId, sortOrder, nameEn])
+  @@unique([tenantId, fold])
+  @@index([tenantId, sortOrder, name])
 }
 
 // ── hr ──
@@ -396,8 +390,7 @@ model Violation {
   id        String              @id @default(uuid()) @db.Uuid
   tenantId  String              @db.Uuid
   tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  nameEn    String
-  nameAr    String
+  name      String
   note      String?
   levels    Json
   sortOrder Int
@@ -408,15 +401,12 @@ model Violation {
   scales    LevelPenaltyScale[]
 
   /// Kept by the database, as on the other managed lists. Read-only.
-  foldEn    String? @default(dbgenerated()) @map("fold_en")
-  foldAr    String? @default(dbgenerated()) @map("fold_ar")
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  fold String? @default(dbgenerated())
+  compact String? @default(dbgenerated())
 
   @@unique([tenantId, id])
-  @@unique([tenantId, foldEn], map: "Violation_tenantId_fold_en_key")
-  @@unique([tenantId, foldAr], map: "Violation_tenantId_fold_ar_key")
-  @@index([tenantId, sortOrder, nameEn])
+  @@unique([tenantId, fold])
+  @@index([tenantId, sortOrder, name])
 }
 
 // ── hr ──
@@ -466,8 +456,7 @@ model IncentiveType {
   id         String                @id @default(uuid()) @db.Uuid
   tenantId   String                @db.Uuid
   tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  nameEn     String
-  nameAr     String
+  name       String
   basis      IncentiveBasis
   value      Decimal               @db.Decimal(18, 2)
   trigger    IncentiveTrigger      @default(MANUAL)
@@ -478,15 +467,12 @@ model IncentiveType {
   incentives IncentiveRecord[]
   byLevel    LevelIncentiveValue[]
 
-  foldEn    String? @default(dbgenerated()) @map("fold_en")
-  foldAr    String? @default(dbgenerated()) @map("fold_ar")
-  compactEn String? @default(dbgenerated()) @map("compact_en")
-  compactAr String? @default(dbgenerated()) @map("compact_ar")
+  fold String? @default(dbgenerated())
+  compact String? @default(dbgenerated())
 
   @@unique([tenantId, id])
-  @@unique([tenantId, foldEn], map: "IncentiveType_tenantId_fold_en_key")
-  @@unique([tenantId, foldAr], map: "IncentiveType_tenantId_fold_ar_key")
-  @@index([tenantId, sortOrder, nameEn])
+  @@unique([tenantId, fold])
+  @@index([tenantId, sortOrder, name])
 }
 
 // ── hr ──
@@ -606,7 +592,7 @@ model PayrollRun {
   returnReason String?
   paidAt       DateTime?
   payRules     Json
-  /// The levels' own attendance rules a line used (`{ id, nameEn, nameAr, pay }[]`).
+  /// The levels' own attendance rules a line used (`{ id, name, pay }[]`).
   levelRules   Json?
   taxRules     Json
   /// `SkippedEmployee[]`
@@ -634,13 +620,11 @@ model PayrollLine {
   code              String
   fullName          String
   departmentId      String          @db.Uuid
-  departmentNameEn  String
-  departmentNameAr  String
+  departmentName  String
   jobTitle          String
   /// Snapshot of the employee's level at calculation (plain columns, not a relation).
   levelId           String?         @db.Uuid
-  levelNameEn       String?
-  levelNameAr       String?
+  levelName       String?
   basicSalary       BigInt
   allowances        BigInt
   insuranceStatus   InsuranceStatus
@@ -705,4 +689,49 @@ model Audit {
 
   @@index([tenantId, recordId, createdAt])
   @@index([userId])
+}
+
+// ── hr ──
+enum EmployeeFileKind {
+  idCardFront
+  idCardBack
+  birthCertificate
+  militaryCertificate
+  workPermit
+  insurancePrint
+  proofOfResidence
+  healthCertificate
+}
+
+/// A paper HR keeps for an employee, file and all. A newer file of a kind replaces the one before
+/// it, which stays; one current file of each kind (index "EmployeeFile_current_key").
+model EmployeeFile {
+  id         String           @id @default(uuid()) @db.Uuid
+  tenantId   String           @db.Uuid
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employeeId String           @db.Uuid
+  employee   Employee         @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  kind       EmployeeFileKind
+  type       String
+  size       Int
+  /// Selected only to open one file, never in a list.
+  content    Bytes
+  uploadedBy String           @db.Uuid
+  uploader   User             @relation(fields: [uploadedBy], references: [id])
+  createdAt  DateTime         @default(now())
+  /// When a newer file took its place; null for the current one.
+  replacedAt DateTime?
+
+  @@index([tenantId, employeeId, kind])
+  @@index([uploadedBy])
+}
+
+// ── hr ──
+/// HR's settings for documents: one row per company, none until saved.
+model DocumentSettings {
+  tenantId     String   @id @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  expiringDays Int?
+  updatedBy    String   @db.Uuid
+  updatedAt    DateTime @updatedAt
 }

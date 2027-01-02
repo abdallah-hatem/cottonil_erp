@@ -1,24 +1,56 @@
 'use client';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import {
   directoryFields,
+  directoryViews,
   employeesPageSize,
   type DirectoryFilters,
+  type DirectoryView,
   type EmployeeCard,
+  type StartState,
 } from '@cottonil/shared';
 import { Icon } from '@/shared/icon';
-import { localName } from '@/shared/locale';
 import { Pagination } from '@/shared/pagination';
 import { usePagedList } from '@/shared/use-paged-list';
 import { CreatedBanner } from './created-banner';
+import { DocumentsDialog } from './documents';
+import { ExpiringDays } from './expiring-days';
 import { useDirectorySearch } from './directory-search';
-import { useLabels } from './labels';
+import { useFileLabels, useLabels } from './labels';
 import { Filters } from './filters';
 import { employeesPath, Failure, initials, StartPill } from './parts';
 
-function Card({ person: p }: { person: EmployeeCard }) {
-  const { fields, date, t, ar, employeeHref } = useLabels();
+/** Why someone is on a documents tab. */
+function Papers({ person: p, view }: { person: EmployeeCard; view: DirectoryView }) {
+  const { t, date } = useLabels();
+  const { kinds } = useFileLabels();
+  if (view === 'missingDocs')
+    return (
+      <p className="papers">
+        <b>{t('Missing', 'ناقص')}:</b> {p.missing.map((kind) => kinds[kind]).join(t(', ', '، '))}
+      </p>
+    );
+  if (view === 'expiringDocs')
+    return p.expiring.map(({ kind, expiryDate, expired }) => (
+      <p key={kind} className={'papers' + (expired ? ' docExpired' : '')}>
+        <b>{kind === 'idCardBack' ? t('ID card', 'البطاقة') : kinds[kind]}:</b>{' '}
+        {expired ? t('expired', 'انتهت في') : t('expires', 'تنتهي في')} {date(expiryDate)}
+      </p>
+    ));
+  return null;
+}
+
+function Card({
+  person: p,
+  view,
+  onFiles,
+}: {
+  person: EmployeeCard;
+  view: DirectoryView;
+  onFiles: () => void;
+}) {
+  const { fields, date, t, employeeHref } = useLabels();
   const nameId = useId();
   // The band's shade follows the department, so a rename keeps its colour.
   const shade = Array.from(p.department.id).reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
@@ -40,7 +72,7 @@ function Card({ person: p }: { person: EmployeeCard }) {
             />
           ))}
         </svg>
-        <strong dir="auto">{localName(p.department, ar)}</strong>
+        <strong dir="auto">{p.department.name}</strong>
         <bdi>{p.code}</bdi>
       </div>
       <div className="person">
@@ -60,6 +92,7 @@ function Card({ person: p }: { person: EmployeeCard }) {
         <div className="muted">
           <bdi className="words">{p.jobTitle}</bdi>
         </div>
+        <Papers person={p} view={view} />
         <div className="flex facts">
           <div className="grow">
             <small>{fields.nationalId}</small>
@@ -74,13 +107,24 @@ function Card({ person: p }: { person: EmployeeCard }) {
             )}
           </div>
           <div className="grow">
-            <small>{fields.startDate}</small>
-            {date(p.startDate)}
+            <small>{p.endDate ? t('Last working day', 'آخر يوم عمل') : fields.startDate}</small>
+            {date(p.endDate ?? p.startDate)}
           </div>
-          <Link className="cardView" href={href} aria-label={t('View', 'عرض') + ' ' + p.fullName}>
-            {t('View', 'عرض')}
-            <Icon name="caretRight" className="arrow" />
-          </Link>
+          <div className="cardWays">
+            <button
+              type="button"
+              className="cardView"
+              aria-label={t('Files', 'الملفات') + ' ' + p.fullName}
+              onClick={onFiles}
+            >
+              <Icon name="file" />
+              {t('Files', 'الملفات')}
+            </button>
+            <Link className="cardView" href={href} aria-label={t('View', 'عرض') + ' ' + p.fullName}>
+              {t('View', 'عرض')}
+              <Icon name="caretRight" className="arrow" />
+            </Link>
+          </div>
         </div>
       </div>
     </article>
@@ -97,9 +141,40 @@ function NewHireLink() {
   );
 }
 
-/** Nothing to show: nobody was found, or nobody has been hired yet. */
-function Empty({ searched, clear }: { searched: boolean; clear: () => void }) {
+/** Nothing to show: nobody was found, nobody has left, or nobody has been hired yet. */
+function Empty({
+  searched,
+  view,
+  clear,
+}: {
+  searched: boolean;
+  view: DirectoryView;
+  clear: () => void;
+}) {
   const { t } = useLabels();
+  const nobody = {
+    archived: [
+      t('Nobody is archived', 'لا يوجد أحد في الأرشيف'),
+      t(
+        'Employees move here when HR records their last working day.',
+        'ينتقل الموظف إلى هنا عند تسجيل آخر يوم عمل له.',
+      ),
+    ],
+    missingDocs: [
+      t('No missing documents', 'لا توجد مستندات ناقصة'),
+      t(
+        'Every current employee has all the needed documents.',
+        'كل الموظفين الحاليين لديهم المستندات المطلوبة.',
+      ),
+    ],
+    expiringDocs: [
+      t('No documents expiring soon', 'لا توجد مستندات تنتهي قريبًا'),
+      t(
+        'ID cards and military certificates appear here before they expire.',
+        'تظهر هنا البطاقات وشهادات الخدمة العسكرية قبل انتهائها.',
+      ),
+    ],
+  };
   return (
     <div className="box empty">
       {searched ? (
@@ -115,6 +190,11 @@ function Empty({ searched, clear }: { searched: boolean; clear: () => void }) {
             {t('Clear search and filters', 'مسح البحث والشروط')}
           </button>
         </>
+      ) : view !== 'current' ? (
+        <>
+          <h3>{nobody[view][0]}</h3>
+          <p>{nobody[view][1]}</p>
+        </>
       ) : (
         <>
           <h3>{t('No employees yet', 'لا يوجد موظفون بعد')}</h3>
@@ -128,20 +208,50 @@ function Empty({ searched, clear }: { searched: boolean; clear: () => void }) {
   );
 }
 
+/** The directory's tabs; a search stays as it is from one to the next. */
+function Tabs({ view, show }: { view: DirectoryView; show: (view: DirectoryView) => void }) {
+  const { t } = useLabels();
+  const names: Record<DirectoryView, string> = {
+    current: t('Current', 'الحاليون'),
+    missingDocs: t('Missing docs', 'مستندات ناقصة'),
+    expiringDocs: t('Expiring soon', 'تنتهي قريبًا'),
+    archived: t('Archived', 'الأرشيف'),
+  };
+  return (
+    <div className="viewTabs" role="tablist" aria-label={t('Employees', 'الموظفون')}>
+      {directoryViews.map((tab) => (
+        <button
+          key={tab}
+          type="button"
+          role="tab"
+          aria-selected={tab === view}
+          className={tab === view ? 'on' : ''}
+          onClick={() => tab !== view && show(tab)}
+        >
+          {names[tab]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Whoever has left is archived, so the current employees are never `left`. */
+const currentStates: readonly StartState[] = ['started', 'upcoming'];
 const everyone: DirectoryFilters = { q: '', match: 'all', rules: [] };
 
 export function Directory() {
   const { t, ar } = useLabels();
-  const { ready, filters, page, apply, goTo } = useDirectorySearch();
+  const { ready, filters, page, view, show, apply, goTo } = useDirectorySearch();
   const { q, ...rest } = filters;
   const size = employeesPageSize;
   const list = usePagedList<EmployeeCard>({
     path: ready ? employeesPath + '/search' : null,
-    body: { ...(q ? { q } : {}), ...rest, page, limit: size },
+    body: { ...(q ? { q } : {}), ...rest, view, page, limit: size },
     page,
     size,
   });
   const { rows, total, loading, failed } = list;
+  const [filesOf, setFilesOf] = useState<EmployeeCard | null>(null);
   const search = (next: DirectoryFilters) => {
     // The same search again asks again: someone may have been hired since.
     if (!apply(next)) list.reload();
@@ -165,10 +275,13 @@ export function Directory() {
         <NewHireLink />
       </div>
       <CreatedBanner />
+      <Tabs view={view} show={show} />
+      {view === 'expiringDocs' ? <ExpiringDays onSaved={list.reload} /> : null}
       <Filters
         key={ready ? 'ready' : 'pending'}
         columns={directoryFields}
         first="fullName"
+        statuses={view === 'archived' ? undefined : currentStates}
         applied={filters}
         apply={search}
       />
@@ -186,11 +299,15 @@ export function Directory() {
             ))}
           </div>
         ) : !rows?.length ? (
-          <Empty searched={Boolean(q) || rest.rules.length > 0} clear={() => search(everyone)} />
+          <Empty
+            searched={Boolean(q) || rest.rules.length > 0}
+            view={view}
+            clear={() => search(everyone)}
+          />
         ) : (
           <div className={'grid' + (loading ? ' dim' : '')}>
             {rows.map((p) => (
-              <Card key={p.id} person={p} />
+              <Card key={p.id} person={p} view={view} onFiles={() => setFilesOf(p)} />
             ))}
           </div>
         )}
@@ -201,6 +318,17 @@ export function Directory() {
           </div>
         )}
       </section>
+      {filesOf ? (
+        <DocumentsDialog
+          employeeId={filesOf.id}
+          code={filesOf.code}
+          fullName={filesOf.fullName}
+          onClose={(changed) => {
+            setFilesOf(null);
+            if (changed) list.reload();
+          }}
+        />
+      ) : null}
     </>
   );
 }

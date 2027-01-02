@@ -30,34 +30,32 @@ test('HR adds, renames and hides a department; a hidden one is not offered to a 
   );
   await apiQuiet(page);
   // The seeded list, in order, with the page bar shown even though everything fits.
-  await expect(page.locator('tbody tr', { hasText: 'Sewing' }).first()).toContainText('الخياطة');
+  await expect(page.locator('tbody tr', { hasText: 'الخياطة' }).first()).toContainText('Shown');
   await expect(page.getByText(/^Showing 1–\d+ of \d+$/)).toBeVisible();
 
-  // Add: Save stays off until both names are filled; a taken name is named under its field.
+  // Add: Save stays off until the name is filled; a taken name is named under its field.
   await page.getByRole('button', { name: 'Add department' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add department' });
   const add = dialog.getByRole('button', { name: 'Add', exact: true });
   await expect(add).toBeDisabled();
-  await dialog.getByLabel('English name').fill('  sewing ');
-  await dialog.getByLabel('Arabic name').fill(`التشطيب ${tag}`);
+  await dialog.getByLabel('Name').fill('  الخِيَاطَة ');
   await add.click();
   await expect(dialog.getByRole('alert')).toHaveText('Another department already has this name.');
-  await expect(dialog.getByLabel('English name')).toHaveAttribute('aria-invalid', 'true');
-  await dialog.getByLabel('English name').fill(name);
+  await expect(dialog.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('Name').fill(name);
   await add.click();
   await expect(dialog).toBeHidden();
   await apiQuiet(page);
   const row = page.locator('tbody tr', { hasText: name });
-  await expect(row).toContainText(`التشطيب ${tag}`);
   await expect(row).toContainText('Shown');
 
   // Edit: the dialog starts from the department; Save stays off until something changes.
   await page.getByRole('button', { name: `Actions for ${name}` }).click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   const edit = page.getByRole('dialog', { name: `Edit ${name}` });
-  await expect(edit.getByLabel('English name')).toHaveValue(name);
+  await expect(edit.getByLabel('Name')).toHaveValue(name);
   await expect(edit.getByRole('button', { name: 'Save' })).toBeDisabled();
-  await edit.getByLabel('English name').fill(renamed);
+  await edit.getByLabel('Name').fill(renamed);
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(edit).toBeHidden();
   const renamedRow = page.locator('tbody tr', { hasText: renamed });
@@ -95,9 +93,7 @@ test('Payroll-only operator on /en/hr/departments sees "HR access required." and
   await expect(page.locator('aside').getByRole('link', { name: 'Departments' })).toHaveCount(0);
 });
 
-test('Arabic phone: departments read as cards with the Arabic name first, and a new one is added', async ({
-  page,
-}, info) => {
+test('Arabic phone: departments read as cards and a new one is added', async ({ page }, info) => {
   const tag = letters(6);
   await signIn(page, '/ar/hr/employees');
   // Phones have no sidebar: the Employees screen links to Departments.
@@ -110,31 +106,32 @@ test('Arabic phone: departments read as cards with the Arabic name first, and a 
 
   await page.getByRole('button', { name: 'إضافة قسم' }).click();
   const dialog = page.getByRole('dialog', { name: 'إضافة قسم' });
-  await dialog.getByLabel('الاسم بالإنجليزية').fill(`Printing ${tag}`);
-  await dialog.getByLabel('الاسم بالعربية').fill(`الطباعة ${tag}`);
+  await dialog.getByLabel('الاسم').fill(`الطباعة ${tag}`);
   await dialog.getByRole('button', { name: 'إضافة', exact: true }).click();
   await expect(dialog).toBeHidden();
   await apiQuiet(page);
-  await expect(page.locator('tbody tr', { hasText: `الطباعة ${tag}` })).toContainText(
-    `Printing ${tag}`,
-  );
+  await expect(page.locator('tbody tr', { hasText: `الطباعة ${tag}` })).toContainText('ظاهر');
+  // The same name in the English screens.
+  await page.goto('/en/hr/departments?q=' + encodeURIComponent(`الطباعة ${tag}`));
+  await expect(page.locator('tbody tr', { hasText: `الطباعة ${tag}` })).toContainText('Shown');
+  await page.goto('/ar/hr/departments');
+  await apiQuiet(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath('departments-ar-phone.jpg'), fullPage: true });
 });
 
-test('list search in both languages: departments', async ({ page }) => {
+test('list search in either script: departments', async ({ page }) => {
   const tag = letters();
   await signIn(page, '/en/hr/departments');
-  await departmentId(page.request, 'Ironing ' + tag, 'الكيّ ' + tag);
-  await departmentId(page.request, 'Dispatch ' + tag, 'الإرسال ' + tag);
+  await departmentId(page.request, 'Ironing ' + tag);
+  await departmentId(page.request, 'الإرسال ' + tag);
   await apiQuiet(page);
   const box = page.getByLabel('Search departments');
   const rows = page.locator('tbody tr:not([aria-hidden])');
   for (const [typed, found] of [
     ['IRONING ' + tag, 'Ironing ' + tag],
-    ['الكي ' + tag, 'Ironing ' + tag],
-    ['الارسال ' + tag, 'Dispatch ' + tag],
+    ['الارسال ' + tag, 'الإرسال ' + tag],
   ]) {
     await box.fill(typed);
     await expect(rows).toHaveCount(1);
@@ -150,7 +147,7 @@ test('list search in both languages: departments', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'No matching departments' })).toBeVisible();
   await page.locator('.empty').getByRole('button', { name: 'Clear search' }).click();
   await expect(box).toHaveValue('');
-  await expect(rows.first()).toContainText('Sewing');
+  await expect(rows.first()).toContainText('الخياطة');
   await expect(page).toHaveURL('/en/hr/departments');
 });
 
@@ -161,8 +158,7 @@ test('list pages: ?page=99 goes to the last page, a failed page change then Retr
   let fail = false;
   const all = Array.from({ length: 25 }, (_, i) => ({
     id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
-    nameEn: `Line ${i + 1}`,
-    nameAr: `خط ${i + 1}`,
+    name: `Line ${i + 1}`,
     isActive: true,
     sortOrder: i + 1,
   }));

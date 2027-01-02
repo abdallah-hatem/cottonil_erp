@@ -16,7 +16,8 @@ export type ScanErrorKind =
   'tooLarge' | 'unsupported' | 'unreadable' | 'busy' | 'network' | 'expired' | 'pdf';
 
 /** What is wrong with one part of the form: the form's own checks, or the API's refusal. */
-export type FieldProblem = HireProblem | 'DUPLICATE_ID' | 'DEPARTMENT_GONE';
+export type FieldProblem =
+  HireProblem | 'DUPLICATE_ID' | 'DUPLICATE_ID_ARCHIVED' | 'DEPARTMENT_GONE';
 
 /** Keeps a date or number reading left to right inside Arabic text. */
 const ltr = (text: string) => `\u2066${text}\u2069`;
@@ -165,6 +166,11 @@ export function useNewHireLabels() {
         return t(
           'An employee with this national ID already exists.',
           'يوجد موظف مسجّل بهذا الرقم القومي بالفعل.',
+        );
+      case 'DUPLICATE_ID_ARCHIVED':
+        return t(
+          'This person is already in Employees › Archived. To bring them back, open their record there and clear the last working day.',
+          'هذا الشخص موجود بالفعل في الموظفون › الأرشيف. لإعادته، افتح سجله هناك وامسح آخر يوم عمل.',
         );
       case 'DEPARTMENT_GONE':
         return t(

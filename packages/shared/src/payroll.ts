@@ -19,12 +19,11 @@ type Days = number;
 type Uuid = string;
 type IsoDate = string;
 type Month = string;
-interface NamesRef {
+interface NameRef {
   id: Uuid;
-  nameEn: string;
-  nameAr: string;
+  name: string;
 }
-interface Item extends NamesRef {
+interface Item extends NameRef {
   sortOrder: number;
   isActive: boolean;
 }
@@ -108,7 +107,7 @@ export interface LevelRules {
 
 /** One row of the month's attendance sheet: the employee, and what HR recorded (or null). */
 export interface AttendanceRow {
-  employee: { id: Uuid; code: string; fullName: string; department: NamesRef };
+  employee: { id: Uuid; code: string; fullName: string; department: NameRef };
   month: Month;
   record:
     | (AttendanceFigures & {
@@ -130,7 +129,7 @@ export type NoPunchReason =
 
 /** `POST /hr/attendance/daily`: one employee's day, straight from the fingerprint punches. */
 export interface DailyAttendanceRow {
-  employee: { id: Uuid; code: string; fullName: string; department: NamesRef };
+  employee: { id: Uuid; code: string; fullName: string; department: NameRef };
   fingerprintId: string | null;
   /** The machine's local time, `HH:MM` (24 hours); null without a punch. */
   firstIn: string | null;
@@ -152,8 +151,7 @@ export interface Violation extends Item {
   levels: ViolationLevel[];
 }
 export interface ViolationInput {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   note?: string | null;
   levels: ViolationLevel[];
   sortOrder?: number;
@@ -174,7 +172,7 @@ interface EmployeeRecord {
 
 /** A recorded penalty: the level, action and days are worked out when it is recorded. */
 export interface Penalty extends EmployeeRecord {
-  violation: NamesRef;
+  violation: NameRef;
   level: number;
   action: PenaltyAction;
   days: Days | null;
@@ -194,8 +192,7 @@ export interface IncentiveType extends Item {
   trigger: IncentiveTrigger;
 }
 export interface IncentiveTypeInput {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   basis: IncentiveBasis;
   value: number;
   trigger: IncentiveTrigger;
@@ -207,7 +204,7 @@ export interface IncentiveTypeUpdate extends Partial<IncentiveTypeInput> {
 
 /** A granted incentive; basis and value are copied from the rule when it is recorded. */
 export interface Incentive extends EmployeeRecord {
-  type: NamesRef;
+  type: NameRef;
   basis: IncentiveBasis;
   value: number;
 }
@@ -248,8 +245,9 @@ export interface PayrollTotals {
 export interface PayslipItem {
   /** One-off lines only: whether it added to or came off the pay. */
   kind?: 'ADDITION' | 'DEDUCTION';
-  nameEn: string;
-  nameAr: string;
+  name: string;
+  /** A perfect-attendance incentive: 0 for the 1st–15th, 1 for the 16th to the end. */
+  half?: number;
   amount: Piastres;
   days?: Days | null;
   date?: IsoDate;
@@ -261,10 +259,10 @@ export interface PayrollLine {
     id: Uuid;
     code: string;
     fullName: string;
-    department: NamesRef;
+    department: NameRef;
     jobTitle: string;
     /** The level at calculation; null → the company's default rules. */
-    level: NamesRef | null;
+    level: NameRef | null;
   };
   basicSalary: Piastres;
   allowances: Piastres;
@@ -320,7 +318,7 @@ export interface PayrollLine {
 export interface PayrollAdjustment {
   id: Uuid;
   employeeId: Uuid;
-  type: NamesRef & { kind: 'ADDITION' | 'DEDUCTION' };
+  type: NameRef & { kind: 'ADDITION' | 'DEDUCTION' };
   amount: Piastres;
   note: string | null;
 }
@@ -353,7 +351,7 @@ export interface PayrollRun {
   adjustments: PayrollAdjustment[];
   skipped: SkippedEmployee[];
   /** The rules the run was calculated with: the default, and each level's own. */
-  rules: { pay: PayRules; tax: TaxRules; levels?: (NamesRef & { pay: PayRules })[] };
+  rules: { pay: PayRules; tax: TaxRules; levels?: (NameRef & { pay: PayRules })[] };
 }
 
 /** A month in the year's overview: its run's status, or NONE. */

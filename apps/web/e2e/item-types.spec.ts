@@ -35,21 +35,17 @@ test('Payroll adds a deduction type with a default, edits it (kind fixed), clear
   await expect(page.locator('.crumb')).toContainText('Additions & deductions');
   await apiQuiet(page);
   // The seeded types, with kind and formatted default; the page bar shows even though all fit.
-  const transport = page.locator('tbody tr', { hasText: 'Transport allowance' }).first();
+  const transport = page.locator('tbody tr', { hasText: 'بدل انتقال' }).first();
   await expect(transport).toContainText('Addition');
-  await expect(transport).toContainText('بدل انتقال');
   await expect(transport.locator('.money')).toHaveText('EGP 300.00');
-  await expect(page.locator('tbody tr', { hasText: 'Lateness' }).first()).toContainText(
-    'EGP 125.50',
-  );
+  await expect(page.locator('tbody tr', { hasText: 'تأخير' }).first()).toContainText('EGP 125.50');
   await expect(page.getByText(/^Showing 1–\d+ of \d+$/)).toBeVisible();
 
-  // Add: Save stays off until a kind and both names are chosen.
+  // Add: Save stays off until a kind and a name are chosen.
   await page.getByRole('button', { name: 'Add type' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add type' });
   const add = dialog.getByRole('button', { name: 'Add', exact: true });
-  await dialog.getByLabel('English name').fill(name);
-  await dialog.getByLabel('Arabic name').fill(`زي العمل ${tag}`);
+  await dialog.getByLabel('Name').fill(name);
   await expect(add).toBeDisabled();
   const kinds = dialog.getByRole('radiogroup', { name: 'Kind' });
   await expect(kinds.getByRole('radio')).toHaveCount(2);
@@ -60,21 +56,20 @@ test('Payroll adds a deduction type with a default, edits it (kind fixed), clear
   );
   await dialog.getByLabel('Default amount (optional)').fill('150');
   // A name another deduction already has (folded) is named under its field.
-  await dialog.getByLabel('English name').fill('  LATENESS ');
+  await dialog.getByLabel('Name').fill('  تَأخير ');
   await add.click();
   await expect(dialog.getByRole('alert')).toHaveText(
     'Another type of this kind already has this name.',
   );
-  await expect(dialog.getByLabel('English name')).toHaveAttribute('aria-invalid', 'true');
-  await dialog.getByLabel('English name').fill(name);
+  await expect(dialog.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('Name').fill(name);
   const created = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/hr/payroll/item-types') && r.request().method() === 'POST',
   );
   await add.click();
   const body = (await created).request().postDataJSON();
   expect(body).toEqual({
-    nameEn: name,
-    nameAr: `زي العمل ${tag}`,
+    name: name,
     kind: 'DEDUCTION',
     defaultAmount: 15000,
   });
@@ -95,13 +90,12 @@ test('Payroll adds a deduction type with a default, edits it (kind fixed), clear
   await expect(edit.getByLabel('Default amount (optional)')).toHaveValue('150.00');
   const save = edit.getByRole('button', { name: 'Save' });
   await expect(save).toBeDisabled();
-  await edit.getByLabel('English name').fill(renamed);
+  await edit.getByLabel('Name').fill(renamed);
   await edit.getByLabel('Default amount (optional)').fill('');
   const patched = page.waitForResponse((r) => r.request().method() === 'PATCH');
   await save.click();
   expect((await patched).request().postDataJSON()).toEqual({
-    nameEn: renamed,
-    nameAr: `زي العمل ${tag}`,
+    name: renamed,
     defaultAmount: null,
   });
   await expect(edit).toBeHidden();
@@ -151,32 +145,30 @@ test('Arabic phone: types read as cards with kind and default, and a new additio
     .getByRole('radiogroup', { name: 'النوع' })
     .getByRole('radio', { name: /إضافة/ })
     .click();
-  await dialog.getByLabel('الاسم بالإنجليزية').fill(`Night shift ${tag}`);
-  await dialog.getByLabel('الاسم بالعربية').fill(`وردية ليلية ${tag}`);
+  await dialog.getByLabel('الاسم').fill(`وردية ليلية ${tag}`);
   await dialog.getByLabel('المبلغ الافتراضي (اختياري)').pressSequentially('٢٠٠');
   await dialog.getByRole('button', { name: 'إضافة', exact: true }).click();
   await expect(dialog).toBeHidden();
   await apiQuiet(page);
   const row = page.locator('tbody tr', { hasText: `وردية ليلية ${tag}` });
-  await expect(row).toContainText(`Night shift ${tag}`);
+  await expect(row).toContainText('ظاهر');
   await expect(row.locator('.money')).toHaveText('200.00 ج.م');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
   await page.screenshot({ path: info.outputPath('item-types-ar-phone.jpg'), fullPage: true });
 });
 
-test('list search in both languages: additions and deductions', async ({ page }) => {
+test('list search in either script: additions and deductions', async ({ page }) => {
   const tag = letters();
   await signIn(page, '/ar/payroll/item-types');
-  await payType(page.request, 'ADDITION', 'Heat ' + tag, 'بدل حرارة ' + tag);
-  await payType(page.request, 'DEDUCTION', 'Loan ' + tag, 'قسط سُلفة ' + tag);
+  await payType(page.request, 'ADDITION', 'Heat ' + tag);
+  await payType(page.request, 'DEDUCTION', 'قسط سُلفة ' + tag);
   await apiQuiet(page);
   const box = page.getByLabel('البحث في الإضافات والخصومات');
   const rows = page.locator('tbody tr:not([aria-hidden])');
   for (const [typed, found] of [
-    ['heat ' + tag, 'بدل حرارة ' + tag],
-    ['بدل حراره ' + tag, 'Heat ' + tag],
-    ['قسط سلفة ' + tag, 'Loan ' + tag],
+    ['heat ' + tag, 'Heat ' + tag],
+    ['قسط سلفة ' + tag, 'قسط سُلفة ' + tag],
   ]) {
     await box.fill(typed);
     await expect(rows).toHaveCount(1);

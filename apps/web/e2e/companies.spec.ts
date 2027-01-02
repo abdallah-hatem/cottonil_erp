@@ -5,9 +5,9 @@ import { apiQuiet, watchApi } from './support/network';
 import { submitSignIn } from './support/sign-in';
 
 // §5 Companies: the super admin's switcher, companies and users. Seeded by apps/api/prisma/seed.ts:
-// `admin@` (super admin, home Cottonil) and a second company with a Knitting department.
+// `admin@` (super admin, home Cottonil) and a second company with a knitting department.
 const ADMIN = 'admin@cottonil.example';
-const TWO = 'Cottonil Two';
+const TWO = 'قطونيل تو';
 
 async function signIn(
   page: Page,
@@ -37,8 +37,7 @@ async function addCompany(page: Page, name: string) {
   await page.goto('/en/admin/companies');
   await page.getByRole('button', { name: 'Add company' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add company' });
-  await dialog.getByLabel('English name').fill(name);
-  await dialog.getByLabel('Arabic name').fill(name);
+  await dialog.getByLabel('Name').fill(name);
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
@@ -47,14 +46,14 @@ test('switching company from a record lands on its section’s list and shows th
   page,
 }, info) => {
   await signIn(page, '/en/hr/departments');
-  await expect(switcher(page)).toHaveAccessibleName('Company: Cottonil');
-  await expect(page.locator('tbody')).toContainText('Sewing');
+  await expect(switcher(page)).toHaveAccessibleName('Company: قطونيل');
+  await expect(page.locator('tbody')).toContainText('الخياطة');
   await page.goto('/en/hr/employees/new');
   await moveTo(page, TWO);
   await expect(page).toHaveURL('/en/hr/employees');
   await page.locator('aside').getByRole('link', { name: 'Departments' }).click();
-  await expect(page.locator('tbody')).toContainText('Knitting');
-  await expect(page.locator('tbody')).not.toContainText('Sewing');
+  await expect(page.locator('tbody')).toContainText('التريكو');
+  await expect(page.locator('tbody')).not.toContainText('الخياطة');
   await page.screenshot({ path: info.outputPath('company-switched.jpg') });
   await page.reload();
   await expect(switcher(page)).toHaveAccessibleName('Company: ' + TWO);
@@ -64,12 +63,12 @@ test('another tab follows a switch and says so', async ({ page, context }) => {
   await signIn(page, '/en/hr/departments');
   const other = await context.newPage();
   await other.goto('/en/hr/departments');
-  await expect(other.locator('tbody')).toContainText('Sewing');
+  await expect(other.locator('tbody')).toContainText('الخياطة');
   await moveTo(page, TWO);
   await expect(
     other.getByRole('status').filter({ hasText: 'You are now in ' + TWO }),
   ).toBeVisible();
-  await expect(other.locator('tbody')).toContainText('Knitting');
+  await expect(other.locator('tbody')).toContainText('التريكو');
   await other.getByRole('button', { name: 'Dismiss' }).click();
   await expect(other.getByText('You are now in')).toHaveCount(0);
 });
@@ -81,12 +80,11 @@ test('a save from a page still showing the old company is refused and nothing is
   await signIn(page, '/en/hr/departments');
   await page.getByRole('button', { name: 'Add department' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add department' });
-  await dialog.getByLabel('English name').fill(name);
-  await dialog.getByLabel('Arabic name').fill(name);
+  await dialog.getByLabel('Name').fill(name);
   // The session moves without this tab hearing of it.
   const companies = await page.request.get('/api/v1/admin/companies?page=1&limit=20&q=' + TWO);
-  const two = ((await companies.json()).data as { id: string; nameEn: string }[]).find(
-    (c) => c.nameEn === TWO,
+  const two = ((await companies.json()).data as { id: string; name: string }[]).find(
+    (c) => c.name === TWO,
   )!;
   expect(
     (await page.request.post('/api/v1/auth/company', { data: { companyId: two.id } })).ok(),
@@ -109,8 +107,8 @@ test('a save sent again after the session is renewed still names the company it 
   await signIn(page, '/en/hr/departments');
   const home = (await (await page.request.get('/api/v1/auth/me')).json()).data.tenantId;
   const found = await page.request.get('/api/v1/admin/companies?page=1&limit=20&q=' + TWO);
-  const two = ((await found.json()).data as { id: string; nameEn: string }[]).find(
-    (c) => c.nameEn === TWO,
+  const two = ((await found.json()).data as { id: string; name: string }[]).find(
+    (c) => c.name === TWO,
   )!;
   const sent: (string | undefined)[] = [];
   await page.route('**/api/v1/hr/departments', async (route) => {
@@ -128,8 +126,7 @@ test('a save sent again after the session is renewed still names the company it 
   });
   await page.getByRole('button', { name: 'Add department' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add department' });
-  await dialog.getByLabel('English name').fill(name);
-  await dialog.getByLabel('Arabic name').fill(name);
+  await dialog.getByLabel('Name').fill(name);
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect.poll(() => sent).toEqual([home, home]);
   await apiQuiet(page);
@@ -143,8 +140,8 @@ test('a company’s users: opened from its row, access edited, a temporary passw
   await signIn(page, '/en/admin/companies');
   const tag = letters(6);
   const found = await page.request.get('/api/v1/admin/companies?page=1&limit=20&q=' + TWO);
-  const two = ((await found.json()).data as { id: string; nameEn: string }[]).find(
-    (c) => c.nameEn === TWO,
+  const two = ((await found.json()).data as { id: string; name: string }[]).find(
+    (c) => c.name === TWO,
   )!;
   const email = `edit-${tag.toLowerCase()}@cottonil.example`;
   const created = await page.request.post('/api/v1/admin/users', {
@@ -190,7 +187,7 @@ test('an HR operator sees their company’s name, no switcher and no Group menu'
   page,
 }) => {
   await signIn(page, '/en/hr/employees', 'hr@cottonil.example');
-  await expect(page.locator('.top .company')).toContainText('Cottonil');
+  await expect(page.locator('.top .company')).toContainText('قطونيل');
   await expect(switcher(page)).toHaveCount(0);
   await expect(page.locator('aside')).not.toContainText('Group');
   await page.goto('/en/admin/users');
@@ -273,15 +270,14 @@ test('a taken company name is said under its field; a failed save keeps what was
   await page.getByRole('button', { name: 'Add company' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add company' });
   const name = 'Kept ' + letters(6);
-  await dialog.getByLabel('English name').fill(TWO.toUpperCase());
-  await dialog.getByLabel('Arabic name').fill(name);
+  await dialog.getByLabel('Name').fill('  قُطونيل  تو ');
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog.getByText('Another company already has this name.')).toBeVisible();
-  await dialog.getByLabel('English name').fill(name);
+  await dialog.getByLabel('Name').fill(name);
   await page.route('**/api/v1/admin/companies', (route) => route.abort());
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog.getByText('Could not save. Please retry.')).toBeVisible();
-  await expect(dialog.getByLabel('English name')).toHaveValue(name);
+  await expect(dialog.getByLabel('Name')).toHaveValue(name);
 });
 
 test('nobody ends or resets their own account; someone else’s can be ended and given back', async ({

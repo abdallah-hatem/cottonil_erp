@@ -16,10 +16,10 @@ import { EmployeePicker } from '@/shared/employee-picker';
 import { Field, FormDialog, NumberInput } from '@/shared/form-dialog';
 import { daysText, today } from '@/shared/format';
 import { ListManager, type ListForm } from '@/shared/list-manager';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { Money } from '@/shared/money';
 import { MoneyInput } from '@/shared/money-input';
-import type { NamesFieldProps } from '@/shared/names-dialog';
+import type { NameFieldProps } from '@/shared/name-dialog';
 import { Choice } from '@/shared/select';
 import { errorCode, useData } from '@/shared/use-data';
 import { useRecordText } from './labels';
@@ -35,7 +35,7 @@ function Worth({ basis, value }: { basis: IncentiveBasis; value: number }) {
 
 /** HR → Incentives: grant a rule to an employee; approved ones add to that month's gross. */
 export function Incentives() {
-  const { t, ar } = useText();
+  const { t } = useText();
   return (
     <RecordsScreen<Incentive>
       path="hr/incentives"
@@ -51,7 +51,7 @@ export function Incentives() {
       columns={[
         {
           header: t('Incentive', 'الحافز'),
-          cell: (row) => <bdi className="words">{localName(row.type, ar)}</bdi>,
+          cell: (row) => <bdi className="words">{row.type.name}</bdi>,
         },
         {
           header: t('Worth', 'القيمة'),
@@ -72,7 +72,7 @@ function NewIncentive({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { t, ar } = useText();
+  const { t } = useText();
   const types = useData<IncentiveType[]>('hr/incentive-types');
   const [employee, setEmployee] = useState<PayrollEmployeeOption | null>(null);
   const [typeId, setTypeId] = useState('');
@@ -135,7 +135,7 @@ function NewIncentive({
             onChange={setTypeId}
             options={[
               ['', t('Choose an incentive', 'اختر حافزًا')],
-              ...manual.map((x) => [x.id, localName(x, ar)] as const),
+              ...manual.map((x) => [x.id, x.name] as const),
             ]}
           />
         ) : (
@@ -172,8 +172,7 @@ function NewIncentive({
 // ── Incentive rules ─────────────────────────────────────────────────────────
 
 interface TypeValue {
-  nameEn: string;
-  nameAr: string;
+  name: string;
   basis: IncentiveBasis;
   value: number | null;
   trigger: IncentiveTrigger;
@@ -184,10 +183,9 @@ export function IncentiveTypes() {
   const { t } = useText();
   const words = useRecordText();
   const form: ListForm<IncentiveType, TypeValue> = {
-    blank: { nameEn: '', nameAr: '', basis: 'FIXED', value: null, trigger: 'MANUAL' },
+    blank: { name: '', basis: 'FIXED', value: null, trigger: 'MANUAL' },
     fromItem: (item) => ({
-      nameEn: item.nameEn,
-      nameAr: item.nameAr,
+      name: item.name,
       basis: item.basis,
       value: item.value,
       trigger: item.trigger,
@@ -230,14 +228,14 @@ export function IncentiveTypes() {
         emptyTitle: t('No incentive rules yet', 'لا توجد لائحة حوافز بعد'),
         emptyBody: t('Add the first incentive rule.', 'أضف أول حافز.'),
         taken: t('Another incentive already has this name.', 'يوجد حافز آخر بهذا الاسم.'),
-        placeholders: { en: 'Quality award', ar: 'مكافأة الجودة' },
+        placeholder: t('Quality award', 'مكافأة الجودة'),
         failed: t('Could not load the incentive rules.', 'تعذر تحميل لائحة الحوافز.'),
       }}
     />
   );
 }
 
-function WorthField({ value, set, disabled, id }: NamesFieldProps<TypeValue>) {
+function WorthField({ value, set, disabled, id }: NameFieldProps<TypeValue>) {
   const { t } = useText();
   const words = useRecordText();
   return (

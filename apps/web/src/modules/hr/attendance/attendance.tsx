@@ -12,7 +12,7 @@ import { Field, FormDialog, NumberInput } from '@/shared/form-dialog';
 import { daysText, minutesText, monthName, thisMonth } from '@/shared/format';
 import { Icon } from '@/shared/icon';
 import { LoadFailure } from '@/shared/load-failure';
-import { localName, useText } from '@/shared/locale';
+import { useText } from '@/shared/locale';
 import { MonthPicker } from '@/shared/month-picker';
 import { Pagination } from '@/shared/pagination';
 import { SearchBox } from '@/shared/search-box';
@@ -237,7 +237,7 @@ export function AttendanceMonthSheet() {
                         ) : null}
                       </td>
                       <td>
-                        <bdi className="words">{localName(row.employee.department, ar)}</bdi>
+                        <bdi className="words">{row.employee.department.name}</bdi>
                       </td>
                       {r ? (
                         <>

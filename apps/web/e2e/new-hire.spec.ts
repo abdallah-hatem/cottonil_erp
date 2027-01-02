@@ -60,7 +60,7 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
     'DOB: 1998-05-14',
   ]);
 
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'nid.png',
     mimeType: 'image/png',
     buffer: idPng,
@@ -70,14 +70,14 @@ test('Scenario 1: real local OCR dual scan, confirmation, EMP banner and masked 
   });
 
   await page.getByRole('tab', { name: /Birth certificate/ }).click();
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'cert.png',
     mimeType: 'image/png',
     buffer: certPng,
   });
   await expect(page.getByText('Sources agree').first()).toBeVisible({ timeout: 20000 });
 
-  await chooseDepartment(page, 'Cutting');
+  await chooseDepartment(page, 'القص');
   await page.getByLabel('Job title').fill('Pattern Cutter');
   await page.getByLabel('Start date').fill('2026-12-20');
   await page.getByRole('checkbox').check();
@@ -161,7 +161,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   });
 
   const sample = await syntheticDocumentPng(page, ['Sample']);
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'id1.png',
     mimeType: 'image/png',
     buffer: sample,
@@ -169,14 +169,14 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
   await expect(page.getByLabel('Full name')).toHaveValue('Karim Adel Mansour');
 
   await page.getByRole('tab', { name: /Birth certificate/ }).click();
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'cert.png',
     mimeType: 'image/png',
     buffer: sample,
   });
 
   await expect(page.getByText('2 conflicts to resolve')).toBeVisible();
-  await chooseDepartment(page, 'Sewing');
+  await chooseDepartment(page, 'الخياطة');
   await page.getByLabel('Job title').fill('Line Supervisor');
   await page.getByLabel('Start date').fill('2027-01-02');
   await page.getByRole('checkbox').check();
@@ -199,7 +199,7 @@ test('Scenarios 3 & 5: cross-document conflict resolution and rescan preserving 
 
   // Replace National ID image — manual fullName edit must be preserved
   await page.getByRole('tab', { name: /ID card · front/ }).click();
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'id2.png',
     mimeType: 'image/png',
     buffer: sample,
@@ -269,7 +269,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   });
 
   for (const spec of statuses) {
-    await page.locator('input[type=file]').setInputFiles({
+    await page.locator('#nh-scan').setInputFiles({
       name: 'bad.png',
       mimeType: 'image/png',
       buffer: sample,
@@ -277,7 +277,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
     await expect(page.locator('main [role="alert"]')).toContainText(spec.text);
   }
   // Network error on upload -> Retry recovers with active scanId
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'net-fail.png',
     mimeType: 'image/png',
     buffer: sample,
@@ -293,7 +293,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       fullName: 'Mostafa Kamal Zaki',
-      departmentId: await departmentId(page.request, 'Finance', 'المالية'),
+      departmentId: await departmentId(page.request, 'المالية'),
       jobTitle: 'Accountant',
       startDate: '2025-01-01',
       birthDate: '1996-09-18',
@@ -307,7 +307,7 @@ test('Scenarios 6, 7, 8, 9 & expired-scan 404: scan errors, idempotency, duplica
   // Fill remaining fields (active scanId is attached)
   await page.getByLabel('National ID (14 digits)').fill('٩٣٠٠٠٠٠٠٠٠٣٠٠٣');
   await page.getByLabel('Date of birth').fill('1997-01-01');
-  await chooseDepartment(page, 'Warehouse');
+  await chooseDepartment(page, 'المخزن');
   await page.getByLabel('Job title').fill('Technician');
   await page.getByLabel('Start date').fill('2026-12-23');
   await page.getByRole('checkbox').check();
@@ -403,7 +403,7 @@ test('Scenario 10: cancel discards active scans and returns without creating emp
   });
 
   const sample = await syntheticDocumentPng(page, ['Cancel']);
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('#nh-scan').setInputFiles({
     name: 'cancel.png',
     mimeType: 'image/png',
     buffer: sample,
@@ -420,7 +420,7 @@ test('Scenario 12: signed-out sees sign-in and payroll-only operator is denied H
   await page.goto('/en/hr/employees/new');
   await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
 
-  const company = { id: randomUUID(), nameEn: 'Cottonil', nameAr: 'قطونيل' };
+  const company = { id: randomUUID(), name: 'قطونيل' };
   await page.route('**/api/v1/auth/me', async (route) => {
     await route.fulfill({
       status: 200,
@@ -589,7 +589,7 @@ test('ID card back: upload sends kind=nationalIdBack, reads its two fields, and 
   await expect(page.getByLabel("Mother's name")).toHaveValue('Hala Mounir Sadek');
   await page.getByLabel("Mother's name").fill('Hala Mounir Sadek Ali');
 
-  await chooseDepartment(page, 'Quality');
+  await chooseDepartment(page, 'الجودة');
   await page.getByLabel('Job title').fill('Inspector');
   await page.getByLabel('Start date').fill('2027-01-04');
   await page.getByRole('checkbox').check();
@@ -633,7 +633,7 @@ test('ID card back 422: the scan error shows on the back tab and the hire is ent
   await page.getByLabel('Full name').fill('Omar Tarek Nabil');
   await page.getByLabel('National ID (14 digits)').fill('29806170104556');
   await page.getByLabel('Date of birth').fill('1998-06-17');
-  await chooseDepartment(page, 'Packing');
+  await chooseDepartment(page, 'التعبئة');
   await page.getByLabel('Job title').fill('Operator');
   await page.getByLabel('Start date').fill('2027-01-04');
   await page.getByRole('checkbox').check();

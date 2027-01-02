@@ -148,8 +148,7 @@ export class LevelsRepository extends ListItemsRepository<EmployeeLevel> {
       where: { tenantId },
       select: {
         id: true,
-        nameEn: true,
-        nameAr: true,
+        name: true,
         payRules: true,
         scales: { select: { violationId: true, levels: true } },
         incentives: { select: { typeId: true, value: true } },
@@ -159,7 +158,7 @@ export class LevelsRepository extends ListItemsRepository<EmployeeLevel> {
       rows.map((r) => [
         r.id,
         {
-          ref: { id: r.id, nameEn: r.nameEn, nameAr: r.nameAr },
+          ref: { id: r.id, name: r.name },
           pay: r.payRules === null ? null : normalizePayRules(r.payRules),
           scales: Object.fromEntries(
             r.scales.map((s) => [s.violationId, s.levels as unknown as ViolationLevel[]]),

@@ -1,21 +1,17 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 /**
- * The id of the department named `nameEn` (§4), added through the API when the seed does not have
+ * The id of the department named `name` (§4), added through the API when the seed does not have
  * it. Hires point at a department rather than typing one. Synthetic names only.
  */
-export async function departmentId(
-  request: APIRequestContext,
-  nameEn: string,
-  nameAr: string = nameEn,
-): Promise<string> {
+export async function departmentId(request: APIRequestContext, name: string): Promise<string> {
   const list = await request.get('/api/v1/hr/departments?includeHidden=true');
   expect(list.status()).toBe(200);
-  const found = ((await list.json()).data as { id: string; nameEn: string }[]).find(
-    (d) => d.nameEn === nameEn,
+  const found = ((await list.json()).data as { id: string; name: string }[]).find(
+    (d) => d.name === name,
   );
   if (found) return found.id;
-  const created = await request.post('/api/v1/hr/departments', { data: { nameEn, nameAr } });
+  const created = await request.post('/api/v1/hr/departments', { data: { name } });
   expect(created.status()).toBe(201);
   return (await created.json()).data.id;
 }
