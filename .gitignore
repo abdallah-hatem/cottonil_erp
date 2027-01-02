@@ -13,7 +13,7 @@ coverage/
 tmp/
 
 # Local project context and client material
-/.claude/
+/.claude/*
 /AGENTS.md
 /CLAUDE.md
 /ERP-WORKFLOW.md
@@ -32,3 +32,11 @@ tmp/
 next-env.d.ts
 test-results/
 playwright-report/
+
+# graphify: the setup is shared, each contributor's graph is built locally
+!/.claude/CLAUDE.md
+!/.claude/settings.json
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/graphify/
+/graphify-out/
